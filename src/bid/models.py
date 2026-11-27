@@ -1,6 +1,8 @@
 from enum import Enum, IntEnum
-from typing import List, Optional, Tuple, Dict
+from typing import List, Optional, Tuple, Dict, Set
 import random
+
+MAX_AUCTION_CALLS: int = 36
 
 class Suit(IntEnum):
     CLUBS = 0
@@ -60,7 +62,13 @@ class Card:
 
     def __repr__(self):
         return f"{self.rank}{self.suit}"
-    
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Card) and self.suit == other.suit and self.rank == other.rank
+
+    def __hash__(self) -> int:
+        return hash((self.suit, self.rank))
+
     @property
     def hcp(self):
         return max(0, self.rank.value - 10)
@@ -167,6 +175,7 @@ class Hand:
         lengths = sorted(self._lengths.values())
         return lengths in [[3, 3, 3, 4], [2, 3, 4, 4], [2, 3, 3, 5]]
 
+    @staticmethod
     def from_string(s: str) -> 'Hand':
         """
         Parse string like 'S:AKJ H:T98 ...' or 'SAK2 HK432...' or space separated cards 'SA SK ...'
@@ -247,8 +256,70 @@ class Call:
     def __hash__(self):
         return hash((self.type, self.level, self.strain))
 
-    def __eq__(self, other):
-        return (isinstance(other, Call) and 
-                self.type == other.type and 
-                self.level == other.level and 
-                self.strain == other.strain)
+
+def auction_legality_flags(
+    history: List[Call],
+    my_seat: Seat,
+    dealer: Seat = Seat.NORTH,
+) -> Tuple[Optional[Call], bool, bool]:
+    """Return `(last_bid, x_ok, xx_ok)` describing bridge legality at the current turn."""
+    last_bid: Optional[Call] = None
+    last_np: Optional[Tuple[int, Call]] = None
+    for i, call in enumerate(history):
+        if call.type == CallType.BID:
+            last_bid = call
+        if call.type != CallType.PASS:
+            last_np = (i, call)
+
+    x_ok = False
+    xx_ok = False
+    if last_np is not None:
+        idx, lc = last_np
+        seat_of_lc = Seat((dealer.value + idx) % 4)
+        opp_of_me = seat_of_lc not in (my_seat, my_seat.partner)
+        if lc.type == CallType.BID:
+            x_ok = opp_of_me
+        elif lc.type == CallType.DOUBLE and opp_of_me:
+            j = idx - 1
+            while j >= 0:
+                pc = history[j]
+                if pc.type != CallType.PASS:
+                    ps_seat = Seat((dealer.value + j) % 4)
+                    if pc.type == CallType.BID and ps_seat in (my_seat, my_seat.partner):
+                        xx_ok = True
+                    break
+                j -= 1
+    return last_bid, x_ok, xx_ok
+
+
+def is_call_legal(
+    call: Call,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+) -> bool:
+    """Return True if `call` is legal given `(last_bid, x_ok, xx_ok)`."""
+    if call.type == CallType.PASS:
+        return True
+    if call.type == CallType.DOUBLE:
+        return x_ok
+    if call.type == CallType.REDOUBLE:
+        return xx_ok
+    if call.type == CallType.BID:
+        if last_bid is None:
+            return True
+        if call.level > last_bid.level:
+            return True
+        if call.level == last_bid.level and call.strain is not None and last_bid.strain is not None:
+            return call.strain.value > last_bid.strain.value
+    return False
+
+
+ALL_STANDARD_CALLS: Tuple[Call, ...] = (
+    (Call(CallType.PASS), Call(CallType.DOUBLE), Call(CallType.REDOUBLE))
+    + tuple(
+        Call(CallType.BID, lvl, strain)
+        for lvl in range(1, 8)
+        for strain in (Strain.CLUBS, Strain.DIAMONDS, Strain.HEARTS, Strain.SPADES, Strain.NT)
+    )
+)

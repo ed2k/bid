@@ -12,18 +12,31 @@ Combines `DiffDSLNet` symbolic rule candidates with:
 from __future__ import annotations
 
 import math
+import os
 import random
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 import torch
 
-import gpu_arena as ga
+from bid import tensor_arena as ga
 from bid.dds import DDSolver
 from bid.decision_net import DecisionNet
 from bid.diff_dsl_net import AtomTrace, BidExplanation, DiffDSLNet
 from bid.eval_vs_dds import load_decision_net_dsl, parse_call
 from bid.features import BridgeFeatures
-from bid.models import Call, CallType, Card, Hand, Rank, Seat, Strain, Suit
+from bid.models import (
+    Call,
+    CallType,
+    Card,
+    Hand,
+    MAX_AUCTION_CALLS,
+    Rank,
+    Seat,
+    Strain,
+    Suit,
+    auction_legality_flags,
+    is_call_legal,
+)
 from bid.sampling import Deal, PartialState
 from bid.scoring import Vulnerability, calculate_contract_score
 
@@ -40,6 +53,7 @@ class BayesianSingleDummyBidder:
         min_t_stat: float = 1.85,
         seed: int = 42,
         device: Union[str, torch.device] = "cpu",
+        weights_path: Optional[str] = None,
     ):
         if isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net
@@ -50,6 +64,17 @@ class BayesianSingleDummyBidder:
         else:
             self.decision_net = load_decision_net_dsl(dsl_or_net)
             self.diff_net = DiffDSLNet(self.decision_net, device=device)
+
+        if weights_path is None and isinstance(dsl_or_net, str) and "brill_jps_diff" in os.path.basename(dsl_or_net):
+            cand_w = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(dsl_or_net))),
+                "data",
+                "diff_dsl_jps.pt",
+            )
+            if os.path.exists(cand_w):
+                weights_path = cand_w
+        if weights_path:
+            self.diff_net.load_weights_if_available(weights_path)
 
         self.name = f"{self.diff_net.name}_bayes_sd"
         self.device = torch.device(device)
@@ -212,12 +237,31 @@ class BayesianSingleDummyBidder:
             return shortlist[: self.num_worlds]
 
         # Vectorized past-auction consistency check using BatchedAuctionEnv
+        # Vectorized past-auction consistency check + calibrated neural partner-belief scoring
+        belief_penalty = torch.zeros(len(shortlist), dtype=torch.float32, device=self.device)
+        if bool(self.diff_net.heads_calibrated.item()) and history:
+            x_cur, _ = self._encode_single_state(my_hand, history, my_seat, dealer, vuln)
+            p_belief_t, _, _ = self.diff_net.predict_heads(x_cur)
+            pb = p_belief_t[0]
+            pred_p_hcp = float(pb[0].item()) * 40.0
+            pred_p_lens = [float(pb[i + 1].item()) * 13.0 for i in range(4)]
+            partner_s = my_seat.partner
+            bp_vals: List[float] = []
+            for d_w in shortlist:
+                p_hand = d_w.hands[partner_s]
+                len_err = sum(
+                    abs(p_hand.length(su) - pred_p_lens[i])
+                    for i, su in enumerate((Suit.CLUBS, Suit.DIAMONDS, Suit.HEARTS, Suit.SPADES))
+                )
+                bp_vals.append(1.2 * abs(p_hand.hcp - pred_p_hcp) / 8.0 + 0.5 * len_err)
+            belief_penalty = torch.tensor(bp_vals, dtype=torch.float32, device=self.device)
+
         sub_bundle = ga.DealBundle.from_deals(shortlist, compute_dd=False, device=self.device)
         env = ga.BatchedAuctionEnv(sub_bundle)
         env.passes_since_last_np = torch.zeros(env.B, dtype=torch.long, device=self.device)
         match_Other = torch.zeros(len(shortlist), dtype=torch.float32, device=self.device)
 
-        for t_idx, actual_call in enumerate(history[:20]):
+        for t_idx, actual_call in enumerate(history[:MAX_AUCTION_CALLS]):
             X_t, seat_t = env.build_features()
             lmask_t = env.legal_mask(seat_t)
             cand_mask, best_c = self.t_net.call_scores(X_t, lmask_t)
@@ -234,9 +278,27 @@ class BayesianSingleDummyBidder:
             dtype=torch.float32,
             device=self.device,
         )
-        total_score = match_Other * 3.0 - base_penalties
+        total_score = match_Other * 3.0 - base_penalties - belief_penalty
         top_indices = torch.argsort(total_score, descending=True)[: self.num_worlds].tolist()
         return [shortlist[i] for i in top_indices]
+
+    def _encode_single_state(
+        self,
+        hand: Hand,
+        history: Sequence[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        vuln: int,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Encode one decision state into `(X: (1, F), legal_mask: (1, 38))` on `self.device`."""
+        feats = BridgeFeatures.extract_all(hand, list(history), my_seat, dealer, vuln)
+        x_row = ga.encode_feature_dict(feats).to(self.device).unsqueeze(0)
+        legal_set = self._legal_calls_set(history, my_seat, dealer)
+        lmask = torch.zeros((1, 38), dtype=torch.bool, device=self.device)
+        for c_i, c_name in enumerate(ga.CALL_NAMES):
+            if parse_call(c_name) in legal_set:
+                lmask[0, c_i] = True
+        return x_row, lmask
 
     @staticmethod
     def _legal_calls_set(
@@ -244,48 +306,12 @@ class BayesianSingleDummyBidder:
         my_seat: Seat,
         dealer: Seat,
     ) -> Set[Call]:
-        last_bid: Optional[Call] = None
-        last_np: Optional[Tuple[int, Call]] = None
-        for i, call in enumerate(history):
-            if call.type == CallType.BID:
-                last_bid = call
-            if call.type != CallType.PASS:
-                last_np = (i, call)
-        x_ok = False
-        xx_ok = False
-        if last_np is not None:
-            idx, lc = last_np
-            seat_of_lc = Seat((dealer.value + idx) % 4)
-            opp_of_me = seat_of_lc not in (my_seat, my_seat.partner)
-            if lc.type == CallType.BID:
-                x_ok = opp_of_me
-            elif lc.type == CallType.DOUBLE and opp_of_me:
-                j = idx - 1
-                while j >= 0:
-                    pc = history[j]
-                    if pc.type != CallType.PASS:
-                        ps_seat = Seat((dealer.value + j) % 4)
-                        if pc.type == CallType.BID and ps_seat in (my_seat, my_seat.partner):
-                            xx_ok = True
-                        break
-                    j -= 1
-        legal: Set[Call] = set()
-        for c_name in ga.CALL_NAMES:
-            c_obj = parse_call(c_name)
-            if c_obj.type == CallType.PASS:
-                legal.add(c_obj)
-            elif c_obj.type == CallType.DOUBLE and x_ok:
-                legal.add(c_obj)
-            elif c_obj.type == CallType.REDOUBLE and xx_ok:
-                legal.add(c_obj)
-            elif c_obj.type == CallType.BID:
-                if last_bid is None:
-                    legal.add(c_obj)
-                elif c_obj.level > last_bid.level:
-                    legal.add(c_obj)
-                elif c_obj.level == last_bid.level and c_obj.strain.value > last_bid.strain.value:
-                    legal.add(c_obj)
-        return legal
+        last_bid, x_ok, xx_ok = auction_legality_flags(list(history), my_seat, dealer)
+        return {
+            parse_call(c_name)
+            for c_name in ga.CALL_NAMES
+            if is_call_legal(parse_call(c_name), last_bid, x_ok, xx_ok)
+        }
 
     def _generate_candidates(
         self,
@@ -320,7 +346,31 @@ class BayesianSingleDummyBidder:
             and default_call.strain == Strain.NT
             and int(feats.get("unstopped_opp_suits", 0)) >= 1
         )
-        if is_open or (last_lvl <= 2 and not bool(feats.get("is_power_double_hand", False)) and not nt_unstopped_alert):
+        dd_slam_alert = False
+        best_strain_dd: Optional[torch.Tensor] = None
+        if bool(self.diff_net.heads_calibrated.item()) and not is_open:
+            x_row, _ = self._encode_single_state(hand, history, my_seat, dealer, vuln)
+            _, _, pred_dd_logits = self.diff_net.predict_heads(x_row)
+            pred_dd = torch.sigmoid(pred_dd_logits[0]) * 13.0
+            best_strain_dd = torch.maximum(pred_dd[:5], pred_dd[5:])
+            if (
+                default_call.type == CallType.BID
+                and default_call.strain == Strain.NT
+                and default_call.level >= 3
+                and float(best_strain_dd[4].item()) < 8.5
+            ):
+                nt_unstopped_alert = True
+            if eff_trump in ("C", "D", "H", "S") and comb_hcp >= 27:
+                st_idx = {"C": 0, "D": 1, "H": 2, "S": 3}[eff_trump]
+                if float(best_strain_dd[st_idx].item()) >= 11.6:
+                    dd_slam_alert = True
+
+        if is_open or (
+            last_lvl <= 2
+            and not bool(feats.get("is_power_double_hand", False))
+            and not nt_unstopped_alert
+            and not dd_slam_alert
+        ):
             return [default_call], False
 
         cands: List[Call] = [default_call]
@@ -338,6 +388,14 @@ class BayesianSingleDummyBidder:
         for c_obj in self.decision_net.actions(hand, list(history), my_seat, dealer, vuln)[:3]:
             if c_obj in legal_set and c_obj not in cands:
                 cands.append(c_obj)
+
+        # Neural DD slam / stopper-aware game candidates
+        if dd_slam_alert and eff_trump in ("C", "D", "H", "S"):
+            if last_lvl <= 4:
+                _add("4NT")
+            _add(f"6{eff_trump}")
+        if nt_unstopped_alert and eff_trump in ("C", "D", "H", "S") and comb_fit >= 8:
+            _add(f"{4 if eff_trump in ('H', 'S') else 5}{eff_trump}")
 
         # High-leverage tactical candidates:
         # 1. Competitive / Constructive Major Fit Raises & Game
@@ -406,14 +464,14 @@ class BayesianSingleDummyBidder:
         for cand_call in cands:
             env = ga.BatchedAuctionEnv(bundle_k)
             env.passes_since_last_np = torch.zeros(K, dtype=torch.long, device=self.device)
-            for past_c in history[:19]:
+            for past_c in history[: MAX_AUCTION_CALLS - 1]:
                 c_code = ga.CALL_TO_IDX.get(str(past_c), ga.IDX_PASS)
                 env.step(torch.full((K,), c_code, dtype=torch.long, device=self.device))
             cand_code = ga.CALL_TO_IDX.get(str(cand_call), ga.IDX_PASS)
             env.step(torch.full((K,), cand_code, dtype=torch.long, device=self.device))
 
             # Roll out remaining auction under self.t_net
-            for _ in range(max(0, 20 - len(history) - 1)):
+            for _ in range(max(0, MAX_AUCTION_CALLS - len(history) - 1)):
                 if bool(env.done.all().item()):
                     break
                 X_r, seat_r = env.build_features()

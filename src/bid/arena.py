@@ -7,7 +7,7 @@ against native Double Dummy Solver (DDS) par benchmarks.
 """
 
 from typing import Dict, List, Tuple, Any, Optional
-from bid.models import Hand, Seat, Call, CallType, Strain
+from bid.models import Hand, Seat, Call, CallType, Strain, MAX_AUCTION_CALLS
 from bid.decision_net import DecisionNet
 from bid.sampling import Deal, PartialState, RBMBMCSampler
 from bid.pidm import PIDMEngine
@@ -87,8 +87,12 @@ class BiddingArena:
     Duplicate bridge tournament arena comparing competing bidding systems
     under identical deals, evaluating both auction bids and duplicate score outcomes.
     """
-    def __init__(self, engine: Optional[PIDMEngine] = None):
-        self.engine = engine or PIDMEngine(sampler=RBMBMCSampler(sample_size=2, max_iterations=6, timeout_sec=0.06), max_lookahead_depth=1)
+    def __init__(self, engine: Optional[PIDMEngine] = None, deterministic: bool = False):
+        self.engine = engine or PIDMEngine(
+            sampler=RBMBMCSampler(sample_size=2, max_iterations=6, timeout_sec=0.06),
+            max_lookahead_depth=1,
+            deterministic=deterministic,
+        )
 
     def play_board(self,
                    deal: Deal,
@@ -106,7 +110,7 @@ class BiddingArena:
 
         while True:
             ps = PartialState(curr, deal.hands[curr], history, deal.dealer, deal.vuln)
-            if ps.is_auction_over() or len(history) >= 20:
+            if ps.is_auction_over() or len(history) >= MAX_AUCTION_CALLS:
                 break
             call, _ = self.engine.decide(ps, models)
             history.append(call)

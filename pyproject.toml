@@ -21,6 +21,7 @@ bid-refresh-student = "bid.refresh_student:main"
 bid-mine-disagreements = "bid.mine_disagreements:main"
 bid-rl-finetune = "bid.rl_finetune:main"
 bid-convention-search = "bid.convention_search:main"
+bid-tensor-arena = "bid.tensor_arena:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

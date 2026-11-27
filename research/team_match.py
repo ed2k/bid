@@ -247,6 +247,8 @@ def main():
                                    "comparison of two runs on the same seed)")
     ap.add_argument("--bayes-b", action="store_true",
                     help="wrap B in Program 4 BayesianSingleDummyBidder")
+    ap.add_argument("--pidm", action="store_true",
+                    help="enable stochastic RBMBMC lookahead on local multi-rule intersections (default: deterministic priority winner matching GPU)")
     args = ap.parse_args()
 
     if args.remote_a:
@@ -265,7 +267,7 @@ def main():
         b = BayesianSingleDummyBidder(b, num_worlds=8)
 
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
-    arena = BiddingArena()
+    arena = BiddingArena(deterministic=not args.pidm)
     print("%s vs %s on %d boards (seed %d)"
           % (a.name, b.name, len(deals), args.seed))
 

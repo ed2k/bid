@@ -71,7 +71,7 @@ def record_jps_coupling_and_baseline(
         turn_had_match: List[torch.Tensor] = []
         turn_was_cand: List[torch.Tensor] = []
 
-        for t in range(20):
+        for t in range(ga.MAX_AUCTION_CALLS):
             if bool(env.done.all().item()):
                 break
             X, seat = env.build_features()
@@ -174,7 +174,7 @@ def discover_alter_reach_partner_rules(
         env.passes_since_last_np = torch.zeros(B_sub, dtype=torch.long, device=dev)
         r1_fired_turn = torch.full((B_sub,), -10, dtype=torch.long, device=dev)
 
-        for t in range(20):
+        for t in range(ga.MAX_AUCTION_CALLS):
             if bool(env.done.all().item()):
                 break
             X, seat = env.build_features()
@@ -304,7 +304,7 @@ def run_packed_coupled_override_batch(
     def _run_table(cand_is_ns: bool) -> torch.Tensor:
         env = ga.BatchedAuctionEnv(sub)
         env.passes_since_last_np = torch.zeros(B_tot, dtype=torch.long, device=dev)
-        for _ in range(20):
+        for _ in range(ga.MAX_AUCTION_CALLS):
             if bool(env.done.all().item()):
                 break
             X, seat = env.build_features()
@@ -360,7 +360,7 @@ def train_belief_and_value_heads(
     traj_seat: List[torch.Tensor] = []
     traj_active: List[torch.Tensor] = []
 
-    for _ in range(16):
+    for _ in range(ga.MAX_AUCTION_CALLS):
         if bool(env.done.all().item()):
             break
         X, seat = env.build_features()
@@ -412,34 +412,25 @@ def train_belief_and_value_heads(
     DD_target_all = torch.cat(dd_targets, dim=0)
 
     params = (
-        list(diff_net.partner_belief_net.parameters())
+        list(diff_net.x_norm.parameters())
+        + list(diff_net.v_norm.parameters())
+        + list(diff_net.partner_belief_net.parameters())
         + list(diff_net.value_head.parameters())
         + list(diff_net.dd_pred_head.parameters())
     )
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=1e-4)
 
     with torch.no_grad():
-        rule_acts_all = diff_net.match_rules(X_all, soft=False).detach()
-        R_init = getattr(diff_net, "_init_num_rules", rule_acts_all.shape[1])
-        if rule_acts_all.shape[1] >= R_init:
-            rule_acts_v = rule_acts_all[:, :R_init]
-        else:
-            pad = torch.zeros(
-                (rule_acts_all.shape[0], R_init - rule_acts_all.shape[1]),
-                dtype=rule_acts_all.dtype,
-                device=dev,
-            )
-            rule_acts_v = torch.cat([rule_acts_all, pad], dim=-1)
+        rule_acts_all = diff_net.match_rules(X_all, soft=False).to(torch.float32).detach()
 
     belief_loss_val = 0.0
     val_loss_val = 0.0
     dd_loss_val = 0.0
     for _ in range(steps):
         opt.zero_grad()
-        pred_belief = diff_net.partner_belief_net(X_all)
-        v_in = torch.cat([X_all, rule_acts_v, pred_belief], dim=-1)
-        pred_v = torch.tanh(diff_net.value_head(v_in))
-        pred_dd = torch.sigmoid(diff_net.dd_pred_head(v_in))
+        pred_belief, raw_v, raw_dd = diff_net.predict_heads(X_all, matched_f=rule_acts_all)
+        pred_v = torch.tanh(raw_v)
+        pred_dd = torch.sigmoid(raw_dd)
         b_loss = F.mse_loss(pred_belief, B_target_all)
         v_loss = F.mse_loss(pred_v, V_target_all)
         dd_loss = F.mse_loss(pred_dd, DD_target_all)
@@ -450,6 +441,7 @@ def train_belief_and_value_heads(
         val_loss_val = float(v_loss.item())
         dd_loss_val = float(dd_loss.item())
 
+    diff_net.heads_calibrated.fill_(True)
     diff_net.zero_grad()
     return {
         "belief_mse": belief_loss_val,
@@ -477,17 +469,18 @@ def compute_ste_gradient_importance(
     env.passes_since_last_np = torch.zeros(B, dtype=torch.long, device=env.device)
 
     total_surrogate = torch.zeros((), dtype=torch.float32, device=env.device)
-    for _ in range(12):
+    for _ in range(16):
         if bool(env.done.all().item()):
             break
         X, seat = env.build_features()
         lmask = env.legal_mask(seat)
         out = diff_net.forward(X, lmask, soft=True)
-        # Combine learned value_head gradient + policy entropy sensitivity
+        # Combine learned value_head, dd_pred_head, and policy entropy sensitivity
         active_f = (~env.done).to(torch.float32)
         entropy_term = -(out["pi"] * (out["pi"].clamp(min=1e-6).log())).sum(dim=-1)
         v_term = -out["v"].squeeze(-1)
-        total_surrogate = total_surrogate + ((v_term + 0.25 * entropy_term) * active_f).sum()
+        dd_term = -0.15 * torch.sigmoid(out["pred_dd_tricks"]).amax(dim=-1)
+        total_surrogate = total_surrogate + ((v_term + dd_term + 0.25 * entropy_term) * active_f).sum()
         env.step(out["best_calls"])
 
     total_surrogate.backward()
@@ -705,7 +698,7 @@ def run_packed_split_probe_batch(
     def _run_table(cand_is_ns: bool) -> torch.Tensor:
         env = ga.BatchedAuctionEnv(sub)
         env.passes_since_last_np = torch.zeros(B_tot, dtype=torch.long, device=dev)
-        for _ in range(20):
+        for _ in range(ga.MAX_AUCTION_CALLS):
             if bool(env.done.all().item()):
                 break
             X, seat = env.build_features()
@@ -811,6 +804,9 @@ def search_jps_partner_belief_splits_on_diff_net(
             ("is_michaels_shape", "==", 1.0),
             ("is_power_double_hand", "==", 1.0),
             ("controls", ">=", 6.0),
+            ("conv_state", "==", 12.0),
+            ("conv_state", "==", 13.0),
+            ("conv_state", "==", 14.0),
         ])
 
     op_str_to_code = {">=": ga.OP_GE, "<=": ga.OP_LE, "==": ga.OP_EQ}
@@ -827,11 +823,14 @@ def search_jps_partner_belief_splits_on_diff_net(
         allow_dbl = gpu_scale and ("_cont_" in diff_net.rule_ids[r_i])
         cands = [c for c in candidate_calls_for_rule(old_c, allow_doubles=allow_dbl)[:8] if c >= 0]
         parent_id = diff_net.rule_ids[r_i]
+        base_pid = parent_id.split("_JPS_")[0] if (len(parent_id) > 48 and "_JPS_" in parent_id) else parent_id
         for feat_k, op_s, val_f in split_predicates:
             if feat_k not in ga.FEAT_TO_COL:
                 continue
             for new_c in cands:
-                new_rid = f"{parent_id}_JPS_G{gen_idx}_{feat_k}_{int(val_f)}_{ga.CALL_NAMES[new_c]}"
+                new_rid = f"{base_pid}_JPS_G{gen_idx}_{feat_k}_{int(val_f)}_{ga.CALL_NAMES[new_c]}"
+                if new_rid in existing_rids:
+                    new_rid = f"{base_pid}_JPS_G{gen_idx}_{r_i}_{feat_k}_{int(val_f)}_{ga.CALL_NAMES[new_c]}"
                 if new_rid in existing_rids:
                     continue
                 split_tasks.append((r_i, feat_k, op_s, val_f, new_c, new_rid, active_b))

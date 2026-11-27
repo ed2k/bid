@@ -1,4 +1,4 @@
-# Exported from DiffDSLNet (brill_jps_diff) — 1953 active rules
+# Exported from DiffDSLNet (brill_jps_diff_compact) — 1953 active rules
 
 RULE BD_open_uncont_P0:
   PRIORITY: 10
@@ -8,7 +8,6 @@ RULE BD_open_uncont_P0:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total <= 19.5
   CONDITION: auction_len <= 2.5
 
@@ -20,7 +19,6 @@ RULE BD_open_uncont_P1:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total <= 19.5
   CONDITION: auction_len > 2.5
   CONDITION: spade_len <= 4.5
@@ -30,10 +28,8 @@ RULE BD_open_uncont_P2:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total <= 19.5
   CONDITION: auction_len > 2.5
   CONDITION: spade_len > 4.5
@@ -47,7 +43,6 @@ RULE BD_open_uncont_P3:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total <= 19.5
   CONDITION: auction_len > 2.5
   CONDITION: spade_len > 4.5
@@ -62,7 +57,6 @@ RULE BD_open_uncont_P4:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: spade_len <= 4.5
   CONDITION: rule20_total > 19.5
   CONDITION: spade_len <= 3.5
 
@@ -74,8 +68,8 @@ RULE BD_open_uncont_P5:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
@@ -88,8 +82,8 @@ RULE BD_open_uncont_P6:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
@@ -103,9 +97,9 @@ RULE BD_open_uncont_P7:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len <= 2.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
@@ -119,9 +113,9 @@ RULE BD_open_uncont_P8:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len > 2.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
@@ -135,9 +129,9 @@ RULE BD_open_uncont_P9:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len <= 2.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: heart_len <= 5.5
 
@@ -149,9 +143,9 @@ RULE BD_open_uncont_P10:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len > 2.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: heart_len <= 5.5
 
@@ -160,11 +154,10 @@ RULE BD_open_uncont_P11:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: is_vulnerable <= 0.5
   CONDITION: heart_len > 3.5
@@ -178,8 +171,8 @@ RULE BD_open_uncont_P12:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: is_vulnerable <= 0.5
   CONDITION: heart_len > 3.5
@@ -193,9 +186,9 @@ RULE BD_open_uncont_P13:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len <= 2.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: is_vulnerable > 0.5
   CONDITION: heart_len > 3.5
@@ -208,9 +201,9 @@ RULE BD_open_uncont_P14:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: controls <= 4.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len > 2.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: is_vulnerable > 0.5
   CONDITION: heart_len > 3.5
@@ -286,7 +279,6 @@ RULE BD_open_uncont_P20:
   CONDITION: hcp <= 11.5
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len <= 4.5
   CONDITION: controls > 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: is_favorable_vuln <= 0.5
@@ -694,9 +686,9 @@ RULE BD_open_uncont_P48:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len <= 6.5
   CONDITION: quick_tricks <= 2.75
@@ -708,10 +700,10 @@ RULE BD_open_uncont_P49:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: spade_len <= 1.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len <= 6.5
   CONDITION: quick_tricks > 2.75
@@ -723,10 +715,10 @@ RULE BD_open_uncont_P50:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: spade_len > 1.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len <= 6.5
   CONDITION: quick_tricks > 2.75
@@ -737,10 +729,10 @@ RULE BD_open_uncont_P51:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len <= 6.5
 
@@ -749,11 +741,10 @@ RULE BD_open_uncont_P52:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: hcp <= 4.5
@@ -765,11 +756,11 @@ RULE BD_open_uncont_P53:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: hcp > 4.5
@@ -781,11 +772,11 @@ RULE BD_open_uncont_P54:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: hcp > 4.5
@@ -797,10 +788,10 @@ RULE BD_open_uncont_P55:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: hcp > 4.5
@@ -813,10 +804,10 @@ RULE BD_open_uncont_P56:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: hcp > 4.5
@@ -829,10 +820,10 @@ RULE BD_open_uncont_P57:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: auction_len <= 2.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: club_len <= 7.5
@@ -844,10 +835,10 @@ RULE BD_open_uncont_P58:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: auction_len > 2.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len > 6.5
   CONDITION: club_len <= 7.5
@@ -858,12 +849,11 @@ RULE BD_open_uncont_P59:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
-  CONDITION: club_len > 6.5
   CONDITION: club_len > 7.5
   CONDITION: major_hcp <= 3.5
   CONDITION: auction_len <= 1.5
@@ -874,12 +864,11 @@ RULE BD_open_uncont_P60:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
-  CONDITION: club_len > 6.5
   CONDITION: club_len > 7.5
   CONDITION: major_hcp <= 3.5
   CONDITION: auction_len > 1.5
@@ -890,12 +879,11 @@ RULE BD_open_uncont_P61:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
-  CONDITION: club_len > 6.5
   CONDITION: club_len > 7.5
   CONDITION: major_hcp > 3.5
 
@@ -906,9 +894,9 @@ RULE BD_open_uncont_P62:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors <= 1.5
@@ -922,9 +910,9 @@ RULE BD_open_uncont_P63:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors <= 1.5
@@ -938,10 +926,10 @@ RULE BD_open_uncont_P64:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors <= 1.5
@@ -954,10 +942,10 @@ RULE BD_open_uncont_P65:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors <= 1.5
@@ -971,9 +959,9 @@ RULE BD_open_uncont_P66:
   CONDITION: hcp <= 11.5
   CONDITION: controls <= 4.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors > 1.5
@@ -986,10 +974,10 @@ RULE BD_open_uncont_P67:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: controls > 4.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors > 1.5
@@ -1002,10 +990,10 @@ RULE BD_open_uncont_P68:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: club_len <= 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors > 1.5
@@ -1018,10 +1006,10 @@ RULE BD_open_uncont_P69:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: club_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
   CONDITION: d_top3_honors > 1.5
@@ -1033,10 +1021,10 @@ RULE BD_open_uncont_P70:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len > 4.5
   CONDITION: diamond_len <= 6.5
 
@@ -1045,13 +1033,11 @@ RULE BD_open_uncont_P71:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: hcp <= 4.5
-  CONDITION: diamond_len > 4.5
   CONDITION: diamond_len > 6.5
 
 RULE BD_open_uncont_P72:
@@ -1061,13 +1047,12 @@ RULE BD_open_uncont_P72:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: hcp > 4.5
-  CONDITION: diamond_len > 4.5
   CONDITION: diamond_len > 6.5
 
 RULE BD_open_uncont_P73:
@@ -1077,13 +1062,12 @@ RULE BD_open_uncont_P73:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: hcp > 4.5
-  CONDITION: diamond_len > 4.5
   CONDITION: diamond_len > 6.5
 
 RULE BD_open_uncont_P74:
@@ -1093,12 +1077,11 @@ RULE BD_open_uncont_P74:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: hcp > 4.5
-  CONDITION: diamond_len > 4.5
   CONDITION: diamond_len > 6.5
   CONDITION: diamond_len <= 7.5
 
@@ -1109,13 +1092,11 @@ RULE BD_open_uncont_P75:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: hcp > 4.5
-  CONDITION: diamond_len > 4.5
-  CONDITION: diamond_len > 6.5
   CONDITION: diamond_len > 7.5
 
 RULE BD_open_uncont_P76:
@@ -1125,11 +1106,10 @@ RULE BD_open_uncont_P76:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: auction_len <= 2.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: diamond_len > 4.5
   CONDITION: diamond_len > 6.5
   CONDITION: diamond_len <= 7.5
 
@@ -1140,11 +1120,10 @@ RULE BD_open_uncont_P77:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: auction_len > 2.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: diamond_len > 4.5
   CONDITION: diamond_len > 6.5
   CONDITION: diamond_len <= 7.5
 
@@ -1154,13 +1133,11 @@ RULE BD_open_uncont_P78:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: diamond_len > 4.5
-  CONDITION: diamond_len > 6.5
   CONDITION: diamond_len > 7.5
   CONDITION: minor_hcp <= 9.5
 
@@ -1170,13 +1147,11 @@ RULE BD_open_uncont_P79:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: diamond_len > 4.5
-  CONDITION: diamond_len > 6.5
   CONDITION: diamond_len > 7.5
   CONDITION: minor_hcp > 9.5
 
@@ -1186,13 +1161,11 @@ RULE BD_open_uncont_P80:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
+  CONDITION: heart_len <= 5.5
   CONDITION: rule20_total > 20.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: diamond_len > 4.5
-  CONDITION: diamond_len > 6.5
   CONDITION: diamond_len > 7.5
 
 RULE BD_open_uncont_P81:
@@ -1238,7 +1211,6 @@ RULE BD_open_uncont_P83:
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: losing_trick_count <= 7.5
   CONDITION: is_unfavorable_vuln > 0.5
   CONDITION: heart_len <= 6.5
   CONDITION: h_top3_honors <= 1.5
@@ -1330,7 +1302,6 @@ RULE BD_open_uncont_P89:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 19.5
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
   CONDITION: longest_suit_len > 5.5
@@ -1389,7 +1360,6 @@ RULE BD_open_uncont_P93:
   CALL: 2H
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: heart_len > 4.5
@@ -1405,8 +1375,8 @@ RULE BD_open_uncont_P94:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len <= 2.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: heart_len > 4.5
   CONDITION: is_vulnerable <= 0.5
@@ -1421,8 +1391,8 @@ RULE BD_open_uncont_P95:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len > 2.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: rule20_total > 19.5
   CONDITION: heart_len > 4.5
   CONDITION: is_vulnerable <= 0.5
@@ -1485,7 +1455,6 @@ RULE BD_open_uncont_P99:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: auction_len <= 2.5
-  CONDITION: rule20_total > 19.5
   CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
@@ -1499,7 +1468,6 @@ RULE BD_open_uncont_P100:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: auction_len > 2.5
-  CONDITION: rule20_total > 19.5
   CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: longest_suit_len > 5.5
@@ -1511,9 +1479,7 @@ RULE BD_open_uncont_P101:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: heart_len > 4.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
   CONDITION: hcp <= 4.5
@@ -1526,9 +1492,7 @@ RULE BD_open_uncont_P102:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: heart_len > 4.5
   CONDITION: is_favorable_vuln <= 0.5
-  CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
   CONDITION: hcp > 4.5
@@ -1542,7 +1506,6 @@ RULE BD_open_uncont_P103:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: heart_len > 4.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
@@ -1556,9 +1519,7 @@ RULE BD_open_uncont_P104:
   CALL: 3H
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: heart_len > 4.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
@@ -1574,12 +1535,10 @@ RULE BD_open_uncont_P105:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: heart_len > 4.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: hcp > 4.5
   CONDITION: heart_len > 6.5
   CONDITION: hcp > 5.5
 
@@ -1590,7 +1549,6 @@ RULE BD_open_uncont_P106:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: heart_len > 4.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
@@ -1603,7 +1561,6 @@ RULE BD_open_uncont_P107:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: spade_len <= 1.5
   CONDITION: longest_suit_len > 5.5
@@ -1619,7 +1576,6 @@ RULE BD_open_uncont_P108:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: spade_len <= 1.5
   CONDITION: longest_suit_len > 5.5
@@ -1635,8 +1591,6 @@ RULE BD_open_uncont_P109:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
-  CONDITION: rule20_total > 20.5
   CONDITION: spade_len <= 1.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
@@ -1650,7 +1604,6 @@ RULE BD_open_uncont_P110:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: spade_len <= 1.5
   CONDITION: longest_suit_len > 5.5
@@ -1664,7 +1617,6 @@ RULE BD_open_uncont_P111:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: club_len <= 3.5
   CONDITION: spade_len > 1.5
@@ -1680,7 +1632,6 @@ RULE BD_open_uncont_P112:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: club_len <= 3.5
   CONDITION: spade_len > 1.5
@@ -1696,7 +1647,6 @@ RULE BD_open_uncont_P113:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: club_len > 3.5
   CONDITION: spade_len > 1.5
@@ -1711,12 +1661,10 @@ RULE BD_open_uncont_P114:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: heart_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: spade_len > 1.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len > 6.5
   CONDITION: heart_len > 8.5
 
 RULE BD_open_uncont_P115:
@@ -1724,9 +1672,7 @@ RULE BD_open_uncont_P115:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
-  CONDITION: hcp <= 10.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: hcp <= 4.5
   CONDITION: losing_trick_count <= 7.5
@@ -1739,7 +1685,6 @@ RULE BD_open_uncont_P116:
   CALL: 2S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: heart_len <= 4.5
   CONDITION: hcp <= 10.5
@@ -1755,7 +1700,6 @@ RULE BD_open_uncont_P117:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: heart_len > 4.5
   CONDITION: hcp <= 10.5
@@ -1771,12 +1715,10 @@ RULE BD_open_uncont_P118:
   CALL: 2S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: hcp <= 10.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
-  CONDITION: losing_trick_count <= 7.5
   CONDITION: is_unfavorable_vuln > 0.5
   CONDITION: s_is_longest > 0.5
   CONDITION: spade_len <= 6.5
@@ -1787,7 +1729,6 @@ RULE BD_open_uncont_P119:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: hcp <= 10.5
   CONDITION: losing_trick_count > 6.5
@@ -1803,7 +1744,6 @@ RULE BD_open_uncont_P120:
   CALL: 2S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: heart_len <= 5.5
   CONDITION: hcp <= 10.5
@@ -1819,7 +1759,6 @@ RULE BD_open_uncont_P121:
   CALL: 2S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: heart_len > 3.5
   CONDITION: hcp <= 10.5
@@ -1836,8 +1775,8 @@ RULE BD_open_uncont_P122:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len <= 2.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: is_vulnerable <= 0.5
   CONDITION: hcp > 10.5
   CONDITION: longest_suit_len > 5.5
@@ -1851,8 +1790,8 @@ RULE BD_open_uncont_P123:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: auction_len > 2.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: is_vulnerable <= 0.5
   CONDITION: hcp > 10.5
   CONDITION: longest_suit_len > 5.5
@@ -1983,7 +1922,6 @@ RULE BD_open_uncont_P132:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: hcp <= 4.5
@@ -2018,7 +1956,6 @@ RULE BD_open_uncont_P134:
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: hcp > 4.5
-  CONDITION: losing_trick_count > 7.5
   CONDITION: total_points <= 7.5
   CONDITION: s_is_longest > 0.5
   CONDITION: spade_len <= 6.5
@@ -2030,7 +1967,6 @@ RULE BD_open_uncont_P135:
   CALL: 2S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: hcp <= 10.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
@@ -2046,11 +1982,9 @@ RULE BD_open_uncont_P136:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: hcp <= 10.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
-  CONDITION: losing_trick_count > 7.5
   CONDITION: total_points > 7.5
   CONDITION: s_is_longest > 0.5
   CONDITION: spade_len <= 6.5
@@ -2077,7 +2011,6 @@ RULE BD_open_uncont_P138:
   CALL: 2S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: hcp <= 10.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: losing_trick_count > 7.5
@@ -2103,7 +2036,6 @@ RULE BD_open_uncont_P140:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: hcp <= 4.5
@@ -2115,7 +2047,6 @@ RULE BD_open_uncont_P141:
   CALL: 3S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
@@ -2135,7 +2066,6 @@ RULE BD_open_uncont_P142:
   CONDITION: rule20_total <= 20.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
-  CONDITION: hcp > 4.5
   CONDITION: is_unfavorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 5.5
   CONDITION: s_is_longest > 0.5
@@ -2147,7 +2077,6 @@ RULE BD_open_uncont_P143:
   CALL: PASS
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
@@ -2167,7 +2096,6 @@ RULE BD_open_uncont_P144:
   CONDITION: rule20_total <= 20.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
-  CONDITION: hcp > 4.5
   CONDITION: is_unfavorable_vuln > 0.5
   CONDITION: losing_trick_count <= 5.5
   CONDITION: s_is_longest > 0.5
@@ -2209,7 +2137,6 @@ RULE BD_open_uncont_P147:
   CALL: 5S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
@@ -2229,7 +2156,6 @@ RULE BD_open_uncont_P148:
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
-  CONDITION: hcp > 4.5
   CONDITION: s_is_longest > 0.5
   CONDITION: spade_len > 6.5
   CONDITION: hcp > 6.5
@@ -2385,7 +2311,6 @@ RULE BD_open_uncont_P160:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points <= 17.5
   CONDITION: is_semi_balanced <= 0.5
@@ -2398,7 +2323,6 @@ RULE BD_open_uncont_P161:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points <= 17.5
   CONDITION: is_semi_balanced > 0.5
@@ -2412,10 +2336,8 @@ RULE BD_open_uncont_P162:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len <= 2.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
 
 RULE BD_open_uncont_P163:
@@ -2427,8 +2349,6 @@ RULE BD_open_uncont_P163:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len <= 2.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
@@ -2442,11 +2362,9 @@ RULE BD_open_uncont_P164:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len > 2.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
 
 RULE BD_open_uncont_P165:
@@ -2458,11 +2376,9 @@ RULE BD_open_uncont_P165:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len > 2.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
 
 RULE BD_open_uncont_P166:
@@ -2474,8 +2390,6 @@ RULE BD_open_uncont_P166:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len > 2.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
@@ -2490,8 +2404,6 @@ RULE BD_open_uncont_P167:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len > 2.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
@@ -2505,8 +2417,6 @@ RULE BD_open_uncont_P168:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: total_points > 17.5
   CONDITION: hcp > 19.5
@@ -2521,8 +2431,6 @@ RULE BD_open_uncont_P169:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: total_points > 17.5
   CONDITION: hcp > 19.5
@@ -2537,8 +2445,6 @@ RULE BD_open_uncont_P170:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: total_points > 17.5
   CONDITION: hcp > 19.5
@@ -2552,10 +2458,7 @@ RULE BD_open_uncont_P171:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp > 19.5
   CONDITION: hcp > 21.5
   CONDITION: hcp <= 24.5
 
@@ -2567,11 +2470,7 @@ RULE BD_open_uncont_P172:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp > 19.5
-  CONDITION: hcp > 21.5
   CONDITION: hcp > 24.5
 
 RULE BD_open_uncont_P173:
@@ -2606,12 +2505,10 @@ RULE BD_open_uncont_P175:
   CONDITION: opponents_bid == False
   CONDITION: auction_len > 2.5
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
   CONDITION: heart_len <= 1.5
   CONDITION: diamond_len > 6.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 14.5
   CONDITION: hcp <= 12.5
 
 RULE BD_open_uncont_P176:
@@ -2626,7 +2523,6 @@ RULE BD_open_uncont_P176:
   CONDITION: heart_len > 1.5
   CONDITION: diamond_len > 6.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 14.5
   CONDITION: hcp <= 12.5
 
 RULE BD_open_uncont_P177:
@@ -2639,7 +2535,6 @@ RULE BD_open_uncont_P177:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
   CONDITION: diamond_len > 6.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 14.5
   CONDITION: hcp > 12.5
 
@@ -2651,7 +2546,6 @@ RULE BD_open_uncont_P178:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points <= 17.5
   CONDITION: is_semi_balanced <= 0.5
@@ -2664,7 +2558,6 @@ RULE BD_open_uncont_P179:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points <= 17.5
   CONDITION: is_semi_balanced > 0.5
@@ -2677,11 +2570,9 @@ RULE BD_open_uncont_P180:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
   CONDITION: total_points <= 20.5
 
@@ -2693,11 +2584,8 @@ RULE BD_open_uncont_P181:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
-  CONDITION: total_points > 17.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
   CONDITION: total_points > 20.5
 
@@ -2709,11 +2597,9 @@ RULE BD_open_uncont_P182:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
 
 RULE BD_open_uncont_P183:
@@ -2724,8 +2610,6 @@ RULE BD_open_uncont_P183:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
@@ -2738,8 +2622,6 @@ RULE BD_open_uncont_P184:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: total_points > 17.5
   CONDITION: hcp > 19.5
@@ -2754,8 +2636,6 @@ RULE BD_open_uncont_P185:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: total_points > 17.5
   CONDITION: hcp > 19.5
@@ -2770,8 +2650,6 @@ RULE BD_open_uncont_P186:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: total_points > 17.5
   CONDITION: hcp > 19.5
@@ -2785,10 +2663,7 @@ RULE BD_open_uncont_P187:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp > 19.5
   CONDITION: hcp > 21.5
   CONDITION: hcp <= 24.5
 
@@ -2800,11 +2675,7 @@ RULE BD_open_uncont_P188:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
-  CONDITION: hcp > 19.5
-  CONDITION: hcp > 21.5
   CONDITION: hcp > 24.5
   CONDITION: total_points <= 27.5
 
@@ -2816,11 +2687,6 @@ RULE BD_open_uncont_P189:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
-  CONDITION: total_points > 17.5
-  CONDITION: hcp > 19.5
-  CONDITION: hcp > 21.5
   CONDITION: hcp > 24.5
   CONDITION: total_points > 27.5
 
@@ -2834,7 +2700,6 @@ RULE BD_open_uncont_P190:
   CONDITION: shape_pattern == '5332'
   CONDITION: hcp > 11.5
   CONDITION: hcp <= 14.5
-  CONDITION: hcp <= 19.5
 
 RULE BD_open_uncont_P191:
   PRIORITY: 10
@@ -2844,9 +2709,7 @@ RULE BD_open_uncont_P191:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: shape_pattern == '5332'
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 16.5
 
 RULE BD_open_uncont_P192:
@@ -2857,8 +2720,6 @@ RULE BD_open_uncont_P192:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: shape_pattern == '5332'
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
 
@@ -2942,7 +2803,6 @@ RULE BD_open_uncont_P198:
   CONDITION: shape_pattern != '5332'
   CONDITION: minor_hcp <= 9.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
   CONDITION: losing_trick_count <= 3.5
   CONDITION: h_is_longest > 0.5
@@ -2957,7 +2817,6 @@ RULE BD_open_uncont_P199:
   CONDITION: heart_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: minor_hcp <= 9.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
   CONDITION: losing_trick_count <= 3.5
@@ -3001,10 +2860,9 @@ RULE BD_open_uncont_P202:
   CONDITION: auction_len > 2.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: shape_pattern != '5332'
   CONDITION: heart_len <= 5.5
+  CONDITION: shape_pattern != '5332'
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 12.5
   CONDITION: losing_trick_count > 1.5
   CONDITION: h_is_longest > 0.5
@@ -3019,7 +2877,6 @@ RULE BD_open_uncont_P203:
   CONDITION: heart_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 12.5
   CONDITION: losing_trick_count > 1.5
   CONDITION: h_is_longest > 0.5
@@ -3033,7 +2890,6 @@ RULE BD_open_uncont_P204:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: shape_pattern != '5332'
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 12.5
   CONDITION: losing_trick_count > 1.5
@@ -3047,9 +2903,7 @@ RULE BD_open_uncont_P205:
   CONDITION: opponents_bid == False
   CONDITION: auction_len > 2.5
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
   CONDITION: shape_pattern != '5332'
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 12.5
   CONDITION: losing_trick_count > 1.5
@@ -3064,7 +2918,6 @@ RULE BD_open_uncont_P206:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: heart_len <= 5.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: total_points <= 21.5
   CONDITION: shortest_suit_len <= 1.5
@@ -3077,7 +2930,6 @@ RULE BD_open_uncont_P207:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: heart_len <= 5.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: total_points <= 21.5
   CONDITION: shortest_suit_len > -0.5
@@ -3089,7 +2941,6 @@ RULE BD_open_uncont_P208:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: total_points <= 21.5
   CONDITION: losing_trick_count <= 4.5
@@ -3101,7 +2952,6 @@ RULE BD_open_uncont_P209:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: total_points <= 21.5
   CONDITION: losing_trick_count > 4.5
@@ -3114,7 +2964,6 @@ RULE BD_open_uncont_P210:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: total_points <= 21.5
   CONDITION: losing_trick_count > 4.5
@@ -3128,7 +2977,6 @@ RULE BD_open_uncont_P211:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: losing_trick_count <= 2.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3143,7 +2991,6 @@ RULE BD_open_uncont_P212:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: losing_trick_count > 2.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3158,7 +3005,6 @@ RULE BD_open_uncont_P213:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
   CONDITION: shortest_suit_len > -0.5
@@ -3172,7 +3018,6 @@ RULE BD_open_uncont_P214:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: longest_suit_len > 5.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
   CONDITION: total_points > 21.5
@@ -3184,8 +3029,6 @@ RULE BD_open_uncont_P215:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 19.5
   CONDITION: hcp > 21.5
   CONDITION: total_points > 21.5
 
@@ -3234,7 +3077,6 @@ RULE BD_open_uncont_P219:
   CONDITION: s_is_longest > 0.5
   CONDITION: hcp > 11.5
   CONDITION: hcp <= 14.5
-  CONDITION: hcp <= 19.5
 
 RULE BD_open_uncont_P220:
   PRIORITY: 10
@@ -3244,9 +3086,7 @@ RULE BD_open_uncont_P220:
   CONDITION: spade_len > 4.5
   CONDITION: shape_pattern == '5332'
   CONDITION: s_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 16.5
 
 RULE BD_open_uncont_P221:
@@ -3257,8 +3097,6 @@ RULE BD_open_uncont_P221:
   CONDITION: spade_len > 4.5
   CONDITION: shape_pattern == '5332'
   CONDITION: s_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
 
@@ -3332,7 +3170,6 @@ RULE BD_open_uncont_P226:
   CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: losing_trick_count <= 2.5
-  CONDITION: losing_trick_count <= 3.5
   CONDITION: rule20_total > 28.5
 
 RULE BD_open_uncont_P227:
@@ -3360,7 +3197,6 @@ RULE BD_open_uncont_P228:
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 17.5
   CONDITION: losing_trick_count > 1.5
   CONDITION: shape_pattern == '7321'
@@ -3374,7 +3210,6 @@ RULE BD_open_uncont_P229:
   CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
   CONDITION: losing_trick_count > 1.5
@@ -3390,7 +3225,6 @@ RULE BD_open_uncont_P230:
   CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
   CONDITION: losing_trick_count > 1.5
@@ -3421,7 +3255,6 @@ RULE BD_open_uncont_P232:
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 12.5
   CONDITION: losing_trick_count > 1.5
   CONDITION: spade_len <= 5.5
@@ -3432,12 +3265,10 @@ RULE BD_open_uncont_P233:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: auction_len > 2.5
-  CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
   CONDITION: spade_len <= 6.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 12.5
   CONDITION: losing_trick_count > 1.5
   CONDITION: spade_len > 5.5
@@ -3448,15 +3279,12 @@ RULE BD_open_uncont_P234:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: auction_len > 2.5
-  CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
   CONDITION: spade_len > 6.5
   CONDITION: hcp > 11.5
-  CONDITION: hcp <= 19.5
   CONDITION: hcp <= 12.5
   CONDITION: losing_trick_count > 1.5
-  CONDITION: spade_len > 5.5
 
 RULE BD_open_uncont_P235:
   PRIORITY: 10
@@ -3467,7 +3295,6 @@ RULE BD_open_uncont_P235:
   CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 12.5
   CONDITION: losing_trick_count > 1.5
@@ -3482,7 +3309,6 @@ RULE BD_open_uncont_P236:
   CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: s_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 12.5
   CONDITION: losing_trick_count > 1.5
@@ -3494,7 +3320,6 @@ RULE BD_open_uncont_P237:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3508,7 +3333,6 @@ RULE BD_open_uncont_P238:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3523,13 +3347,11 @@ RULE BD_open_uncont_P239:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
   CONDITION: spade_len <= 5.5
   CONDITION: quick_tricks <= 4.25
-  CONDITION: club_hcp > 3.5
   CONDITION: club_hcp > 6.0
 
 RULE BD_open_uncont_P240:
@@ -3538,7 +3360,6 @@ RULE BD_open_uncont_P240:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3550,11 +3371,8 @@ RULE BD_open_uncont_P241:
   CALL: 1S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
-  CONDITION: hcp <= 21.5
   CONDITION: losing_trick_count <= 4.5
   CONDITION: shape_pattern == '7321'
   CONDITION: spade_len > 5.5
@@ -3565,10 +3383,7 @@ RULE BD_open_uncont_P242:
   CALL: 2C
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
-  CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
   CONDITION: losing_trick_count <= 4.5
   CONDITION: shape_pattern == '7321'
@@ -3580,8 +3395,6 @@ RULE BD_open_uncont_P243:
   CALL: 2C
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3594,8 +3407,6 @@ RULE BD_open_uncont_P244:
   CALL: 1S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3608,7 +3419,6 @@ RULE BD_open_uncont_P245:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3619,8 +3429,6 @@ RULE BD_open_uncont_P246:
   CALL: 2C
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3633,8 +3441,6 @@ RULE BD_open_uncont_P247:
   CALL: 2C
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3648,8 +3454,6 @@ RULE BD_open_uncont_P248:
   CALL: 2NT
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3663,8 +3467,6 @@ RULE BD_open_uncont_P249:
   CALL: 1S
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3677,8 +3479,6 @@ RULE BD_open_uncont_P250:
   CALL: 2NT
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp > 19.5
   CONDITION: hcp <= 21.5
@@ -3692,8 +3492,6 @@ RULE BD_open_uncont_P251:
   CONDITION: is_opening == True
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 19.5
   CONDITION: hcp > 21.5
 
 RULE BD_later_uncont_P0:
@@ -3706,7 +3504,6 @@ RULE BD_later_uncont_P0:
   CONDITION: shortest_suit_len <= 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: support_in_partner_suit <= 4.5
@@ -3722,7 +3519,6 @@ RULE BD_later_uncont_P1:
   CONDITION: shortest_suit_len > -0.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: support_in_partner_suit <= 4.5
@@ -3737,7 +3533,6 @@ RULE BD_later_uncont_P2:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: support_in_partner_suit <= 4.5
@@ -3754,7 +3549,6 @@ RULE BD_later_uncont_P3:
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: support_in_partner_suit <= 4.5
@@ -3769,8 +3563,6 @@ RULE BD_later_uncont_P4:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: support_in_partner_suit > 4.5
   CONDITION: hcp <= 3.5
@@ -3784,7 +3576,6 @@ RULE BD_later_uncont_P5:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: club_len <= 4.5
@@ -3801,7 +3592,6 @@ RULE BD_later_uncont_P6:
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: combined_hcp_max <= 25.5
   CONDITION: support_in_partner_suit > 4.5
@@ -3814,12 +3604,11 @@ RULE BD_later_uncont_P7:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: last_bid_strain == 'H'
 
@@ -3830,12 +3619,11 @@ RULE BD_later_uncont_P8:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: last_bid_strain != 'H'
 
@@ -3846,12 +3634,11 @@ RULE BD_later_uncont_P9:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit > 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: passes_since_last_bid <= 0.5
 
@@ -3862,12 +3649,11 @@ RULE BD_later_uncont_P10:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit > 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: passes_since_last_bid > 0.5
 
@@ -3881,8 +3667,8 @@ RULE BD_later_uncont_P11:
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: my_first_call == '1H'
@@ -3897,8 +3683,8 @@ RULE BD_later_uncont_P12:
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: my_first_call != '1H'
@@ -3913,8 +3699,8 @@ RULE BD_later_uncont_P13:
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: last_bid_strain == 'H'
   CONDITION: last_bid_strain != 'S'
@@ -3929,8 +3715,8 @@ RULE BD_later_uncont_P14:
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: combined_hcp_max > 25.5
   CONDITION: last_bid_strain != 'H'
   CONDITION: last_bid_strain != 'S'
@@ -3944,8 +3730,8 @@ RULE BD_later_uncont_P15:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len <= 5.0
@@ -3959,8 +3745,8 @@ RULE BD_later_uncont_P16:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len <= 5.0
@@ -3976,8 +3762,8 @@ RULE BD_later_uncont_P17:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len <= 5.0
@@ -3993,7 +3779,6 @@ RULE BD_later_uncont_P18:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len > 5.0
@@ -4008,8 +3793,8 @@ RULE BD_later_uncont_P19:
   CONDITION: hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len > 5.0
@@ -4023,8 +3808,8 @@ RULE BD_later_uncont_P20:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len > 5.0
@@ -4039,8 +3824,8 @@ RULE BD_later_uncont_P21:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: opening_bid == '1NT'
   CONDITION: club_len > 5.0
@@ -4055,8 +3840,8 @@ RULE BD_later_uncont_P22:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: auction_len <= 5.5
@@ -4071,8 +3856,8 @@ RULE BD_later_uncont_P23:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: auction_len <= 5.5
@@ -4089,7 +3874,6 @@ RULE BD_later_uncont_P24:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: auction_len > 5.5
@@ -4104,8 +3888,8 @@ RULE BD_later_uncont_P25:
   CONDITION: hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: auction_len > 5.5
@@ -4119,9 +3903,8 @@ RULE BD_later_uncont_P26:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: hcp <= 3.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: opening_bid == '1S'
@@ -4135,9 +3918,9 @@ RULE BD_later_uncont_P27:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
   CONDITION: hcp > 3.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: opening_bid == '1S'
@@ -4151,8 +3934,8 @@ RULE BD_later_uncont_P28:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: opening_bid != '1S'
@@ -4167,8 +3950,8 @@ RULE BD_later_uncont_P29:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: opening_bid != '1S'
@@ -4183,8 +3966,8 @@ RULE BD_later_uncont_P30:
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid == '1NT'
 
 RULE BD_later_uncont_P31:
@@ -4196,8 +3979,8 @@ RULE BD_later_uncont_P31:
   CONDITION: total_points <= 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid == '1NT'
 
 RULE BD_later_uncont_P32:
@@ -4209,8 +3992,8 @@ RULE BD_later_uncont_P32:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid == '1NT'
   CONDITION: auction_len <= 3.5
 
@@ -4224,7 +4007,6 @@ RULE BD_later_uncont_P33:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: opening_bid == '1NT'
   CONDITION: auction_len > 3.5
   CONDITION: hcp <= 5.0
@@ -4238,8 +4020,8 @@ RULE BD_later_uncont_P34:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid == '1NT'
   CONDITION: auction_len > 3.5
   CONDITION: hcp > 5.0
@@ -4253,9 +4035,8 @@ RULE BD_later_uncont_P35:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: competition_level <= 1.5
   CONDITION: jack_count <= 1.5
@@ -4269,9 +4050,8 @@ RULE BD_later_uncont_P36:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: competition_level <= 1.5
   CONDITION: jack_count > 1.5
@@ -4285,9 +4065,8 @@ RULE BD_later_uncont_P37:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: competition_level > 1.5
   CONDITION: total_points <= 5.5
@@ -4301,9 +4080,8 @@ RULE BD_later_uncont_P38:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: competition_level > 1.5
   CONDITION: total_points > 6.5
@@ -4312,15 +4090,13 @@ RULE BD_later_uncont_P39:
   PRIORITY: 10
   CALL: 1H
   CONDITION: opponents_bid == False
-  CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
   CONDITION: spade_len <= 1.5
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit > 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
 
 RULE BD_later_uncont_P40:
@@ -4333,9 +4109,8 @@ RULE BD_later_uncont_P40:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit > 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: heart_hcp <= 0.5
 
@@ -4349,9 +4124,8 @@ RULE BD_later_uncont_P41:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
-  CONDITION: hcp <= 7.5
   CONDITION: support_in_partner_suit > 4.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: opening_bid != '1NT'
   CONDITION: heart_hcp > 0.5
 
@@ -4359,13 +4133,12 @@ RULE BD_later_uncont_P42:
   PRIORITY: 10
   CALL: PASS
   CONDITION: opponents_bid == False
-  CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: opening_bid != '1NT'
   CONDITION: auction_len <= 5.5
@@ -4380,8 +4153,8 @@ RULE BD_later_uncont_P43:
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: opening_bid != '1NT'
   CONDITION: auction_len <= 5.5
@@ -4391,13 +4164,12 @@ RULE BD_later_uncont_P44:
   PRIORITY: 10
   CALL: 1NT
   CONDITION: opponents_bid == False
-  CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: opening_bid != '1NT'
   CONDITION: auction_len > 5.5
@@ -4412,8 +4184,8 @@ RULE BD_later_uncont_P45:
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: opening_bid != '1NT'
   CONDITION: auction_len > 5.5
@@ -4428,8 +4200,8 @@ RULE BD_later_uncont_P46:
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain == 'H'
   CONDITION: last_bid_strain != 'S'
   CONDITION: opening_bid != '1NT'
@@ -4444,8 +4216,8 @@ RULE BD_later_uncont_P47:
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain != 'H'
   CONDITION: last_bid_strain != 'S'
   CONDITION: opening_bid != '1NT'
@@ -4460,8 +4232,8 @@ RULE BD_later_uncont_P48:
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain != 'S'
   CONDITION: opening_bid != '1NT'
   CONDITION: auction_len > 5.5
@@ -4476,8 +4248,8 @@ RULE BD_later_uncont_P49:
   CONDITION: hcp > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max <= 26.5
   CONDITION: hcp <= 7.5
+  CONDITION: combined_hcp_max <= 26.5
   CONDITION: last_bid_strain != 'S'
   CONDITION: opening_bid != '1NT'
   CONDITION: auction_len > 5.5
@@ -4488,9 +4260,7 @@ RULE BD_later_uncont_P50:
   CALL: 2C
   CONDITION: opponents_bid == False
   CONDITION: longest_suit_len <= 5.5
-  CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: spade_len <= 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -4503,7 +4273,6 @@ RULE BD_later_uncont_P51:
   CALL: 3S
   CONDITION: opponents_bid == False
   CONDITION: longest_suit_len <= 5.5
-  CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: heart_len > 3.5
   CONDITION: spade_len <= 1.5
@@ -4670,7 +4439,6 @@ RULE BD_later_uncont_P62:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: combined_hcp_max <= 26.5
@@ -4707,7 +4475,6 @@ RULE BD_later_uncont_P64:
   CONDITION: hcp > 7.5
   CONDITION: heart_hcp > 4.5
   CONDITION: support_in_partner_suit > 3.5
-  CONDITION: heart_hcp > 3.5
 
 RULE BD_later_uncont_P65:
   PRIORITY: 10
@@ -4798,7 +4565,6 @@ RULE BD_later_uncont_P71:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: combined_hcp_max <= 26.5
@@ -4810,7 +4576,6 @@ RULE BD_later_uncont_P72:
   PRIORITY: 10
   CALL: 1NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: d_is_longest <= 0.5
@@ -4893,7 +4658,6 @@ RULE BD_later_uncont_P77:
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: club_len > 3.5
   CONDITION: club_len > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -4936,8 +4700,6 @@ RULE BD_later_uncont_P80:
   PRIORITY: 10
   CALL: 2NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
-  CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: hcp > 10.5
   CONDITION: d_is_longest <= 0.5
@@ -4952,7 +4714,6 @@ RULE BD_later_uncont_P81:
   PRIORITY: 10
   CALL: XX
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: hcp > 10.5
@@ -4999,7 +4760,6 @@ RULE BD_later_uncont_P84:
   PRIORITY: 10
   CALL: 3S
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: d_is_longest <= 0.5
@@ -5095,10 +4855,9 @@ RULE BD_later_uncont_P90:
   CALL: 1H
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
+  CONDITION: heart_len <= 5.5
   CONDITION: heart_len > 3.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: heart_len <= 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: passes_since_last_bid > 0.5
@@ -5112,7 +4871,6 @@ RULE BD_later_uncont_P91:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 3.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: heart_len <= 6.5
   CONDITION: is_opening == False
@@ -5128,7 +4886,6 @@ RULE BD_later_uncont_P92:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: heart_len > 6.5
   CONDITION: is_opening == False
@@ -5142,7 +4899,6 @@ RULE BD_later_uncont_P93:
   CONDITION: opponents_bid == False
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: d_has_ten <= 0.5
   CONDITION: heart_len > 6.5
@@ -5158,7 +4914,6 @@ RULE BD_later_uncont_P94:
   CONDITION: opponents_bid == False
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: d_has_ten > 0.5
   CONDITION: heart_len > 6.5
@@ -5172,9 +4927,7 @@ RULE BD_later_uncont_P95:
   PRIORITY: 10
   CALL: 2H
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: heart_len > 6.5
   CONDITION: hcp > 16.5
@@ -5203,7 +4956,6 @@ RULE BD_later_uncont_P97:
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: second_longest_len <= 4.5
   CONDITION: is_semi_balanced <= 0.5
   CONDITION: hcp <= 12.5
   CONDITION: is_opening == False
@@ -5219,7 +4971,6 @@ RULE BD_later_uncont_P98:
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: second_longest_len <= 4.5
   CONDITION: is_semi_balanced > 0.5
   CONDITION: hcp <= 12.5
   CONDITION: is_opening == False
@@ -5232,10 +4983,8 @@ RULE BD_later_uncont_P99:
   PRIORITY: 10
   CALL: 3NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: second_longest_len <= 4.5
   CONDITION: hcp > 12.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -5248,10 +4997,8 @@ RULE BD_later_uncont_P100:
   PRIORITY: 10
   CALL: 3NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: second_longest_len <= 4.5
   CONDITION: hcp > 12.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -5297,7 +5044,6 @@ RULE BD_later_uncont_P103:
   CALL: 1D
   CONDITION: opponents_bid == False
   CONDITION: hcp > 9.5
-  CONDITION: spade_len <= 3.5
   CONDITION: d_is_longest > 0.5
   CONDITION: spade_len <= 1.5
   CONDITION: second_longest_len <= 4.5
@@ -5670,8 +5416,8 @@ RULE BD_later_uncont_P127:
   CALL: 1H
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: heart_len > 3.5
   CONDITION: hcp <= 17.5
   CONDITION: h_is_longest <= 0.5
   CONDITION: is_opening == False
@@ -5686,8 +5432,8 @@ RULE BD_later_uncont_P128:
   CALL: 1H
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: heart_len > 3.5
   CONDITION: hcp <= 17.5
   CONDITION: h_is_longest <= 0.5
   CONDITION: is_opening == False
@@ -5702,8 +5448,8 @@ RULE BD_later_uncont_P129:
   CALL: 1H
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: heart_len > 3.5
   CONDITION: hcp <= 17.5
   CONDITION: h_is_longest > 0.5
   CONDITION: is_opening == False
@@ -5718,8 +5464,8 @@ RULE BD_later_uncont_P130:
   CALL: 1H
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: heart_len > 3.5
   CONDITION: hcp <= 17.5
   CONDITION: h_is_longest > 0.5
   CONDITION: is_opening == False
@@ -5735,7 +5481,6 @@ RULE BD_later_uncont_P131:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 3.5
   CONDITION: hcp <= 17.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -5750,7 +5495,6 @@ RULE BD_later_uncont_P132:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 3.5
   CONDITION: heart_len <= 6.5
   CONDITION: hcp <= 17.5
   CONDITION: is_opening == False
@@ -5765,8 +5509,6 @@ RULE BD_later_uncont_P133:
   CALL: 4H
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 3.5
   CONDITION: heart_len > 6.5
   CONDITION: hcp <= 17.5
   CONDITION: is_opening == False
@@ -6015,8 +5757,8 @@ RULE BD_later_uncont_P149:
   CONDITION: opponents_bid == False
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: club_len <= 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit <= 3.5
@@ -6031,8 +5773,8 @@ RULE BD_later_uncont_P150:
   CONDITION: opponents_bid == False
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: club_len <= 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit > 3.5
@@ -6125,7 +5867,6 @@ RULE BD_later_uncont_P156:
   PRIORITY: 10
   CALL: 3C
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len > 3.5
   CONDITION: hcp > 16.5
@@ -6241,7 +5982,6 @@ RULE BD_later_uncont_P163:
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max > 26.5
   CONDITION: partner_last_call != '1C'
   CONDITION: is_balanced > 0.5
   CONDITION: partner_last_call != '1D'
@@ -6257,7 +5997,6 @@ RULE BD_later_uncont_P164:
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: combined_hcp_max > 26.5
   CONDITION: partner_last_call != '1C'
   CONDITION: is_balanced > 0.5
   CONDITION: partner_last_call != '1D'
@@ -6272,7 +6011,6 @@ RULE BD_later_uncont_P165:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
-  CONDITION: heart_len <= 4.5
   CONDITION: heart_len <= 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -6430,7 +6168,6 @@ RULE BD_later_uncont_P175:
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: hcp <= 7.5
   CONDITION: auction_len <= 5.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: shape_pattern == '6421'
@@ -6528,7 +6265,6 @@ RULE BD_later_uncont_P182:
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: heart_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -6545,7 +6281,6 @@ RULE BD_later_uncont_P183:
   CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: heart_len > 3.5
-  CONDITION: heart_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: competition_level <= 1.5
@@ -6592,7 +6327,6 @@ RULE BD_later_uncont_P186:
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 1.5
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -6608,7 +6342,6 @@ RULE BD_later_uncont_P187:
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: competition_level <= 1.5
@@ -6623,7 +6356,6 @@ RULE BD_later_uncont_P188:
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 1.5
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -6639,7 +6371,6 @@ RULE BD_later_uncont_P189:
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: competition_level <= 1.5
@@ -6736,7 +6467,6 @@ RULE BD_later_uncont_P195:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: competition_level > 1.5
-  CONDITION: hcp > 7.5
   CONDITION: is_balanced <= 0.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: rule20_total > 25.5
@@ -6750,7 +6480,6 @@ RULE BD_later_uncont_P196:
   CONDITION: spade_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: competition_level > 1.5
   CONDITION: hcp > 7.5
   CONDITION: is_balanced <= 0.5
   CONDITION: last_bid_strain == 'NT'
@@ -6766,7 +6495,6 @@ RULE BD_later_uncont_P197:
   CONDITION: spade_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: competition_level > 1.5
   CONDITION: hcp > 7.5
   CONDITION: is_balanced <= 0.5
   CONDITION: last_bid_strain == 'NT'
@@ -6787,7 +6515,6 @@ RULE BD_later_uncont_P198:
   CONDITION: support_in_partner_suit <= 3.5
   CONDITION: is_balanced > 0.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: combined_hcp_min <= 26.5
   CONDITION: combined_hcp_min <= 24.5
 
 RULE BD_later_uncont_P199:
@@ -6803,7 +6530,6 @@ RULE BD_later_uncont_P199:
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: is_balanced > 0.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: combined_hcp_min <= 26.5
   CONDITION: combined_hcp_min <= 24.5
 
 RULE BD_later_uncont_P200:
@@ -6863,7 +6589,6 @@ RULE BD_later_uncont_P203:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: competition_level > 1.5
-  CONDITION: hcp > 7.5
   CONDITION: is_balanced > 0.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_min > 26.5
@@ -6896,7 +6621,6 @@ RULE BD_later_uncont_P205:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: competition_level > 1.5
-  CONDITION: hcp > 7.5
   CONDITION: is_balanced > 0.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_min > 26.5
@@ -6908,9 +6632,7 @@ RULE BD_later_uncont_P206:
   CONDITION: opponents_bid == False
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: major_hcp <= 9.0
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -6924,9 +6646,7 @@ RULE BD_later_uncont_P207:
   CONDITION: opponents_bid == False
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: major_hcp > 9.0
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -6940,9 +6660,7 @@ RULE BD_later_uncont_P208:
   CONDITION: opponents_bid == False
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: opening_bid == '1NT'
@@ -6956,7 +6674,6 @@ RULE BD_later_uncont_P209:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
   CONDITION: hcp <= 9.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -6971,7 +6688,6 @@ RULE BD_later_uncont_P210:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
   CONDITION: hcp > 9.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -6986,7 +6702,6 @@ RULE BD_later_uncont_P211:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
   CONDITION: hcp <= 9.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7000,7 +6715,6 @@ RULE BD_later_uncont_P212:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len > 4.5
   CONDITION: hcp > 9.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7012,7 +6726,6 @@ RULE BD_later_uncont_P213:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: total_points <= 7.5
@@ -7027,7 +6740,6 @@ RULE BD_later_uncont_P214:
   CALL: 2D
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: total_points <= 7.5
@@ -7042,7 +6754,6 @@ RULE BD_later_uncont_P215:
   CALL: 4H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
@@ -7058,7 +6769,6 @@ RULE BD_later_uncont_P216:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
@@ -7074,7 +6784,6 @@ RULE BD_later_uncont_P217:
   CALL: 4H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
@@ -7089,7 +6798,6 @@ RULE BD_later_uncont_P218:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7104,7 +6812,6 @@ RULE BD_later_uncont_P219:
   CALL: 4D
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7118,8 +6825,6 @@ RULE BD_later_uncont_P220:
   PRIORITY: 10
   CALL: 4H
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -7133,7 +6838,6 @@ RULE BD_later_uncont_P221:
   CALL: 2S
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: c_is_best_minor <= 0.5
   CONDITION: hcp <= 16.5
@@ -7149,7 +6853,6 @@ RULE BD_later_uncont_P222:
   CALL: 2D
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: c_is_best_minor <= 0.5
   CONDITION: hcp <= 16.5
@@ -7165,7 +6868,6 @@ RULE BD_later_uncont_P223:
   CALL: 3NT
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: c_is_best_minor <= 0.5
   CONDITION: hcp > 16.5
@@ -7181,7 +6883,6 @@ RULE BD_later_uncont_P224:
   CALL: 3NT
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: c_is_best_minor <= 0.5
   CONDITION: hcp > 16.5
@@ -7198,9 +6899,7 @@ RULE BD_later_uncont_P225:
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
   CONDITION: hcp <= 9.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
-  CONDITION: hcp <= 10.5
   CONDITION: c_is_best_minor > 0.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7214,7 +6913,6 @@ RULE BD_later_uncont_P226:
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
   CONDITION: hcp > 9.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: hcp <= 10.5
   CONDITION: c_is_best_minor > 0.5
@@ -7229,7 +6927,6 @@ RULE BD_later_uncont_P227:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: hcp > 10.5
   CONDITION: c_is_best_minor > 0.5
@@ -7245,9 +6942,7 @@ RULE BD_later_uncont_P228:
   CALL: 3NT
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
-  CONDITION: hcp > 10.5
   CONDITION: c_is_best_minor > 0.5
   CONDITION: hcp > 16.5
   CONDITION: spade_len <= 5.5
@@ -7261,7 +6956,6 @@ RULE BD_later_uncont_P229:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7277,7 +6971,6 @@ RULE BD_later_uncont_P230:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7293,7 +6986,6 @@ RULE BD_later_uncont_P231:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7309,14 +7001,12 @@ RULE BD_later_uncont_P232:
   CALL: 3NT
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: opening_bid != '1NT'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: rule20_total > 25.5
   CONDITION: competition_level <= 2.5
   CONDITION: rule20_total > 26.5
 
@@ -7325,10 +7015,9 @@ RULE BD_later_uncont_P233:
   CALL: 2S
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
+  CONDITION: heart_len <= 5.5
   CONDITION: heart_len > 3.5
   CONDITION: hcp <= 10.5
-  CONDITION: heart_len <= 5.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7341,9 +7030,7 @@ RULE BD_later_uncont_P234:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
-  CONDITION: heart_len > 3.5
   CONDITION: hcp <= 10.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -7357,7 +7044,6 @@ RULE BD_later_uncont_P235:
   CALL: 2C
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: hcp > 10.5
   CONDITION: spade_len <= 5.5
@@ -7373,7 +7059,6 @@ RULE BD_later_uncont_P236:
   CALL: 4H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: hcp > 10.5
   CONDITION: spade_len <= 5.5
@@ -7388,8 +7073,6 @@ RULE BD_later_uncont_P237:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: losing_trick_count <= 5.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -7404,8 +7087,6 @@ RULE BD_later_uncont_P238:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: losing_trick_count <= 5.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -7420,8 +7101,6 @@ RULE BD_later_uncont_P239:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: losing_trick_count > 5.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -7436,8 +7115,6 @@ RULE BD_later_uncont_P240:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: losing_trick_count > 5.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -7452,8 +7129,6 @@ RULE BD_later_uncont_P241:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7468,8 +7143,6 @@ RULE BD_later_uncont_P242:
   PRIORITY: 10
   CALL: 2D
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7484,8 +7157,6 @@ RULE BD_later_uncont_P243:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7500,8 +7171,6 @@ RULE BD_later_uncont_P244:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7516,8 +7185,6 @@ RULE BD_later_uncont_P245:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: spade_len <= 6.5
   CONDITION: spade_len > 5.5
@@ -7532,8 +7199,6 @@ RULE BD_later_uncont_P246:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: spade_len <= 6.5
   CONDITION: spade_len > 5.5
@@ -7548,8 +7213,6 @@ RULE BD_later_uncont_P247:
   PRIORITY: 10
   CALL: 3C
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: second_longest_len > 4.5
   CONDITION: spade_len <= 6.5
   CONDITION: diamond_hcp <= 3.5
@@ -7564,8 +7227,6 @@ RULE BD_later_uncont_P248:
   PRIORITY: 10
   CALL: 3D
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: second_longest_len > 4.5
   CONDITION: spade_len <= 6.5
   CONDITION: diamond_hcp > 3.5
@@ -7580,10 +7241,7 @@ RULE BD_later_uncont_P249:
   PRIORITY: 10
   CALL: 3S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 6.5
-  CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: opening_bid != '1NT'
@@ -7595,10 +7253,7 @@ RULE BD_later_uncont_P250:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 6.5
-  CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: opening_bid != '1NT'
@@ -7617,7 +7272,6 @@ RULE BD_later_uncont_P251:
   CONDITION: last_bid_strain == 'S'
   CONDITION: total_points <= 5.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min <= 15.5
   CONDITION: club_len <= 5.5
 
@@ -7632,7 +7286,6 @@ RULE BD_later_uncont_P252:
   CONDITION: last_bid_strain == 'S'
   CONDITION: total_points <= 5.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min <= 15.5
   CONDITION: club_len > 5.5
 
@@ -7648,15 +7301,12 @@ RULE BD_later_uncont_P253:
   CONDITION: last_bid_strain == 'S'
   CONDITION: total_points > 6.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
-  CONDITION: combined_hcp_min <= 15.5
   CONDITION: combined_hcp_min <= 13.5
 
 RULE BD_later_uncont_P254:
   PRIORITY: 10
   CALL: 3S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -7664,8 +7314,6 @@ RULE BD_later_uncont_P254:
   CONDITION: last_bid_strain == 'S'
   CONDITION: total_points > 6.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
-  CONDITION: combined_hcp_min <= 15.5
   CONDITION: combined_hcp_min <= 13.5
 
 RULE BD_later_uncont_P255:
@@ -7680,7 +7328,6 @@ RULE BD_later_uncont_P255:
   CONDITION: last_bid_strain == 'S'
   CONDITION: total_points > 6.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min <= 15.5
   CONDITION: combined_hcp_min > 13.5
 
@@ -7696,7 +7343,6 @@ RULE BD_later_uncont_P256:
   CONDITION: last_bid_strain == 'S'
   CONDITION: total_points > 6.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min <= 15.5
   CONDITION: combined_hcp_min > 13.5
 
@@ -7758,7 +7404,6 @@ RULE BD_later_uncont_P260:
   CONDITION: support_in_partner_suit <= 4.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min > 15.5
   CONDITION: partner_first_call != '1S'
   CONDITION: combined_hcp_min <= 17.5
@@ -7774,7 +7419,6 @@ RULE BD_later_uncont_P261:
   CONDITION: support_in_partner_suit <= 4.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min > 15.5
   CONDITION: partner_first_call != '1S'
   CONDITION: combined_hcp_min <= 17.5
@@ -7790,7 +7434,6 @@ RULE BD_later_uncont_P262:
   CONDITION: last_bid_strain == 'S'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: combined_hcp_min > 15.5
   CONDITION: partner_first_call != '1S'
   CONDITION: combined_hcp_min > 17.5
   CONDITION: hcp <= 13.0
@@ -7806,7 +7449,6 @@ RULE BD_later_uncont_P263:
   CONDITION: last_bid_strain == 'S'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: combined_hcp_min > 15.5
   CONDITION: partner_first_call != '1S'
   CONDITION: combined_hcp_min > 17.5
   CONDITION: hcp > 13.0
@@ -7903,7 +7545,6 @@ RULE BD_later_uncont_P270:
   PRIORITY: 10
   CALL: 2NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: hcp <= 9.5
   CONDITION: spade_len > 3.5
   CONDITION: shortest_suit_len <= 1.5
@@ -7919,7 +7560,6 @@ RULE BD_later_uncont_P271:
   PRIORITY: 10
   CALL: 3S
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: hcp <= 9.5
   CONDITION: spade_len > 3.5
   CONDITION: shortest_suit_len <= 1.5
@@ -7967,7 +7607,6 @@ RULE BD_later_uncont_P274:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: hcp <= 11.5
   CONDITION: hcp <= 9.5
   CONDITION: spade_len > 3.5
   CONDITION: shortest_suit_len > -0.5
@@ -8064,7 +7703,6 @@ RULE BD_later_uncont_P280:
   CALL: 2NT
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: shortest_suit_len <= 1.5
   CONDITION: is_opening == False
@@ -8141,7 +7779,6 @@ RULE BD_later_uncont_P285:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 9.5
   CONDITION: spade_len > 3.5
-  CONDITION: hcp <= 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'S'
@@ -8157,7 +7794,6 @@ RULE BD_later_uncont_P286:
   CONDITION: hcp <= 11.5
   CONDITION: hcp > 9.5
   CONDITION: spade_len > 3.5
-  CONDITION: hcp <= 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'S'
@@ -8170,7 +7806,6 @@ RULE BD_later_uncont_P287:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len > 3.5
   CONDITION: hcp > 11.5
   CONDITION: hcp <= 14.5
@@ -8188,7 +7823,6 @@ RULE BD_later_uncont_P288:
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
   CONDITION: hcp > 14.5
-  CONDITION: hcp <= 17.5
   CONDITION: hcp <= 16.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8203,7 +7837,6 @@ RULE BD_later_uncont_P289:
   CALL: 3S
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp <= 17.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
@@ -8251,7 +7884,6 @@ RULE BD_later_uncont_P292:
   CALL: 3D
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8267,7 +7899,6 @@ RULE BD_later_uncont_P293:
   CALL: 4D
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8283,7 +7914,6 @@ RULE BD_later_uncont_P294:
   CALL: 3H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8299,7 +7929,6 @@ RULE BD_later_uncont_P295:
   CALL: 4S
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 14.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8328,7 +7957,6 @@ RULE BD_later_uncont_P297:
   PRIORITY: 10
   CALL: PASS
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: club_len <= 2.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -8344,7 +7972,6 @@ RULE BD_later_uncont_P298:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: club_len > 2.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -8360,7 +7987,6 @@ RULE BD_later_uncont_P299:
   PRIORITY: 10
   CALL: PASS
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8438,7 +8064,6 @@ RULE BD_later_uncont_P304:
   PRIORITY: 10
   CALL: 2S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -8518,7 +8143,6 @@ RULE BD_later_uncont_P309:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: hcp <= 10.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: spade_len > 6.5
@@ -8534,7 +8158,6 @@ RULE BD_later_uncont_P310:
   PRIORITY: 10
   CALL: 1S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 3.5
   CONDITION: hcp > 10.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: spade_len > 6.5
@@ -8686,7 +8309,6 @@ RULE BD_later_uncont_P319:
   CONDITION: partner_last_call != '1C'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: competition_level <= 2.5
-  CONDITION: combined_hcp_min > 15.5
   CONDITION: h_is_best_major <= 0.5
   CONDITION: combined_hcp_min > 20.5
 
@@ -8702,7 +8324,6 @@ RULE BD_later_uncont_P320:
   CONDITION: partner_last_call != '1C'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: competition_level > 2.5
-  CONDITION: combined_hcp_min > 15.5
   CONDITION: h_is_best_major <= 0.5
   CONDITION: combined_hcp_min > 20.5
 
@@ -8718,7 +8339,6 @@ RULE BD_later_uncont_P321:
   CONDITION: last_bid_strain != 'S'
   CONDITION: partner_last_call != '1C'
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min > 15.5
   CONDITION: h_is_best_major <= 0.5
   CONDITION: combined_hcp_min > 20.5
 
@@ -8734,7 +8354,6 @@ RULE BD_later_uncont_P322:
   CONDITION: last_bid_strain != 'S'
   CONDITION: partner_last_call != '1C'
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min > 15.5
   CONDITION: h_is_best_major <= 0.5
   CONDITION: combined_hcp_min > 20.5
 
@@ -8749,7 +8368,6 @@ RULE BD_later_uncont_P323:
   CONDITION: last_bid_strain == 'H'
   CONDITION: last_bid_strain != 'S'
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min <= 15.5
   CONDITION: h_is_best_major > 0.5
   CONDITION: opening_bid == '1H'
@@ -8765,7 +8383,6 @@ RULE BD_later_uncont_P324:
   CONDITION: last_bid_strain == 'H'
   CONDITION: last_bid_strain != 'S'
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: combined_hcp_min <= 19.5
   CONDITION: combined_hcp_min <= 15.5
   CONDITION: h_is_best_major > 0.5
   CONDITION: opening_bid == '1H'
@@ -9123,7 +8740,6 @@ RULE BD_later_uncont_P347:
   CALL: 1S
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -9138,7 +8754,6 @@ RULE BD_later_uncont_P348:
   CALL: 2H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -9154,7 +8769,6 @@ RULE BD_later_uncont_P349:
   CALL: 1H
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -9269,7 +8883,6 @@ RULE BD_later_uncont_P356:
   CONDITION: club_len <= 1.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: spade_hcp <= 7.5
 
 RULE BD_later_uncont_P357:
@@ -9285,7 +8898,6 @@ RULE BD_later_uncont_P357:
   CONDITION: club_len <= 1.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: spade_hcp > 7.5
 
 RULE BD_later_uncont_P358:
@@ -9301,7 +8913,6 @@ RULE BD_later_uncont_P358:
   CONDITION: club_len > 1.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: diamond_len <= 2.5
 
 RULE BD_later_uncont_P359:
@@ -9317,7 +8928,6 @@ RULE BD_later_uncont_P359:
   CONDITION: club_len > 1.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: diamond_len > 2.5
 
 RULE BD_later_uncont_P360:
@@ -9332,7 +8942,6 @@ RULE BD_later_uncont_P360:
   CONDITION: competition_level <= 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: hcp <= 15.0
 
 RULE BD_later_uncont_P361:
@@ -9347,7 +8956,6 @@ RULE BD_later_uncont_P361:
   CONDITION: competition_level <= 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: hcp > 15.0
   CONDITION: diamond_hcp <= 5.0
 
@@ -9363,7 +8971,6 @@ RULE BD_later_uncont_P362:
   CONDITION: competition_level <= 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: hcp > 15.0
   CONDITION: diamond_hcp > 5.0
 
@@ -9404,7 +9011,6 @@ RULE BD_later_uncont_P365:
   CONDITION: is_opening == False
   CONDITION: opening_bid == '1S'
   CONDITION: spade_len > 2.5
-  CONDITION: hcp > 7.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
@@ -9420,7 +9026,6 @@ RULE BD_later_uncont_P366:
   CONDITION: is_opening == False
   CONDITION: opening_bid == '1S'
   CONDITION: spade_len > 2.5
-  CONDITION: hcp > 7.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
@@ -9638,7 +9243,6 @@ RULE BD_later_uncont_P380:
   PRIORITY: 10
   CALL: 3NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 16.5
   CONDITION: hcp > 19.5
   CONDITION: is_opening == False
   CONDITION: opening_bid != '1S'
@@ -9791,7 +9395,6 @@ RULE BD_later_uncont_P389:
   CONDITION: opening_bid == '1H'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: longest_suit_len > 4.5
 
 RULE BD_later_uncont_P390:
@@ -9947,7 +9550,6 @@ RULE BD_later_uncont_P399:
   CONDITION: last_bid_level <= 2.5
   CONDITION: my_last_call != '2H'
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: combined_hcp_min <= 21.5
 
 RULE BD_later_uncont_P400:
@@ -10007,7 +9609,6 @@ RULE BD_later_uncont_P403:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call == '2D'
 
 RULE BD_later_uncont_P404:
@@ -10023,7 +9624,6 @@ RULE BD_later_uncont_P404:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call == '2D'
 
 RULE BD_later_uncont_P405:
@@ -10039,7 +9639,6 @@ RULE BD_later_uncont_P405:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call == '2D'
 
 RULE BD_later_uncont_P406:
@@ -10055,7 +9654,6 @@ RULE BD_later_uncont_P406:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call == '2D'
 
 RULE BD_later_uncont_P407:
@@ -10069,7 +9667,6 @@ RULE BD_later_uncont_P407:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call != '2D'
   CONDITION: partner_hcp_min <= 21.0
   CONDITION: competition_level <= 4.5
@@ -10084,8 +9681,6 @@ RULE BD_later_uncont_P408:
   CONDITION: last_bid_strain == 'NT'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call != '2D'
   CONDITION: partner_hcp_min <= 21.0
   CONDITION: competition_level > 4.5
@@ -10102,7 +9697,6 @@ RULE BD_later_uncont_P409:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call != '2D'
   CONDITION: partner_hcp_min > 21.0
 
@@ -10118,7 +9712,6 @@ RULE BD_later_uncont_P410:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
-  CONDITION: hcp <= 15.5
   CONDITION: partner_first_call != '2D'
   CONDITION: partner_hcp_min > 21.0
 
@@ -10135,7 +9728,6 @@ RULE BD_later_uncont_P411:
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: hcp <= 15.5
-  CONDITION: partner_hcp_min <= 21.0
   CONDITION: partner_hcp_min <= 10.0
 
 RULE BD_later_uncont_P412:
@@ -10151,7 +9743,6 @@ RULE BD_later_uncont_P412:
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: hcp <= 15.5
-  CONDITION: partner_hcp_min <= 21.0
   CONDITION: partner_hcp_min <= 10.0
 
 RULE BD_later_uncont_P413:
@@ -10314,7 +9905,6 @@ RULE BD_later_uncont_P423:
   PRIORITY: 10
   CALL: 3C
   CONDITION: opponents_bid == False
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: opening_bid != '1NT'
   CONDITION: heart_len <= 2.5
@@ -10371,7 +9961,6 @@ RULE BD_later_uncont_P426:
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: partner_hcp_min <= 10.0
-  CONDITION: hcp > 15.5
   CONDITION: hcp > 17.0
 
 RULE BD_later_uncont_P427:
@@ -10542,7 +10131,6 @@ RULE BD_later_uncont_P437:
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: partner_hcp_min > 10.0
-  CONDITION: hcp > 15.5
   CONDITION: my_side_bid_count > 4.5
   CONDITION: d_has_jack <= 0.5
 
@@ -10558,7 +10146,6 @@ RULE BD_later_uncont_P438:
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: partner_hcp_min > 10.0
-  CONDITION: hcp > 15.5
   CONDITION: my_side_bid_count > 4.5
   CONDITION: d_has_jack > 0.5
 
@@ -10631,7 +10218,6 @@ RULE BD_later_uncont_P443:
   CONDITION: opponents_bid == False
   CONDITION: controls <= 4.5
   CONDITION: hcp > 14.5
-  CONDITION: hcp > 12.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: support_in_partner_suit <= 2.5
@@ -10645,8 +10231,8 @@ RULE BD_later_uncont_P444:
   PRIORITY: 10
   CALL: 2NT
   CONDITION: opponents_bid == False
-  CONDITION: controls > 4.5
   CONDITION: heart_len <= 5.5
+  CONDITION: controls > 4.5
   CONDITION: hcp > 12.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
@@ -10852,7 +10438,6 @@ RULE BD_later_uncont_P457:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: support_in_partner_suit <= 2.5
-  CONDITION: combined_hcp_max > 26.5
   CONDITION: diamond_len <= 4.5
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_level > 1.5
@@ -10937,7 +10522,6 @@ RULE BD_later_uncont_P462:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: hcp <= 15.5
-  CONDITION: partner_hcp_min > 13.0
   CONDITION: partner_hcp_min > 18.5
 
 RULE BD_later_uncont_P463:
@@ -10953,7 +10537,6 @@ RULE BD_later_uncont_P463:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: hcp > 15.5
-  CONDITION: partner_hcp_min > 13.0
   CONDITION: partner_hcp_min > 18.5
 
 RULE BD_later_uncont_P464:
@@ -11055,7 +10638,6 @@ RULE BD_later_uncont_P471:
   PRIORITY: 10
   CALL: 2NT
   CONDITION: opponents_bid == False
-  CONDITION: spade_len <= 4.5
   CONDITION: hcp <= 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
@@ -11071,7 +10653,6 @@ RULE BD_later_uncont_P472:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len <= 4.5
   CONDITION: hcp <= 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
@@ -11182,7 +10763,6 @@ RULE BD_later_uncont_P479:
   PRIORITY: 10
   CALL: 4NT
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
@@ -11279,7 +10859,6 @@ RULE BD_later_uncont_P485:
   CALL: 3NT
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 4.5
-  CONDITION: hcp > 9.5
   CONDITION: hcp > 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
@@ -11406,7 +10985,6 @@ RULE BD_later_uncont_P493:
   PRIORITY: 10
   CALL: 4S
   CONDITION: opponents_bid == False
-  CONDITION: hcp > 9.5
   CONDITION: spade_len > 3.5
   CONDITION: hcp > 14.5
   CONDITION: is_opening == False
@@ -11893,7 +11471,6 @@ RULE BD_later_uncont_P523:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_min > 24.5
-  CONDITION: combined_hcp_min > 20.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: partner_hcp_min <= 18.5
@@ -12138,7 +11715,6 @@ RULE BD_later_uncont_P539:
   CONDITION: heart_len > 3.5
   CONDITION: hcp <= 4.5
   CONDITION: is_opening == False
-  CONDITION: hcp <= 7.5
   CONDITION: last_bid_strain != 'S'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: auction_len > 6.5
@@ -12234,7 +11810,6 @@ RULE BD_later_uncont_P545:
   CONDITION: hcp <= 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12248,7 +11823,6 @@ RULE BD_later_uncont_P546:
   CONDITION: is_opening == False
   CONDITION: heart_len <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12264,7 +11838,6 @@ RULE BD_later_uncont_P547:
   CONDITION: is_opening == False
   CONDITION: heart_len <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12280,7 +11853,6 @@ RULE BD_later_uncont_P548:
   CONDITION: is_opening == False
   CONDITION: heart_len <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12295,7 +11867,6 @@ RULE BD_later_uncont_P549:
   CONDITION: hcp > 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12312,7 +11883,6 @@ RULE BD_later_uncont_P550:
   CONDITION: is_opening == False
   CONDITION: king_count > 1.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12328,7 +11898,6 @@ RULE BD_later_uncont_P551:
   CONDITION: hcp > 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12343,7 +11912,6 @@ RULE BD_later_uncont_P552:
   CONDITION: hcp > 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12357,7 +11925,6 @@ RULE BD_later_uncont_P553:
   CONDITION: heart_len <= 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid == '2H'
   CONDITION: last_bid_level > 2.5
@@ -12372,7 +11939,6 @@ RULE BD_later_uncont_P554:
   CONDITION: heart_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid == '2H'
   CONDITION: last_bid_level > 2.5
@@ -12388,7 +11954,6 @@ RULE BD_later_uncont_P555:
   CONDITION: hcp <= 19.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid == '2H'
   CONDITION: last_bid_level > 2.5
@@ -12400,11 +11965,9 @@ RULE BD_later_uncont_P556:
   CALL: 4NT
   CONDITION: opponents_bid == False
   CONDITION: heart_len > 1.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 19.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid == '2H'
   CONDITION: last_bid_level > 2.5
@@ -12417,7 +11980,6 @@ RULE BD_later_uncont_P557:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12432,7 +11994,6 @@ RULE BD_later_uncont_P558:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12448,7 +12009,6 @@ RULE BD_later_uncont_P559:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12466,7 +12026,6 @@ RULE BD_later_uncont_P560:
   CONDITION: is_opening == False
   CONDITION: spade_len <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12482,7 +12041,6 @@ RULE BD_later_uncont_P561:
   CONDITION: is_opening == False
   CONDITION: spade_len > 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12497,7 +12055,6 @@ RULE BD_later_uncont_P562:
   CONDITION: total_points > 19.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12513,7 +12070,6 @@ RULE BD_later_uncont_P563:
   CONDITION: total_points > 19.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opening_bid != '2H'
   CONDITION: last_bid_level > 2.5
@@ -12531,7 +12087,6 @@ RULE BD_later_uncont_P564:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: auction_len <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12546,7 +12101,6 @@ RULE BD_later_uncont_P565:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: auction_len <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: spade_hcp <= 4.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12562,7 +12116,6 @@ RULE BD_later_uncont_P566:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: auction_len <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: spade_hcp > 4.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12579,7 +12132,6 @@ RULE BD_later_uncont_P567:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: auction_len <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12594,7 +12146,6 @@ RULE BD_later_uncont_P568:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: auction_len <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12607,7 +12158,6 @@ RULE BD_later_uncont_P569:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: auction_len > 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12623,7 +12173,6 @@ RULE BD_later_uncont_P570:
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: competition_level <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12639,7 +12188,6 @@ RULE BD_later_uncont_P571:
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: competition_level <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12655,7 +12203,6 @@ RULE BD_later_uncont_P572:
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: competition_level <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12671,7 +12218,6 @@ RULE BD_later_uncont_P573:
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
   CONDITION: competition_level <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12686,7 +12232,6 @@ RULE BD_later_uncont_P574:
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_max <= 35.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12702,7 +12247,6 @@ RULE BD_later_uncont_P575:
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_max <= 35.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12719,7 +12263,6 @@ RULE BD_later_uncont_P576:
   CONDITION: combined_hcp_max > 35.5
   CONDITION: competition_level > 2.5
   CONDITION: h_is_best_major <= 0.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12735,7 +12278,6 @@ RULE BD_later_uncont_P577:
   CONDITION: combined_hcp_max > 35.5
   CONDITION: competition_level > 2.5
   CONDITION: h_is_best_major > 0.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_hcp_min > 8.0
@@ -12750,7 +12292,6 @@ RULE BD_later_uncont_P578:
   CONDITION: support_in_partner_suit <= 3.5
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -12766,7 +12307,6 @@ RULE BD_later_uncont_P579:
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -12781,7 +12321,6 @@ RULE BD_later_uncont_P580:
   CONDITION: hcp > 7.5
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -12797,7 +12336,6 @@ RULE BD_later_uncont_P581:
   CONDITION: hcp > 7.5
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -12812,7 +12350,6 @@ RULE BD_later_uncont_P582:
   CONDITION: opening_bid != '1S'
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '2H'
   CONDITION: my_first_call == '1NT'
   CONDITION: last_bid_level > 2.5
@@ -12828,7 +12365,6 @@ RULE BD_later_uncont_P583:
   CONDITION: opening_bid != '1S'
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '2H'
   CONDITION: my_first_call == '1NT'
   CONDITION: last_bid_level > 2.5
@@ -12844,7 +12380,6 @@ RULE BD_later_uncont_P584:
   CONDITION: opening_bid != '1S'
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_first_call != '1NT'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12860,7 +12395,6 @@ RULE BD_later_uncont_P585:
   CONDITION: opening_bid != '1S'
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_first_call != '1NT'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12875,7 +12409,6 @@ RULE BD_later_uncont_P586:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid == '2S'
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -12889,7 +12422,6 @@ RULE BD_later_uncont_P587:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2S'
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -12905,7 +12437,6 @@ RULE BD_later_uncont_P588:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2S'
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -12922,7 +12453,6 @@ RULE BD_later_uncont_P589:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: total_points <= 13.5
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2S'
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -12938,7 +12468,6 @@ RULE BD_later_uncont_P590:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: total_points > 13.5
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2S'
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -12954,8 +12483,6 @@ RULE BD_later_uncont_P591:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: rule20_total <= 25.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: my_side_bid_count <= 4.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -12970,7 +12497,6 @@ RULE BD_later_uncont_P592:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: rule20_total <= 25.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_side_bid_count <= 4.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -12986,7 +12512,6 @@ RULE BD_later_uncont_P593:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: rule20_total <= 25.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_side_bid_count > 4.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -13002,7 +12527,6 @@ RULE BD_later_uncont_P594:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: rule20_total <= 25.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_side_bid_count > 4.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
@@ -13019,7 +12543,6 @@ RULE BD_later_uncont_P595:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: rule20_total > 25.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13035,7 +12558,6 @@ RULE BD_later_uncont_P596:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: rule20_total > 25.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13052,7 +12574,6 @@ RULE BD_later_uncont_P597:
   CONDITION: rule20_total > 25.5
   CONDITION: opening_bid == '1D'
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13068,7 +12589,6 @@ RULE BD_later_uncont_P598:
   CONDITION: rule20_total > 25.5
   CONDITION: opening_bid != '1D'
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump == 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13082,7 +12602,6 @@ RULE BD_later_uncont_P599:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: my_last_call == '2D'
   CONDITION: last_bid_level > 2.5
@@ -13098,7 +12617,6 @@ RULE BD_later_uncont_P600:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: my_last_call != '2D'
   CONDITION: last_bid_level > 2.5
@@ -13115,7 +12633,6 @@ RULE BD_later_uncont_P601:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13131,7 +12648,6 @@ RULE BD_later_uncont_P602:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13146,7 +12662,6 @@ RULE BD_later_uncont_P603:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13162,7 +12677,6 @@ RULE BD_later_uncont_P604:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13178,7 +12692,6 @@ RULE BD_later_uncont_P605:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13194,7 +12707,6 @@ RULE BD_later_uncont_P606:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13210,7 +12722,6 @@ RULE BD_later_uncont_P607:
   CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13223,10 +12734,8 @@ RULE BD_later_uncont_P608:
   CALL: 4S
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 3.5
-  CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13241,7 +12750,6 @@ RULE BD_later_uncont_P609:
   CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
@@ -13257,7 +12765,6 @@ RULE BD_later_uncont_P610:
   CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: agreed_trump != 'S'
   CONDITION: last_bid_level > 2.5
@@ -13273,7 +12780,6 @@ RULE BD_later_uncont_P611:
   CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: my_first_call == '1NT'
   CONDITION: last_bid_level > 2.5
@@ -13289,7 +12795,6 @@ RULE BD_later_uncont_P612:
   CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: my_first_call == '1NT'
   CONDITION: last_bid_level > 2.5
@@ -13306,7 +12811,6 @@ RULE BD_later_uncont_P613:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid == '1H'
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: my_first_call != '1NT'
   CONDITION: last_bid_level > 2.5
@@ -13322,7 +12826,6 @@ RULE BD_later_uncont_P614:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid != '1H'
-  CONDITION: last_bid_level > 1.5
   CONDITION: agreed_trump != 'S'
   CONDITION: my_first_call != '1NT'
   CONDITION: last_bid_level > 2.5
@@ -13338,7 +12841,6 @@ RULE BD_later_uncont_P615:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_first_call == '2D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13354,7 +12856,6 @@ RULE BD_later_uncont_P616:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_first_call == '2D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13370,7 +12871,6 @@ RULE BD_later_uncont_P617:
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_first_call != '2D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13386,7 +12886,6 @@ RULE BD_later_uncont_P618:
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_first_call != '2D'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13401,7 +12900,6 @@ RULE BD_later_uncont_P619:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: total_points <= 16.5
@@ -13417,7 +12915,6 @@ RULE BD_later_uncont_P620:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: total_points <= 16.5
@@ -13434,7 +12931,6 @@ RULE BD_later_uncont_P621:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: total_points > 16.5
@@ -13450,7 +12946,6 @@ RULE BD_later_uncont_P622:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: total_points > 16.5
@@ -13465,7 +12960,6 @@ RULE BD_later_uncont_P623:
   CONDITION: heart_len <= 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp <= 15.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13481,7 +12975,6 @@ RULE BD_later_uncont_P624:
   CONDITION: heart_len > 1.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp <= 15.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13496,7 +12989,6 @@ RULE BD_later_uncont_P625:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp <= 15.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13512,7 +13004,6 @@ RULE BD_later_uncont_P626:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp <= 15.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13529,7 +13020,6 @@ RULE BD_later_uncont_P627:
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp > 15.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13545,8 +13035,6 @@ RULE BD_later_uncont_P628:
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: hcp > 15.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_call != '3S'
@@ -13561,7 +13049,6 @@ RULE BD_later_uncont_P629:
   CONDITION: is_opening == False
   CONDITION: auction_len > 3.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid == '2NT'
   CONDITION: hcp > 15.5
   CONDITION: last_bid_level > 2.5
@@ -13577,7 +13064,6 @@ RULE BD_later_uncont_P630:
   CONDITION: is_opening == False
   CONDITION: auction_len > 3.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2NT'
   CONDITION: hcp > 15.5
   CONDITION: last_bid_level > 2.5
@@ -13595,7 +13081,6 @@ RULE BD_later_uncont_P631:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: my_side_bid_count <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_call != '3S'
@@ -13611,7 +13096,6 @@ RULE BD_later_uncont_P632:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: my_side_bid_count <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_call != '3S'
@@ -13626,7 +13110,6 @@ RULE BD_later_uncont_P633:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: my_side_bid_count <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_call != '3S'
@@ -13642,7 +13125,6 @@ RULE BD_later_uncont_P634:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: my_side_bid_count <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_call != '3S'
@@ -13658,7 +13140,6 @@ RULE BD_later_uncont_P635:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_side_bid_count <= 3.5
@@ -13674,7 +13155,6 @@ RULE BD_later_uncont_P636:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_side_bid_count <= 3.5
@@ -13689,8 +13169,6 @@ RULE BD_later_uncont_P637:
   CONDITION: hcp <= 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_side_bid_count > 3.5
@@ -13705,8 +13183,6 @@ RULE BD_later_uncont_P638:
   CONDITION: hcp <= 14.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_side_bid_count > 3.5
@@ -13723,7 +13199,6 @@ RULE BD_later_uncont_P639:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -13739,7 +13214,6 @@ RULE BD_later_uncont_P640:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -13755,7 +13229,6 @@ RULE BD_later_uncont_P641:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -13771,7 +13244,6 @@ RULE BD_later_uncont_P642:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call == '2NT'
@@ -13786,7 +13258,6 @@ RULE BD_later_uncont_P643:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1NT'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13802,7 +13273,6 @@ RULE BD_later_uncont_P644:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1NT'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13818,7 +13288,6 @@ RULE BD_later_uncont_P645:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1NT'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13834,7 +13303,6 @@ RULE BD_later_uncont_P646:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1NT'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -13848,13 +13316,10 @@ RULE BD_later_uncont_P647:
   CONDITION: opponents_bid == False
   CONDITION: minor_hcp <= 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
 
 RULE BD_later_uncont_P648:
@@ -13864,13 +13329,10 @@ RULE BD_later_uncont_P648:
   CONDITION: minor_hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: diamond_len <= 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
 
 RULE BD_later_uncont_P649:
@@ -13880,13 +13342,10 @@ RULE BD_later_uncont_P649:
   CONDITION: minor_hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: diamond_len > 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
 
 RULE BD_later_uncont_P650:
@@ -13894,13 +13353,10 @@ RULE BD_later_uncont_P650:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
   CONDITION: quick_tricks <= 0.75
   CONDITION: minor_hcp <= 0.5
@@ -13910,13 +13366,10 @@ RULE BD_later_uncont_P651:
   CALL: 5C
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
   CONDITION: quick_tricks <= 0.75
   CONDITION: minor_hcp > 0.5
@@ -13927,13 +13380,10 @@ RULE BD_later_uncont_P652:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: auction_len <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
   CONDITION: quick_tricks > 0.75
 
@@ -13943,13 +13393,10 @@ RULE BD_later_uncont_P653:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: auction_len > 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
   CONDITION: quick_tricks > 0.75
 
@@ -13960,12 +13407,9 @@ RULE BD_later_uncont_P654:
   CONDITION: hcp <= 6.5
   CONDITION: is_opening == False
   CONDITION: shape_pattern == '5431'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
 
 RULE BD_later_uncont_P655:
@@ -13975,12 +13419,9 @@ RULE BD_later_uncont_P655:
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: shape_pattern == '5431'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
 
 RULE BD_later_uncont_P656:
@@ -13989,12 +13430,9 @@ RULE BD_later_uncont_P656:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: shape_pattern != '5431'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed <= 1.5
   CONDITION: keycard_count_agreed <= 0.5
 
 RULE BD_later_uncont_P657:
@@ -14002,9 +13440,7 @@ RULE BD_later_uncont_P657:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14018,9 +13454,7 @@ RULE BD_later_uncont_P658:
   CALL: 6NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14035,9 +13469,7 @@ RULE BD_later_uncont_P659:
   CONDITION: opponents_bid == False
   CONDITION: shortest_suit_len <= 1.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14051,9 +13483,7 @@ RULE BD_later_uncont_P660:
   CONDITION: opponents_bid == False
   CONDITION: shortest_suit_len > -0.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14067,9 +13497,7 @@ RULE BD_later_uncont_P661:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count <= 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14083,9 +13511,7 @@ RULE BD_later_uncont_P662:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count <= 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14099,9 +13525,7 @@ RULE BD_later_uncont_P663:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count > 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14115,9 +13539,7 @@ RULE BD_later_uncont_P664:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count > 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14131,9 +13553,7 @@ RULE BD_later_uncont_P665:
   CONDITION: opponents_bid == False
   CONDITION: diamond_hcp <= 1.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 1.5
@@ -14147,9 +13567,7 @@ RULE BD_later_uncont_P666:
   CONDITION: opponents_bid == False
   CONDITION: diamond_hcp > 1.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 1.5
@@ -14163,9 +13581,7 @@ RULE BD_later_uncont_P667:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 1.5
@@ -14179,9 +13595,7 @@ RULE BD_later_uncont_P668:
   CONDITION: opponents_bid == False
   CONDITION: hcp > 11.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 1.5
@@ -14194,10 +13608,8 @@ RULE BD_later_uncont_P669:
   CALL: 5H
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: my_first_call == '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 1.5
@@ -14209,10 +13621,8 @@ RULE BD_later_uncont_P670:
   CALL: 5D
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 1.5
@@ -14225,9 +13635,7 @@ RULE BD_later_uncont_P671:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count <= 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 1.5
@@ -14241,9 +13649,7 @@ RULE BD_later_uncont_P672:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count <= 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 1.5
@@ -14257,9 +13663,7 @@ RULE BD_later_uncont_P673:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count > 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: partner_first_call == '1D'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14273,9 +13677,7 @@ RULE BD_later_uncont_P674:
   CONDITION: opponents_bid == False
   CONDITION: losing_trick_count > 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: partner_first_call != '1D'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14288,10 +13690,8 @@ RULE BD_later_uncont_P675:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: hcp <= 15.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 1.5
@@ -14304,10 +13704,8 @@ RULE BD_later_uncont_P676:
   CALL: 5NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: hcp <= 15.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 1.5
@@ -14321,10 +13719,8 @@ RULE BD_later_uncont_P677:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: club_len <= 4.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: hcp > 15.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 1.5
@@ -14337,10 +13733,8 @@ RULE BD_later_uncont_P678:
   CONDITION: opponents_bid == False
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: hcp > 15.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 1.5
@@ -14352,9 +13746,7 @@ RULE BD_later_uncont_P679:
   CALL: 5NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len <= 0.5
@@ -14367,9 +13759,7 @@ RULE BD_later_uncont_P680:
   CALL: 5H
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14383,9 +13773,7 @@ RULE BD_later_uncont_P681:
   CALL: 5S
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
@@ -14399,9 +13787,7 @@ RULE BD_later_uncont_P682:
   CALL: 5NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len <= 0.5
@@ -14415,9 +13801,7 @@ RULE BD_later_uncont_P683:
   CONDITION: opponents_bid == False
   CONDITION: spade_len <= 1.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len > 0.5
@@ -14431,9 +13815,7 @@ RULE BD_later_uncont_P684:
   CONDITION: opponents_bid == False
   CONDITION: spade_len > 1.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len > 0.5
@@ -14445,14 +13827,10 @@ RULE BD_later_uncont_P685:
   PRIORITY: 10
   CALL: 6C
   CONDITION: opponents_bid == False
-  CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len <= 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: controls <= 6.5
   CONDITION: spade_hcp <= 6.5
@@ -14461,14 +13839,10 @@ RULE BD_later_uncont_P686:
   PRIORITY: 10
   CALL: 6H
   CONDITION: opponents_bid == False
-  CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len <= 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: controls <= 6.5
   CONDITION: spade_hcp > 6.5
@@ -14479,12 +13853,9 @@ RULE BD_later_uncont_P687:
   CONDITION: opponents_bid == False
   CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len <= 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: controls > 6.5
   CONDITION: club_hcp <= 5.5
@@ -14495,12 +13866,9 @@ RULE BD_later_uncont_P688:
   CONDITION: opponents_bid == False
   CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len <= 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: controls > 6.5
   CONDITION: club_hcp > 5.5
@@ -14509,14 +13877,10 @@ RULE BD_later_uncont_P689:
   PRIORITY: 10
   CALL: PASS
   CONDITION: opponents_bid == False
-  CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len > 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: controls <= 6.5
   CONDITION: combined_hcp_min <= 44.5
@@ -14527,12 +13891,9 @@ RULE BD_later_uncont_P690:
   CONDITION: opponents_bid == False
   CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len > 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: controls > 6.5
   CONDITION: combined_hcp_min <= 44.5
@@ -14544,12 +13905,9 @@ RULE BD_later_uncont_P691:
   CONDITION: hcp <= 17.5
   CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len > 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: combined_hcp_min > 44.5
 
@@ -14560,12 +13918,9 @@ RULE BD_later_uncont_P692:
   CONDITION: hcp > 16.5
   CONDITION: controls <= 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: shortest_suit_len > 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: combined_hcp_min > 44.5
 
@@ -14576,11 +13931,8 @@ RULE BD_later_uncont_P693:
   CONDITION: major_hcp <= 9.5
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call == '3NT'
 
@@ -14591,11 +13943,8 @@ RULE BD_later_uncont_P694:
   CONDITION: major_hcp > 9.5
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call == '3NT'
   CONDITION: diamond_hcp <= 4.5
@@ -14607,11 +13956,8 @@ RULE BD_later_uncont_P695:
   CONDITION: major_hcp > 9.5
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call == '3NT'
   CONDITION: diamond_hcp > 4.5
@@ -14622,12 +13968,9 @@ RULE BD_later_uncont_P696:
   CONDITION: opponents_bid == False
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call != '3NT'
   CONDITION: major_hcp <= 12.0
@@ -14638,12 +13981,9 @@ RULE BD_later_uncont_P697:
   CONDITION: opponents_bid == False
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call == '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call != '3NT'
   CONDITION: major_hcp > 12.0
@@ -14654,13 +13994,10 @@ RULE BD_later_uncont_P698:
   CONDITION: opponents_bid == False
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: c_has_king <= 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call != '3NT'
 
@@ -14670,13 +14007,10 @@ RULE BD_later_uncont_P699:
   CONDITION: opponents_bid == False
   CONDITION: controls > 7.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: c_has_king > 0.5
-  CONDITION: keycard_count_agreed > 1.5
   CONDITION: keycard_count_agreed > 2.5
   CONDITION: my_last_call != '3NT'
 
@@ -14685,9 +14019,7 @@ RULE BD_later_uncont_P700:
   CALL: 4H
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_first_call == '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14699,9 +14031,7 @@ RULE BD_later_uncont_P701:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_first_call == '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14714,9 +14044,7 @@ RULE BD_later_uncont_P702:
   CALL: 4NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_first_call == '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14729,10 +14057,8 @@ RULE BD_later_uncont_P703:
   CALL: 4S
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14744,10 +14070,8 @@ RULE BD_later_uncont_P704:
   CALL: 4NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14761,10 +14085,8 @@ RULE BD_later_uncont_P705:
   CONDITION: is_opening == False
   CONDITION: my_last_call == '1H'
   CONDITION: combined_hcp_min <= 22.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14777,10 +14099,8 @@ RULE BD_later_uncont_P706:
   CONDITION: is_opening == False
   CONDITION: my_last_call != '1H'
   CONDITION: combined_hcp_min <= 22.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14792,10 +14112,8 @@ RULE BD_later_uncont_P707:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min > 22.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14808,10 +14126,8 @@ RULE BD_later_uncont_P708:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min > 22.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: my_first_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14823,9 +14139,7 @@ RULE BD_later_uncont_P709:
   CALL: 4NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14839,9 +14153,7 @@ RULE BD_later_uncont_P710:
   CALL: 4S
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14855,9 +14167,7 @@ RULE BD_later_uncont_P711:
   CALL: 4S
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14871,9 +14181,7 @@ RULE BD_later_uncont_P712:
   CALL: 4NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14889,9 +14197,7 @@ RULE BD_later_uncont_P713:
   CONDITION: is_opening == False
   CONDITION: my_last_call == '1H'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14905,9 +14211,7 @@ RULE BD_later_uncont_P714:
   CONDITION: is_opening == False
   CONDITION: my_last_call != '1H'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14920,9 +14224,7 @@ RULE BD_later_uncont_P715:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14936,9 +14238,7 @@ RULE BD_later_uncont_P716:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14952,9 +14252,7 @@ RULE BD_later_uncont_P717:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: my_side_bid_count <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -14967,9 +14265,7 @@ RULE BD_later_uncont_P719:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: my_side_bid_count <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_last_call != '2NT'
   CONDITION: last_bid_level > 3.5
@@ -14985,8 +14281,6 @@ RULE BD_later_uncont_P720:
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min <= 26.5
   CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -15001,8 +14295,6 @@ RULE BD_later_uncont_P721:
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min <= 26.5
   CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -15016,8 +14308,6 @@ RULE BD_later_uncont_P722:
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min > 26.5
   CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_side_bid_count <= 3.5
   CONDITION: last_bid_level > 3.5
@@ -15031,9 +14321,6 @@ RULE BD_later_uncont_P723:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: combined_hcp_min > 26.5
-  CONDITION: my_side_bid_count > 2.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: my_side_bid_count > 3.5
   CONDITION: last_bid_level > 3.5
@@ -15048,10 +14335,7 @@ RULE BD_later_uncont_P724:
   CONDITION: h_is_longest <= 0.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: s_has_queen <= 0.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15064,10 +14348,7 @@ RULE BD_later_uncont_P725:
   CONDITION: h_is_longest <= 0.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: s_has_queen > 0.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15081,9 +14362,6 @@ RULE BD_later_uncont_P726:
   CONDITION: h_is_longest > 0.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15097,9 +14375,6 @@ RULE BD_later_uncont_P727:
   CONDITION: h_is_longest > 0.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15111,10 +14386,7 @@ RULE BD_later_uncont_P728:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: agreed_trump == 'H'
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15127,10 +14399,7 @@ RULE BD_later_uncont_P729:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: agreed_trump != 'H'
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15143,9 +14412,6 @@ RULE BD_later_uncont_P730:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15159,9 +14425,6 @@ RULE BD_later_uncont_P731:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -15175,11 +14438,7 @@ RULE BD_later_uncont_P732:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
   CONDITION: last_bid_level > 5.5
 
@@ -15191,11 +14450,7 @@ RULE BD_later_uncont_P733:
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
   CONDITION: last_bid_level > 5.5
 
@@ -15207,11 +14462,7 @@ RULE BD_later_uncont_P734:
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
   CONDITION: last_bid_level > 5.5
 
@@ -15222,12 +14473,8 @@ RULE BD_later_uncont_P735:
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_hcp_min <= 13.0
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
   CONDITION: last_bid_level > 5.5
 
@@ -15238,12 +14485,8 @@ RULE BD_later_uncont_P736:
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: partner_hcp_min > 13.0
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
   CONDITION: last_bid_level > 5.5
 
@@ -15252,9 +14495,6 @@ RULE BD_later_uncont_P737:
   CALL: 6NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: c_has_king <= 0.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
@@ -15268,9 +14508,6 @@ RULE BD_later_uncont_P738:
   CALL: 6NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: c_has_king <= 0.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
@@ -15284,9 +14521,6 @@ RULE BD_later_uncont_P739:
   CALL: 6NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: c_has_king > 0.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
@@ -15300,9 +14534,6 @@ RULE BD_later_uncont_P740:
   CALL: 6NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: c_has_king > 0.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
@@ -15317,9 +14548,6 @@ RULE BD_later_uncont_P741:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: c_has_jack <= 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -15333,9 +14561,6 @@ RULE BD_later_uncont_P742:
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
   CONDITION: c_has_jack > 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -15348,9 +14573,6 @@ RULE BD_later_uncont_P743:
   CALL: 6S
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -15363,9 +14585,6 @@ RULE BD_later_uncont_P744:
   CALL: 5NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level <= 5.5
@@ -15379,9 +14598,6 @@ RULE BD_later_uncont_P745:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level <= 5.5
@@ -15395,9 +14611,6 @@ RULE BD_later_uncont_P746:
   CALL: 5NT
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level <= 5.5
@@ -15411,9 +14624,6 @@ RULE BD_later_uncont_P747:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level <= 5.5
@@ -15428,11 +14638,7 @@ RULE BD_later_uncont_P748:
   CONDITION: opponents_bid == False
   CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level > 5.5
   CONDITION: my_last_call != '4NT'
   CONDITION: partner_last_call != '5NT'
@@ -15444,11 +14650,7 @@ RULE BD_later_uncont_P749:
   CONDITION: opponents_bid == False
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level > 5.5
   CONDITION: my_last_call != '4NT'
   CONDITION: partner_last_call != '5NT'
@@ -15459,11 +14661,7 @@ RULE BD_later_uncont_P750:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level > 5.5
   CONDITION: my_last_call != '4NT'
   CONDITION: partner_last_call != '5NT'
@@ -15475,11 +14673,7 @@ RULE BD_later_uncont_P751:
   CALL: PASS
   CONDITION: opponents_bid == False
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
-  CONDITION: last_bid_level > 4.5
   CONDITION: last_bid_level > 5.5
   CONDITION: my_last_call != '4NT'
   CONDITION: partner_last_call != '5NT'
@@ -15489,9 +14683,7 @@ RULE BD_later_uncont_P751:
 RULE BD_later_cont_P0:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: c_is_longest <= 0.5
@@ -15505,7 +14697,6 @@ RULE BD_later_cont_P0:
 RULE BD_later_cont_P1:
   PRIORITY: 10
   CALL: 1H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: heart_len > 3.5
@@ -15521,7 +14712,6 @@ RULE BD_later_cont_P1:
 RULE BD_later_cont_P2:
   PRIORITY: 10
   CALL: 1D
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
@@ -15537,7 +14727,6 @@ RULE BD_later_cont_P2:
 RULE BD_later_cont_P3:
   PRIORITY: 10
   CALL: 2D
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
@@ -15553,7 +14742,6 @@ RULE BD_later_cont_P3:
 RULE BD_later_cont_P4:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -15569,7 +14757,6 @@ RULE BD_later_cont_P4:
 RULE BD_later_cont_P5:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -15585,7 +14772,6 @@ RULE BD_later_cont_P5:
 RULE BD_later_cont_P6:
   PRIORITY: 10
   CALL: 2D
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -15601,7 +14787,6 @@ RULE BD_later_cont_P6:
 RULE BD_later_cont_P7:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -15617,7 +14802,6 @@ RULE BD_later_cont_P7:
 RULE BD_later_cont_P8:
   PRIORITY: 10
   CALL: 1D
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -15633,7 +14817,6 @@ RULE BD_later_cont_P8:
 RULE BD_later_cont_P9:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -15649,7 +14832,6 @@ RULE BD_later_cont_P9:
 RULE BD_later_cont_P10:
   PRIORITY: 10
   CALL: 2C
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: major_hcp <= 3.5
   CONDITION: is_opening == False
@@ -15665,7 +14847,6 @@ RULE BD_later_cont_P10:
 RULE BD_later_cont_P11:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: major_hcp > 3.5
   CONDITION: is_opening == False
@@ -15681,7 +14862,6 @@ RULE BD_later_cont_P11:
 RULE BD_later_cont_P12:
   PRIORITY: 10
   CALL: 3C
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count <= 7.5
@@ -15697,7 +14877,6 @@ RULE BD_later_cont_P12:
 RULE BD_later_cont_P13:
   PRIORITY: 10
   CALL: 1NT
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count > 7.5
@@ -15713,7 +14892,6 @@ RULE BD_later_cont_P13:
 RULE BD_later_cont_P14:
   PRIORITY: 10
   CALL: 1NT
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -15729,7 +14907,6 @@ RULE BD_later_cont_P14:
 RULE BD_later_cont_P15:
   PRIORITY: 10
   CALL: 1H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 3.5
   CONDITION: is_opening == False
@@ -15745,7 +14922,6 @@ RULE BD_later_cont_P15:
 RULE BD_later_cont_P16:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len <= 3.5
   CONDITION: h_is_longest <= 0.5
@@ -15761,7 +14937,6 @@ RULE BD_later_cont_P16:
 RULE BD_later_cont_P17:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len <= 3.5
   CONDITION: h_is_longest > 0.5
@@ -15777,7 +14952,6 @@ RULE BD_later_cont_P17:
 RULE BD_later_cont_P18:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
@@ -15793,7 +14967,6 @@ RULE BD_later_cont_P18:
 RULE BD_later_cont_P19:
   PRIORITY: 10
   CALL: 1NT
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len <= 3.5
   CONDITION: hcp > 6.5
@@ -15809,7 +14982,6 @@ RULE BD_later_cont_P19:
 RULE BD_later_cont_P20:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
@@ -15825,7 +14997,6 @@ RULE BD_later_cont_P20:
 RULE BD_later_cont_P21:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
@@ -15841,7 +15012,6 @@ RULE BD_later_cont_P21:
 RULE BD_later_cont_P22:
   PRIORITY: 10
   CALL: 2C
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
@@ -15856,7 +15026,6 @@ RULE BD_later_cont_P22:
 RULE BD_later_cont_P23:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -15872,7 +15041,6 @@ RULE BD_later_cont_P23:
 RULE BD_later_cont_P24:
   PRIORITY: 10
   CALL: 1H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -15888,7 +15056,6 @@ RULE BD_later_cont_P24:
 RULE BD_later_cont_P25:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -15904,7 +15071,6 @@ RULE BD_later_cont_P25:
 RULE BD_later_cont_P26:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -15920,7 +15086,6 @@ RULE BD_later_cont_P26:
 RULE BD_later_cont_P27:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: hcp <= 5.5
   CONDITION: is_opening == False
@@ -15936,7 +15101,6 @@ RULE BD_later_cont_P27:
 RULE BD_later_cont_P28:
   PRIORITY: 10
   CALL: 2D
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: hcp <= 5.5
   CONDITION: is_opening == False
@@ -15952,7 +15116,6 @@ RULE BD_later_cont_P28:
 RULE BD_later_cont_P29:
   PRIORITY: 10
   CALL: 2D
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: hcp > 5.5
   CONDITION: is_opening == False
@@ -15968,7 +15131,6 @@ RULE BD_later_cont_P29:
 RULE BD_later_cont_P30:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: hcp > 5.5
   CONDITION: is_opening == False
@@ -16047,7 +15209,6 @@ RULE BD_later_cont_P35:
   CALL: 2S
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: passes_since_last_bid <= 0.5
@@ -16462,7 +15623,6 @@ RULE BD_later_cont_P61:
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: diamond_len <= 5.5
-  CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: club_len > 5.5
@@ -16492,7 +15652,6 @@ RULE BD_later_cont_P63:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: is_favorable_vuln > 0.5
-  CONDITION: diamond_len <= 5.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -16619,7 +15778,6 @@ RULE BD_later_cont_P71:
   CALL: 4D
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
-  CONDITION: diamond_len > 4.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_unfavorable_vuln <= 0.5
   CONDITION: diamond_len > 6.5
@@ -16635,7 +15793,6 @@ RULE BD_later_cont_P72:
   CALL: PASS
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
-  CONDITION: diamond_len > 4.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_unfavorable_vuln > 0.5
   CONDITION: diamond_len > 6.5
@@ -16783,7 +15940,6 @@ RULE BD_later_cont_P81:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: hcp <= 7.5
-  CONDITION: diamond_len > 3.5
   CONDITION: last_bid_strain == 'C'
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 9.5
@@ -17060,8 +16216,6 @@ RULE BD_later_cont_P99:
   PRIORITY: 10
   CALL: 4H
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
-  CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: heart_len > 6.5
@@ -17076,7 +16230,6 @@ RULE BD_later_cont_P100:
   PRIORITY: 10
   CALL: 3H
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: second_longest_len <= 4.5
@@ -17338,7 +16491,6 @@ RULE BD_later_cont_P118:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len > 4.5
-  CONDITION: total_points <= 7.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: hcp <= 7.5
@@ -17527,7 +16679,6 @@ RULE BD_later_cont_P130:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: hcp <= 7.5
-  CONDITION: major_hcp <= 4.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: rule20_total > 16.5
@@ -17575,7 +16726,6 @@ RULE BD_later_cont_P133:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: hcp <= 7.5
-  CONDITION: major_hcp > 4.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: rule20_total > 16.5
@@ -17649,12 +16799,10 @@ RULE BD_later_cont_P137:
 RULE BD_later_cont_P138:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: spade_len > 4.5
   CONDITION: hcp <= 5.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: hcp <= 7.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: partner_last_call != 'X'
@@ -17663,12 +16811,9 @@ RULE BD_later_cont_P138:
 RULE BD_later_cont_P139:
   PRIORITY: 10
   CALL: 4S
-  CONDITION: spade_len > 4.5
   CONDITION: hcp <= 5.5
-  CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: hcp <= 7.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: partner_last_call != 'X'
@@ -17677,7 +16822,6 @@ RULE BD_later_cont_P139:
 RULE BD_later_cont_P140:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: spade_len > 4.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: hcp > 5.5
@@ -17693,7 +16837,6 @@ RULE BD_later_cont_P140:
 RULE BD_later_cont_P141:
   PRIORITY: 10
   CALL: 4S
-  CONDITION: spade_len > 4.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: hcp > 5.5
@@ -17709,7 +16852,6 @@ RULE BD_later_cont_P141:
 RULE BD_later_cont_P142:
   PRIORITY: 10
   CALL: 4S
-  CONDITION: spade_len > 4.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: hcp > 5.5
   CONDITION: spade_len > 5.5
@@ -17725,7 +16867,6 @@ RULE BD_later_cont_P142:
 RULE BD_later_cont_P143:
   PRIORITY: 10
   CALL: 3S
-  CONDITION: spade_len > 4.5
   CONDITION: losing_trick_count <= 6.5
   CONDITION: hcp > 5.5
   CONDITION: spade_len > 5.5
@@ -17741,7 +16882,6 @@ RULE BD_later_cont_P143:
 RULE BD_later_cont_P144:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len > 4.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: hcp > 5.5
   CONDITION: spade_len > 5.5
@@ -17757,7 +16897,6 @@ RULE BD_later_cont_P144:
 RULE BD_later_cont_P145:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: spade_len > 4.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: hcp > 5.5
   CONDITION: spade_len > 5.5
@@ -17773,7 +16912,6 @@ RULE BD_later_cont_P145:
 RULE BD_later_cont_P146:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len > 4.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: auction_len <= 1.5
   CONDITION: hcp > 5.5
@@ -17789,7 +16927,6 @@ RULE BD_later_cont_P146:
 RULE BD_later_cont_P147:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len > 4.5
   CONDITION: losing_trick_count > 6.5
   CONDITION: auction_len > 1.5
   CONDITION: hcp > 5.5
@@ -18281,10 +17418,8 @@ RULE BD_later_cont_P179:
   PRIORITY: 10
   CALL: 1NT
   CONDITION: longest_suit_len <= 5.5
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: opponents_bid == True
@@ -18297,10 +17432,8 @@ RULE BD_later_cont_P180:
   PRIORITY: 10
   CALL: 1NT
   CONDITION: longest_suit_len <= 5.5
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: opponents_bid == True
@@ -18313,7 +17446,6 @@ RULE BD_later_cont_P181:
   PRIORITY: 10
   CALL: 1NT
   CONDITION: longest_suit_len <= 5.5
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: heart_len > 3.5
@@ -18329,7 +17461,6 @@ RULE BD_later_cont_P182:
   PRIORITY: 10
   CALL: 2H
   CONDITION: longest_suit_len <= 5.5
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
   CONDITION: heart_len > 3.5
@@ -18348,7 +17479,6 @@ RULE BD_later_cont_P183:
   CONDITION: spade_len <= 4.5
   CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 4.5
-  CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'S'
@@ -18408,7 +17538,6 @@ RULE BD_later_cont_P186:
 RULE BD_later_cont_P187:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
@@ -18424,7 +17553,6 @@ RULE BD_later_cont_P187:
 RULE BD_later_cont_P188:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
@@ -18440,7 +17568,6 @@ RULE BD_later_cont_P188:
 RULE BD_later_cont_P189:
   PRIORITY: 10
   CALL: X
-  CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: total_points > 7.5
@@ -18456,7 +17583,6 @@ RULE BD_later_cont_P189:
 RULE BD_later_cont_P190:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: total_points > 7.5
@@ -18536,8 +17662,8 @@ RULE BD_later_cont_P194:
 RULE BD_later_cont_P195:
   PRIORITY: 10
   CALL: 2D
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: heart_len <= 4.5
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: longest_suit_len > 5.5
@@ -18552,8 +17678,8 @@ RULE BD_later_cont_P195:
 RULE BD_later_cont_P196:
   PRIORITY: 10
   CALL: 3D
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: heart_len <= 4.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: longest_suit_len > 5.5
@@ -18574,7 +17700,6 @@ RULE BD_later_cont_P197:
   CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: club_len <= 4.5
   CONDITION: last_bid_strain == 'C'
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 0.5
@@ -18665,8 +17790,8 @@ RULE BD_later_cont_P203:
   PRIORITY: 10
   CALL: PASS
   CONDITION: hcp <= 11.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: heart_len <= 4.5
   CONDITION: club_len > 3.5
   CONDITION: longest_suit_len > 5.5
@@ -18800,9 +17925,7 @@ RULE BD_later_cont_P211:
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_max <= 24.5
-  CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P212:
@@ -18816,9 +17939,7 @@ RULE BD_later_cont_P212:
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_max <= 24.5
-  CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P213:
@@ -18833,7 +17954,6 @@ RULE BD_later_cont_P213:
   CONDITION: combined_hcp_max > 24.5
   CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_first_call == '1NT'
 
@@ -18849,7 +17969,6 @@ RULE BD_later_cont_P214:
   CONDITION: combined_hcp_max > 24.5
   CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_first_call != '1NT'
 
@@ -18866,7 +17985,6 @@ RULE BD_later_cont_P215:
   CONDITION: competition_level <= 2.5
   CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P216:
@@ -18882,7 +18000,6 @@ RULE BD_later_cont_P216:
   CONDITION: competition_level <= 2.5
   CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P217:
@@ -18898,7 +18015,6 @@ RULE BD_later_cont_P217:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P218:
@@ -18914,7 +18030,6 @@ RULE BD_later_cont_P218:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P219:
@@ -18930,7 +18045,6 @@ RULE BD_later_cont_P219:
   CONDITION: combined_hcp_min <= 17.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P220:
@@ -18946,7 +18060,6 @@ RULE BD_later_cont_P220:
   CONDITION: combined_hcp_min <= 17.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P221:
@@ -18961,8 +18074,6 @@ RULE BD_later_cont_P221:
   CONDITION: combined_hcp_min > 17.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
-  CONDITION: combined_hcp_min > 14.5
   CONDITION: my_side_bid_count <= 0.5
 
 RULE BD_later_cont_P222:
@@ -18977,8 +18088,6 @@ RULE BD_later_cont_P222:
   CONDITION: combined_hcp_min > 17.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
-  CONDITION: combined_hcp_min > 14.5
   CONDITION: my_side_bid_count > 0.5
 
 RULE BD_later_cont_P223:
@@ -18994,7 +18103,6 @@ RULE BD_later_cont_P223:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P224:
@@ -19010,7 +18118,6 @@ RULE BD_later_cont_P224:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P225:
@@ -19026,7 +18133,6 @@ RULE BD_later_cont_P225:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P226:
@@ -19042,7 +18148,6 @@ RULE BD_later_cont_P226:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
 
 RULE BD_later_cont_P227:
@@ -19057,7 +18162,6 @@ RULE BD_later_cont_P227:
   CONDITION: support_in_partner_suit <= 3.5
   CONDITION: partner_first_call == '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19073,7 +18177,6 @@ RULE BD_later_cont_P228:
   CONDITION: support_in_partner_suit <= 3.5
   CONDITION: partner_first_call == '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19089,7 +18192,6 @@ RULE BD_later_cont_P229:
   CONDITION: support_in_partner_suit <= 3.5
   CONDITION: partner_first_call != '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19105,7 +18207,6 @@ RULE BD_later_cont_P230:
   CONDITION: support_in_partner_suit <= 3.5
   CONDITION: partner_first_call != '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19116,12 +18217,10 @@ RULE BD_later_cont_P231:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: opening_bid == '1C'
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19132,12 +18231,10 @@ RULE BD_later_cont_P232:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: opening_bid != '1C'
   CONDITION: partner_last_bid_strain == 'D'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19148,12 +18245,10 @@ RULE BD_later_cont_P233:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: partner_first_call == '1C'
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
@@ -19164,19 +18259,16 @@ RULE BD_later_cont_P234:
   CONDITION: heart_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: partner_first_call != '1C'
   CONDITION: partner_last_bid_strain != 'D'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: combined_hcp_max <= 27.5
 
 RULE BD_later_cont_P235:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: spade_len <= 4.5
   CONDITION: hcp <= 9.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len <= 4.5
@@ -19185,7 +18277,6 @@ RULE BD_later_cont_P235:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call == '1S'
 
@@ -19201,7 +18292,6 @@ RULE BD_later_cont_P236:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call == '1S'
 
@@ -19216,7 +18306,6 @@ RULE BD_later_cont_P237:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call == '1S'
   CONDITION: opp_last_call == '1C'
@@ -19232,7 +18321,6 @@ RULE BD_later_cont_P238:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call == '1S'
   CONDITION: opp_last_call != '1C'
@@ -19248,7 +18336,6 @@ RULE BD_later_cont_P239:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
   CONDITION: partner_last_call == '1H'
@@ -19264,7 +18351,6 @@ RULE BD_later_cont_P240:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
   CONDITION: partner_last_call != '1H'
@@ -19281,7 +18367,6 @@ RULE BD_later_cont_P242:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
 
@@ -19292,7 +18377,6 @@ RULE BD_later_cont_P243:
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: hcp <= 7.5
   CONDITION: hcp <= 3.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: competition_level <= 2.5
@@ -19400,7 +18484,6 @@ RULE BD_later_cont_P250:
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: hcp <= 7.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: support_in_partner_suit > 3.5
   CONDITION: competition_level > 2.5
@@ -19486,7 +18569,6 @@ RULE BD_later_cont_P255:
   CONDITION: my_last_call == '1H'
   CONDITION: combined_hcp_min > 20.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
 
 RULE BD_later_cont_P256:
   PRIORITY: 10
@@ -19502,7 +18584,6 @@ RULE BD_later_cont_P256:
   CONDITION: my_last_call != '1H'
   CONDITION: combined_hcp_min > 20.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
 
 RULE BD_later_cont_P257:
   PRIORITY: 10
@@ -19632,7 +18713,6 @@ RULE BD_later_cont_P265:
   PRIORITY: 10
   CALL: 4H
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
   CONDITION: heart_len > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -19647,7 +18727,6 @@ RULE BD_later_cont_P266:
   PRIORITY: 10
   CALL: 4H
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
   CONDITION: heart_len > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -19662,7 +18741,6 @@ RULE BD_later_cont_P267:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
   CONDITION: heart_len > 6.5
   CONDITION: hcp <= 12.5
   CONDITION: is_opening == False
@@ -19677,13 +18755,11 @@ RULE BD_later_cont_P268:
   PRIORITY: 10
   CALL: 2H
   CONDITION: spade_len <= 4.5
-  CONDITION: heart_len > 4.5
   CONDITION: heart_len > 6.5
   CONDITION: hcp > 12.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'S'
-  CONDITION: hcp > 7.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 0.5
   CONDITION: c_has_queen > 0.5
@@ -19802,8 +18878,8 @@ RULE BD_later_cont_P277:
   CALL: PASS
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
-  CONDITION: losing_trick_count > 6.5
   CONDITION: heart_len <= 5.5
+  CONDITION: losing_trick_count > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain != 'S'
@@ -19842,7 +18918,6 @@ RULE BD_later_cont_P279:
   CONDITION: last_bid_strain == 'NT'
   CONDITION: combined_hcp_min > 19.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: partner_last_call != '1NT'
 
 RULE BD_later_cont_P280:
@@ -19972,7 +19047,6 @@ RULE BD_later_cont_P287:
 RULE BD_later_cont_P288:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: spade_len <= 3.5
   CONDITION: heart_len > 4.5
   CONDITION: is_opening == False
@@ -19983,7 +19057,6 @@ RULE BD_later_cont_P288:
   CONDITION: competition_level <= 2.5
   CONDITION: combined_hcp_min > 15.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
 
 RULE BD_later_cont_P289:
   PRIORITY: 10
@@ -19999,7 +19072,6 @@ RULE BD_later_cont_P289:
   CONDITION: competition_level <= 2.5
   CONDITION: combined_hcp_min > 15.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
 
 RULE BD_later_cont_P290:
   PRIORITY: 10
@@ -20014,7 +19086,6 @@ RULE BD_later_cont_P290:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_min > 15.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: c_stopper <= 0.5
 
 RULE BD_later_cont_P291:
@@ -20030,7 +19101,6 @@ RULE BD_later_cont_P291:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_min > 15.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: c_stopper > 0.5
 
 RULE BD_later_cont_P292:
@@ -20068,8 +19138,8 @@ RULE BD_later_cont_P293:
 RULE BD_later_cont_P294:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: heart_len > 4.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: is_opening == False
@@ -20206,7 +19276,6 @@ RULE BD_later_cont_P303:
   CALL: 3NT
   CONDITION: spade_len > 4.5
   CONDITION: major_hcp > 7.5
-  CONDITION: hcp > 12.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'NT'
@@ -20288,7 +19357,6 @@ RULE BD_later_cont_P308:
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: my_side_bid_count > 1.5
   CONDITION: total_points <= 14.5
   CONDITION: my_side_bid_count > 2.5
   CONDITION: minor_hcp <= 3.5
@@ -20304,7 +19372,6 @@ RULE BD_later_cont_P309:
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: my_side_bid_count > 1.5
   CONDITION: total_points <= 14.5
   CONDITION: my_side_bid_count > 2.5
   CONDITION: minor_hcp > 3.5
@@ -20321,7 +19388,6 @@ RULE BD_later_cont_P310:
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: my_side_bid_count > 1.5
   CONDITION: total_points <= 14.5
   CONDITION: my_side_bid_count > 2.5
   CONDITION: opponents_bid == True
@@ -20337,7 +19403,6 @@ RULE BD_later_cont_P311:
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: my_side_bid_count > 1.5
   CONDITION: total_points <= 14.5
   CONDITION: my_side_bid_count > 2.5
   CONDITION: opponents_bid == True
@@ -20348,7 +19413,6 @@ RULE BD_later_cont_P312:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len > 4.5
-  CONDITION: major_hcp <= 10.0
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'NT'
@@ -20410,7 +19474,6 @@ RULE BD_later_cont_P315:
 RULE BD_later_cont_P316:
   PRIORITY: 10
   CALL: 3NT
-  CONDITION: spade_len > 4.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
@@ -20522,7 +19585,6 @@ RULE BD_later_cont_P323:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: hcp > 15.5
   CONDITION: hcp > 18.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 0.5
@@ -20578,7 +19640,6 @@ RULE BD_later_cont_P326:
 RULE BD_later_cont_P327:
   PRIORITY: 10
   CALL: 3S
-  CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: spade_len > 6.5
   CONDITION: is_opening == False
@@ -20594,7 +19655,6 @@ RULE BD_later_cont_P327:
 RULE BD_later_cont_P328:
   PRIORITY: 10
   CALL: 2C
-  CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: spade_len > 6.5
   CONDITION: is_opening == False
@@ -20689,7 +19749,6 @@ RULE BD_later_cont_P333:
 RULE BD_later_cont_P334:
   PRIORITY: 10
   CALL: 2D
-  CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -20705,7 +19764,6 @@ RULE BD_later_cont_P334:
 RULE BD_later_cont_P335:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len > 4.5
   CONDITION: shape_pattern != '5332'
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -20730,7 +19788,6 @@ RULE BD_later_cont_P336:
   CONDITION: combined_hcp_min > 19.5
   CONDITION: opponents_bid == True
   CONDITION: opp_bid_count <= 1.5
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: c_has_queen <= 0.5
   CONDITION: partner_last_call != '1NT'
 
@@ -20746,7 +19803,6 @@ RULE BD_later_cont_P337:
   CONDITION: combined_hcp_min > 19.5
   CONDITION: opponents_bid == True
   CONDITION: opp_bid_count <= 1.5
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: c_has_queen > 0.5
   CONDITION: partner_last_call != '1NT'
 
@@ -20763,7 +19819,6 @@ RULE BD_later_cont_P338:
   CONDITION: combined_hcp_min > 19.5
   CONDITION: opponents_bid == True
   CONDITION: opp_bid_count > 1.5
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: partner_last_call != '1NT'
 
 RULE BD_later_cont_P339:
@@ -20779,7 +19834,6 @@ RULE BD_later_cont_P339:
   CONDITION: combined_hcp_min > 19.5
   CONDITION: opponents_bid == True
   CONDITION: opp_bid_count > 1.5
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: partner_last_call != '1NT'
 
 RULE BD_later_cont_P340:
@@ -20801,7 +19855,6 @@ RULE BD_later_cont_P340:
 RULE BD_later_cont_P341:
   PRIORITY: 10
   CALL: XX
-  CONDITION: spade_len > 4.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -20923,7 +19976,6 @@ RULE BD_later_cont_P348:
   CONDITION: heart_hcp <= 1.5
   CONDITION: opening_bid == '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
 
 RULE BD_later_cont_P349:
@@ -20938,7 +19990,6 @@ RULE BD_later_cont_P349:
   CONDITION: heart_hcp <= 1.5
   CONDITION: opening_bid == '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
   CONDITION: hcp > 10.0
 
@@ -20955,7 +20006,6 @@ RULE BD_later_cont_P350:
   CONDITION: heart_hcp > 1.5
   CONDITION: opening_bid == '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
 
 RULE BD_later_cont_P351:
@@ -20971,7 +20021,6 @@ RULE BD_later_cont_P351:
   CONDITION: heart_hcp > 1.5
   CONDITION: opening_bid == '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
 
 RULE BD_later_cont_P352:
@@ -20986,7 +20035,6 @@ RULE BD_later_cont_P352:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid != '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
   CONDITION: ace_count <= 0.5
 
@@ -21002,7 +20050,6 @@ RULE BD_later_cont_P353:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid != '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
   CONDITION: ace_count > 0.5
 
@@ -21019,7 +20066,6 @@ RULE BD_later_cont_P354:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid != '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
 
 RULE BD_later_cont_P355:
@@ -21035,7 +20081,6 @@ RULE BD_later_cont_P355:
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid != '1H'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 16.5
 
 RULE BD_later_cont_P356:
@@ -21126,7 +20171,6 @@ RULE BD_later_cont_P361:
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'S'
   CONDITION: support_in_partner_suit > 3.5
-  CONDITION: hcp <= 8.5
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opening_bid != '1H'
   CONDITION: opponents_bid == True
@@ -21260,7 +20304,6 @@ RULE BD_later_cont_P370:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len > 4.5
-  CONDITION: hcp <= 9.5
   CONDITION: heart_len > 3.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: hcp <= 6.5
@@ -21371,7 +20414,6 @@ RULE BD_later_cont_P377:
   PRIORITY: 10
   CALL: 2S
   CONDITION: rule20_total <= 20.5
-  CONDITION: spade_len > 4.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
@@ -21386,7 +20428,6 @@ RULE BD_later_cont_P377:
 RULE BD_later_cont_P378:
   PRIORITY: 10
   CALL: 3S
-  CONDITION: spade_len > 4.5
   CONDITION: rule20_total > 20.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: spade_len > 5.5
@@ -21402,7 +20443,6 @@ RULE BD_later_cont_P378:
 RULE BD_later_cont_P379:
   PRIORITY: 10
   CALL: 1S
-  CONDITION: spade_len > 4.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: hcp <= 16.5
   CONDITION: spade_len > 5.5
@@ -21411,14 +20451,12 @@ RULE BD_later_cont_P379:
   CONDITION: last_bid_strain != 'S'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: partner_last_call != '1H'
   CONDITION: combined_hcp_min > 11.5
 
 RULE BD_later_cont_P380:
   PRIORITY: 10
   CALL: X
-  CONDITION: spade_len > 4.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: hcp > 16.5
   CONDITION: spade_len > 5.5
@@ -21427,7 +20465,6 @@ RULE BD_later_cont_P380:
   CONDITION: last_bid_strain != 'S'
   CONDITION: last_bid_strain != 'NT'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: partner_last_call != '1H'
   CONDITION: combined_hcp_min > 11.5
 
@@ -21623,8 +20660,8 @@ RULE BD_later_cont_P392:
 RULE BD_later_cont_P393:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: heart_len <= 5.5
+  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -21639,8 +20676,8 @@ RULE BD_later_cont_P393:
 RULE BD_later_cont_P394:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: heart_len <= 5.5
+  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -21655,10 +20692,9 @@ RULE BD_later_cont_P394:
 RULE BD_later_cont_P395:
   PRIORITY: 10
   CALL: PASS
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count <= 6.5
-  CONDITION: heart_len <= 5.5
-  CONDITION: losing_trick_count <= 7.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: competition_level <= 2.5
@@ -21671,9 +20707,9 @@ RULE BD_later_cont_P395:
 RULE BD_later_cont_P396:
   PRIORITY: 10
   CALL: 2D
+  CONDITION: heart_len <= 5.5
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: losing_trick_count > 6.5
-  CONDITION: heart_len <= 5.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -21708,7 +20744,6 @@ RULE BD_later_cont_P398:
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: competition_level <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: total_points > 12.5
   CONDITION: last_bid_level > 3.5
   CONDITION: opponents_bid == True
@@ -21767,7 +20802,6 @@ RULE BD_later_cont_P402:
   PRIORITY: 10
   CALL: 4H
   CONDITION: heart_len > 4.5
-  CONDITION: losing_trick_count <= 7.5
   CONDITION: losing_trick_count <= 4.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -21869,7 +20903,6 @@ RULE BD_later_cont_P408:
   CONDITION: is_opening == False
   CONDITION: competition_level <= 2.5
   CONDITION: opening_bid == '1H'
-  CONDITION: hcp <= 9.0
   CONDITION: last_bid_level > 1.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 11.5
@@ -21914,7 +20947,6 @@ RULE BD_later_cont_P411:
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: competition_level <= 2.5
-  CONDITION: major_hcp <= 6.5
   CONDITION: opening_bid == '1H'
   CONDITION: hcp > 9.0
   CONDITION: last_bid_level > 1.5
@@ -21961,7 +20993,6 @@ RULE BD_later_cont_P414:
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: competition_level <= 1.5
-  CONDITION: competition_level <= 2.5
   CONDITION: opening_bid != '1H'
   CONDITION: last_bid_level > 1.5
   CONDITION: opponents_bid == True
@@ -21977,7 +21008,6 @@ RULE BD_later_cont_P415:
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: competition_level <= 1.5
-  CONDITION: competition_level <= 2.5
   CONDITION: opening_bid != '1H'
   CONDITION: last_bid_level > 1.5
   CONDITION: opponents_bid == True
@@ -21993,7 +21023,6 @@ RULE BD_later_cont_P416:
   CONDITION: is_opening == False
   CONDITION: competition_level <= 1.5
   CONDITION: singleton_count <= 0.5
-  CONDITION: competition_level <= 2.5
   CONDITION: opening_bid != '1H'
   CONDITION: last_bid_level > 1.5
   CONDITION: opponents_bid == True
@@ -22009,7 +21038,6 @@ RULE BD_later_cont_P417:
   CONDITION: is_opening == False
   CONDITION: competition_level <= 1.5
   CONDITION: singleton_count > 0.5
-  CONDITION: competition_level <= 2.5
   CONDITION: opening_bid != '1H'
   CONDITION: last_bid_level > 1.5
   CONDITION: opponents_bid == True
@@ -22053,7 +21081,6 @@ RULE BD_later_cont_P420:
   PRIORITY: 10
   CALL: 4S
   CONDITION: losing_trick_count <= 7.5
-  CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: competition_level > 1.5
   CONDITION: competition_level <= 2.5
@@ -22182,7 +21209,6 @@ RULE BD_later_cont_P428:
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
   CONDITION: third_longest_len > 4.5
-  CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: rule_of_21 <= 0.5
@@ -22259,10 +21285,8 @@ RULE BD_later_cont_P432:
 RULE BD_later_cont_P433:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: major_hcp <= 5.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
-  CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: rule_of_21 > 0.5
@@ -22278,7 +21302,6 @@ RULE BD_later_cont_P434:
   CONDITION: major_hcp <= 5.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
-  CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: rule_of_21 > 0.5
@@ -22295,7 +21318,6 @@ RULE BD_later_cont_P435:
   CONDITION: losing_trick_count <= 7.5
   CONDITION: major_hcp <= 8.5
   CONDITION: is_opening == False
-  CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: rule_of_21 > 0.5
@@ -22307,11 +21329,9 @@ RULE BD_later_cont_P435:
 RULE BD_later_cont_P436:
   PRIORITY: 10
   CALL: 3H
-  CONDITION: major_hcp > 7.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: major_hcp > 8.5
   CONDITION: is_opening == False
-  CONDITION: competition_level > 2.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: rule_of_21 > 0.5
@@ -22327,7 +21347,6 @@ RULE BD_later_cont_P437:
   CONDITION: club_hcp <= 3.5
   CONDITION: is_opening == False
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: partner_first_call == 'PASS'
@@ -22343,7 +21362,6 @@ RULE BD_later_cont_P438:
   CONDITION: club_hcp > 3.5
   CONDITION: is_opening == False
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: partner_first_call == 'PASS'
@@ -22359,7 +21377,6 @@ RULE BD_later_cont_P439:
   CONDITION: club_hcp > 3.5
   CONDITION: is_opening == False
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: partner_first_call == 'PASS'
@@ -22374,7 +21391,6 @@ RULE BD_later_cont_P440:
   CONDITION: is_opening == False
   CONDITION: diamond_len <= 4.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_strain == 'D'
   CONDITION: opponents_bid == True
@@ -22390,7 +21406,6 @@ RULE BD_later_cont_P441:
   CONDITION: is_opening == False
   CONDITION: diamond_len > 3.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_strain == 'D'
   CONDITION: opponents_bid == True
@@ -22405,7 +21420,6 @@ RULE BD_later_cont_P442:
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_strain != 'D'
   CONDITION: opponents_bid == True
@@ -22421,7 +21435,6 @@ RULE BD_later_cont_P443:
   CONDITION: losing_trick_count <= 7.5
   CONDITION: is_opening == False
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_strain != 'D'
   CONDITION: opponents_bid == True
@@ -22439,7 +21452,6 @@ RULE BD_later_cont_P444:
   CONDITION: is_opening == False
   CONDITION: diamond_len <= 1.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: partner_first_call != 'PASS'
@@ -22455,7 +21467,6 @@ RULE BD_later_cont_P445:
   CONDITION: is_opening == False
   CONDITION: diamond_len <= 1.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: partner_first_call != 'PASS'
@@ -22471,7 +21482,6 @@ RULE BD_later_cont_P446:
   CONDITION: is_opening == False
   CONDITION: diamond_len <= 1.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: partner_first_call != 'PASS'
@@ -22485,7 +21495,6 @@ RULE BD_later_cont_P447:
   CONDITION: is_opening == False
   CONDITION: diamond_len > 1.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_first_call == '2S'
   CONDITION: opponents_bid == True
@@ -22501,7 +21510,6 @@ RULE BD_later_cont_P448:
   CONDITION: is_opening == False
   CONDITION: diamond_len > 1.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_first_call == '2S'
   CONDITION: opponents_bid == True
@@ -22517,7 +21525,6 @@ RULE BD_later_cont_P449:
   CONDITION: is_opening == False
   CONDITION: diamond_len > 1.5
   CONDITION: competition_level > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_first_call != '2S'
   CONDITION: opponents_bid == True
@@ -22945,7 +21952,6 @@ RULE BD_later_cont_P476:
 RULE BD_later_cont_P477:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 3.5
   CONDITION: spade_len <= 1.5
   CONDITION: d_top3_honors <= 1.5
   CONDITION: losing_trick_count > 7.5
@@ -22961,7 +21967,6 @@ RULE BD_later_cont_P477:
 RULE BD_later_cont_P478:
   PRIORITY: 10
   CALL: X
-  CONDITION: spade_len <= 3.5
   CONDITION: spade_len <= 1.5
   CONDITION: losing_trick_count > 7.5
   CONDITION: d_top3_honors > 1.5
@@ -23006,8 +22011,8 @@ RULE BD_later_cont_P481:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len <= 4.5
-  CONDITION: losing_trick_count <= 6.5
   CONDITION: heart_len <= 5.5
+  CONDITION: losing_trick_count <= 6.5
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: my_side_bid_count <= 1.5
@@ -23022,8 +22027,8 @@ RULE BD_later_cont_P482:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len <= 4.5
-  CONDITION: losing_trick_count > 6.5
   CONDITION: heart_len <= 5.5
+  CONDITION: losing_trick_count > 6.5
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: my_side_bid_count <= 1.5
@@ -23378,7 +22383,6 @@ RULE BD_later_cont_P504:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level <= 4.5
-  CONDITION: rule20_total <= 22.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
@@ -23702,7 +22706,6 @@ RULE BD_later_cont_P524:
   CONDITION: rule20_total > 22.5
   CONDITION: opponents_bid == True
   CONDITION: s_stopper <= 0.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P525:
@@ -23718,7 +22721,6 @@ RULE BD_later_cont_P525:
   CONDITION: rule20_total > 22.5
   CONDITION: opponents_bid == True
   CONDITION: s_stopper > 0.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P526:
@@ -23727,14 +22729,12 @@ RULE BD_later_cont_P526:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit <= 4.5
-  CONDITION: competition_level > 1.5
   CONDITION: combined_hcp_min > 17.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: rule20_total > 22.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P527:
@@ -23743,21 +22743,19 @@ RULE BD_later_cont_P527:
   CONDITION: longest_suit_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 4.5
-  CONDITION: competition_level > 1.5
   CONDITION: combined_hcp_min > 17.5
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level > 3.5
   CONDITION: rule20_total > 22.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P528:
   PRIORITY: 10
   CALL: 3C
-  CONDITION: longest_suit_len > 5.5
   CONDITION: heart_len <= 5.5
+  CONDITION: longest_suit_len > 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -23772,8 +22770,8 @@ RULE BD_later_cont_P528:
 RULE BD_later_cont_P529:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: longest_suit_len > 5.5
   CONDITION: heart_len <= 5.5
+  CONDITION: longest_suit_len > 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -24001,7 +22999,6 @@ RULE BD_later_cont_P543:
   CONDITION: competition_level <= 1.5
   CONDITION: rule20_total <= 24.5
   CONDITION: diamond_len <= 4.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
@@ -24017,7 +23014,6 @@ RULE BD_later_cont_P544:
   CONDITION: competition_level <= 1.5
   CONDITION: rule20_total <= 24.5
   CONDITION: diamond_len > 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
@@ -24033,7 +23029,6 @@ RULE BD_later_cont_P545:
   CONDITION: competition_level > 1.5
   CONDITION: rule20_total <= 24.5
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
@@ -24049,10 +23044,8 @@ RULE BD_later_cont_P546:
   CONDITION: competition_level > 1.5
   CONDITION: rule20_total <= 24.5
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game <= 0.5
 
@@ -24064,7 +23057,6 @@ RULE BD_later_cont_P547:
   CONDITION: is_opening == False
   CONDITION: my_first_call == '1H'
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
@@ -24080,7 +23072,6 @@ RULE BD_later_cont_P548:
   CONDITION: is_opening == False
   CONDITION: my_first_call == '1H'
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
@@ -24096,7 +23087,6 @@ RULE BD_later_cont_P549:
   CONDITION: is_opening == False
   CONDITION: my_first_call != '1H'
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_last_bid_strain == 'S'
   CONDITION: opponents_bid == True
@@ -24112,7 +23102,6 @@ RULE BD_later_cont_P550:
   CONDITION: is_opening == False
   CONDITION: my_first_call != '1H'
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_last_bid_strain != 'S'
   CONDITION: opponents_bid == True
@@ -24127,10 +23116,8 @@ RULE BD_later_cont_P551:
   CONDITION: is_opening == False
   CONDITION: combined_hcp_max <= 26.5
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '2S'
   CONDITION: last_bid_level > 2.5
-  CONDITION: combined_hcp_max <= 29.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
@@ -24143,7 +23130,6 @@ RULE BD_later_cont_P552:
   CONDITION: is_opening == False
   CONDITION: combined_hcp_max > 26.5
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: combined_hcp_max <= 29.5
@@ -24158,7 +23144,6 @@ RULE BD_later_cont_P553:
   CONDITION: spade_len > 3.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -24174,7 +23159,6 @@ RULE BD_later_cont_P554:
   CONDITION: spade_len > 3.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -24192,7 +23176,6 @@ RULE BD_later_cont_P555:
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
   CONDITION: partner_first_call == '1C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
@@ -24208,7 +23191,6 @@ RULE BD_later_cont_P556:
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
   CONDITION: partner_first_call == '1C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
@@ -24224,7 +23206,6 @@ RULE BD_later_cont_P557:
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
   CONDITION: partner_first_call != '1C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
@@ -24235,12 +23216,10 @@ RULE BD_later_cont_P557:
 RULE BD_later_cont_P558:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len > 3.5
   CONDITION: spade_len > 5.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
   CONDITION: partner_first_call != '1C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
@@ -24254,7 +23233,6 @@ RULE BD_later_cont_P559:
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24270,7 +23248,6 @@ RULE BD_later_cont_P560:
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
   CONDITION: second_longest_len <= 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24286,7 +23263,6 @@ RULE BD_later_cont_P561:
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
   CONDITION: second_longest_len > 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24301,7 +23277,6 @@ RULE BD_later_cont_P562:
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit <= 4.5
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: shortest_suit_len <= 0.5
@@ -24317,7 +23292,6 @@ RULE BD_later_cont_P563:
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 4.5
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: shortest_suit_len <= 0.5
@@ -24332,7 +23306,6 @@ RULE BD_later_cont_P564:
   CALL: PASS
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: shortest_suit_len > 0.5
@@ -24348,7 +23321,6 @@ RULE BD_later_cont_P565:
   CALL: PASS
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1S'
   CONDITION: last_bid_level > 2.5
   CONDITION: shortest_suit_len > 0.5
@@ -24366,11 +23338,9 @@ RULE BD_later_cont_P566:
   CONDITION: total_points <= 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call == '4S'
@@ -24382,11 +23352,9 @@ RULE BD_later_cont_P567:
   CONDITION: total_points <= 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call == '4S'
@@ -24397,11 +23365,9 @@ RULE BD_later_cont_P568:
   CONDITION: total_points <= 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call != '4S'
@@ -24413,11 +23379,9 @@ RULE BD_later_cont_P569:
   CONDITION: total_points <= 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call != '4S'
@@ -24430,11 +23394,9 @@ RULE BD_later_cont_P570:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call == '4H'
@@ -24446,11 +23408,9 @@ RULE BD_later_cont_P571:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call == '4H'
@@ -24461,11 +23421,9 @@ RULE BD_later_cont_P572:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call != '4H'
@@ -24477,11 +23435,9 @@ RULE BD_later_cont_P573:
   CONDITION: total_points > 7.5
   CONDITION: is_opening == False
   CONDITION: rule20_total <= 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 14.5
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_is_in_game > 0.5
   CONDITION: my_last_call != '4H'
@@ -24495,7 +23451,6 @@ RULE BD_later_cont_P574:
   CONDITION: club_len <= 4.5
   CONDITION: auction_len <= 3.5
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24511,7 +23466,6 @@ RULE BD_later_cont_P575:
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24526,7 +23480,6 @@ RULE BD_later_cont_P576:
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -24542,9 +23495,7 @@ RULE BD_later_cont_P577:
   CONDITION: is_opening == False
   CONDITION: auction_len <= 3.5
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: opponents_bid == True
   CONDITION: opp_suit_stoppers > 0.25
@@ -24559,7 +23510,6 @@ RULE BD_later_cont_P578:
   CONDITION: is_opening == False
   CONDITION: auction_len > 3.5
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24575,7 +23525,6 @@ RULE BD_later_cont_P579:
   CONDITION: is_opening == False
   CONDITION: auction_len > 3.5
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24592,7 +23541,6 @@ RULE BD_later_cont_P580:
   CONDITION: auction_len > 3.5
   CONDITION: rule20_total > 24.5
   CONDITION: jack_count <= 0.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24608,7 +23556,6 @@ RULE BD_later_cont_P581:
   CONDITION: auction_len > 3.5
   CONDITION: rule20_total > 24.5
   CONDITION: jack_count > 0.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24619,12 +23566,11 @@ RULE BD_later_cont_P582:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len <= 4.5
-  CONDITION: longest_suit_len > 5.5
   CONDITION: heart_len <= 5.5
+  CONDITION: longest_suit_len > 5.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: diamond_len <= 4.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24640,7 +23586,6 @@ RULE BD_later_cont_P583:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: diamond_len <= 4.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24656,7 +23601,6 @@ RULE BD_later_cont_P584:
   CONDITION: rule20_total > 24.5
   CONDITION: diamond_len > 3.5
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24672,7 +23616,6 @@ RULE BD_later_cont_P585:
   CONDITION: rule20_total > 24.5
   CONDITION: diamond_len > 3.5
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24687,7 +23630,6 @@ RULE BD_later_cont_P586:
   CONDITION: hcp <= 16.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24703,7 +23645,6 @@ RULE BD_later_cont_P587:
   CONDITION: hcp <= 16.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24720,7 +23661,6 @@ RULE BD_later_cont_P588:
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24736,7 +23676,6 @@ RULE BD_later_cont_P589:
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24751,7 +23690,6 @@ RULE BD_later_cont_P590:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24767,7 +23705,6 @@ RULE BD_later_cont_P591:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24782,7 +23719,6 @@ RULE BD_later_cont_P592:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24798,7 +23734,6 @@ RULE BD_later_cont_P593:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
@@ -24814,7 +23749,6 @@ RULE BD_later_cont_P594:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: hcp <= 15.5
   CONDITION: last_bid_level > 2.5
@@ -24830,7 +23764,6 @@ RULE BD_later_cont_P595:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: hcp > 15.5
   CONDITION: last_bid_level > 2.5
@@ -24846,9 +23779,7 @@ RULE BD_later_cont_P596:
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: combined_hcp_min <= 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
@@ -24862,12 +23793,10 @@ RULE BD_later_cont_P597:
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp <= 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: controls <= 5.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P598:
@@ -24878,12 +23807,10 @@ RULE BD_later_cont_P598:
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp <= 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: controls > 5.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P599:
@@ -24895,11 +23822,9 @@ RULE BD_later_cont_P599:
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp <= 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P600:
@@ -24911,43 +23836,37 @@ RULE BD_later_cont_P600:
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp <= 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P601:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: s_has_ten <= 0.5
   CONDITION: heart_len <= 5.5
+  CONDITION: s_has_ten <= 0.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp > 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P602:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: s_has_ten > 0.5
   CONDITION: heart_len <= 5.5
+  CONDITION: s_has_ten > 0.5
   CONDITION: is_opening == False
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp > 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P603:
@@ -24958,12 +23877,10 @@ RULE BD_later_cont_P603:
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp > 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_strain == 'D'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P604:
@@ -24974,12 +23891,10 @@ RULE BD_later_cont_P604:
   CONDITION: rule20_total > 24.5
   CONDITION: heart_hcp > 1.5
   CONDITION: combined_hcp_min > 17.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 3.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_strain != 'D'
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
 
 RULE BD_later_cont_P605:
@@ -25113,7 +24028,6 @@ RULE BD_later_cont_P612:
 RULE BD_later_cont_P613:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: spade_len <= 4.5
   CONDITION: hcp <= 6.5
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
@@ -25320,7 +24234,6 @@ RULE BD_later_cont_P626:
   PRIORITY: 10
   CALL: PASS
   CONDITION: heart_len <= 4.5
-  CONDITION: hcp <= 6.5
   CONDITION: is_opening == False
   CONDITION: hcp <= 3.5
   CONDITION: passes_since_last_bid <= 0.5
@@ -25432,7 +24345,6 @@ RULE BD_later_cont_P634:
   PRIORITY: 10
   CALL: 2S
   CONDITION: hcp <= 4.5
-  CONDITION: hcp <= 6.5
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: competition_level <= 2.5
@@ -25540,7 +24452,6 @@ RULE BD_later_cont_P641:
   PRIORITY: 10
   CALL: 3H
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp <= 6.5
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: competition_level > 2.5
@@ -25908,7 +24819,6 @@ RULE BD_later_cont_P664:
   CALL: PASS
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
   CONDITION: last_bid_level > 1.5
@@ -25924,7 +24834,6 @@ RULE BD_later_cont_P665:
   CALL: 2NT
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
   CONDITION: last_bid_level > 1.5
@@ -25940,7 +24849,6 @@ RULE BD_later_cont_P666:
   CALL: 2H
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: my_last_call == '1H'
   CONDITION: last_bid_strain == 'C'
@@ -25956,7 +24864,6 @@ RULE BD_later_cont_P667:
   CALL: 2NT
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: my_last_call != '1H'
   CONDITION: last_bid_strain == 'C'
@@ -26163,7 +25070,6 @@ RULE BD_later_cont_P680:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit <= 3.5
@@ -26179,7 +25085,6 @@ RULE BD_later_cont_P681:
   PRIORITY: 10
   CALL: 2S
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit <= 3.5
@@ -26195,7 +25100,6 @@ RULE BD_later_cont_P682:
   PRIORITY: 10
   CALL: 4S
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len <= 5.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
@@ -26211,7 +25115,6 @@ RULE BD_later_cont_P683:
   PRIORITY: 10
   CALL: 2H
   CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: heart_len > 3.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
@@ -26263,7 +25166,6 @@ RULE BD_later_cont_P686:
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 4.5
-  CONDITION: support_in_partner_suit > 3.5
   CONDITION: competition_level <= 2.5
   CONDITION: last_bid_strain == 'C'
   CONDITION: last_bid_level > 1.5
@@ -26279,7 +25181,6 @@ RULE BD_later_cont_P687:
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 4.5
-  CONDITION: support_in_partner_suit > 3.5
   CONDITION: competition_level <= 2.5
   CONDITION: last_bid_strain == 'C'
   CONDITION: last_bid_level > 1.5
@@ -26323,7 +25224,6 @@ RULE BD_later_cont_P690:
   PRIORITY: 10
   CALL: PASS
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 6.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 3.5
@@ -26339,7 +25239,6 @@ RULE BD_later_cont_P691:
   PRIORITY: 10
   CALL: 4S
   CONDITION: spade_len > 3.5
-  CONDITION: hcp > 6.5
   CONDITION: hcp > 16.5
   CONDITION: is_opening == False
   CONDITION: support_in_partner_suit > 3.5
@@ -26418,7 +25317,6 @@ RULE BD_later_cont_P695:
 RULE BD_later_cont_P696:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: spade_len <= 4.5
   CONDITION: heart_len > 4.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
@@ -26482,8 +25380,8 @@ RULE BD_later_cont_P699:
 RULE BD_later_cont_P700:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: heart_len <= 2.5
@@ -26498,8 +25396,8 @@ RULE BD_later_cont_P700:
 RULE BD_later_cont_P701:
   PRIORITY: 10
   CALL: 2H
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: heart_len > 3.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
@@ -26514,8 +25412,8 @@ RULE BD_later_cont_P701:
 RULE BD_later_cont_P702:
   PRIORITY: 10
   CALL: 2S
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
@@ -26530,8 +25428,8 @@ RULE BD_later_cont_P702:
 RULE BD_later_cont_P703:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
@@ -26599,7 +25497,6 @@ RULE BD_later_cont_P707:
   CONDITION: last_bid_strain != 'C'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: last_bid_strain != 'D'
   CONDITION: opponents_bid == True
   CONDITION: partner_last_call != 'PASS'
@@ -26615,7 +25512,6 @@ RULE BD_later_cont_P708:
   CONDITION: last_bid_strain != 'C'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level <= 3.5
   CONDITION: last_bid_strain != 'D'
   CONDITION: opponents_bid == True
   CONDITION: partner_last_call != 'PASS'
@@ -26641,7 +25537,6 @@ RULE BD_later_cont_P709:
 RULE BD_later_cont_P710:
   PRIORITY: 10
   CALL: 3C
-  CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: hcp > 13.5
   CONDITION: competition_level > 2.5
@@ -26679,7 +25574,6 @@ RULE BD_later_cont_P712:
   CONDITION: last_bid_strain != 'C'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
-  CONDITION: competition_level > 3.5
   CONDITION: competition_level > 4.5
   CONDITION: last_bid_strain != 'D'
   CONDITION: opponents_bid == True
@@ -26852,7 +25746,6 @@ RULE BD_later_cont_P723:
   CONDITION: hcp <= 9.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -26868,7 +25761,6 @@ RULE BD_later_cont_P724:
   CONDITION: hcp <= 9.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -26884,7 +25776,6 @@ RULE BD_later_cont_P725:
   CONDITION: hcp <= 9.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: opening_bid == '2S'
   CONDITION: last_bid_level > 2.5
@@ -26900,7 +25791,6 @@ RULE BD_later_cont_P726:
   CONDITION: hcp <= 9.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: opening_bid != '2S'
   CONDITION: last_bid_level > 2.5
@@ -26917,7 +25807,6 @@ RULE BD_later_cont_P727:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: my_last_call == '1H'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp <= 15.0
   CONDITION: our_fit_shown <= 0.5
   CONDITION: last_bid_level > 2.5
@@ -26929,11 +25818,9 @@ RULE BD_later_cont_P727:
 RULE BD_later_cont_P728:
   PRIORITY: 10
   CALL: 4NT
-  CONDITION: hcp > 9.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: my_last_call == '1H'
-  CONDITION: last_bid_level > 1.5
   CONDITION: hcp > 15.0
   CONDITION: our_fit_shown <= 0.5
   CONDITION: last_bid_level > 2.5
@@ -26949,7 +25836,6 @@ RULE BD_later_cont_P729:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: my_last_call != '1H'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -26965,7 +25851,6 @@ RULE BD_later_cont_P730:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: my_last_call != '1H'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown <= 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -26980,7 +25865,6 @@ RULE BD_later_cont_P731:
   CONDITION: rule20_total <= 21.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -26996,7 +25880,6 @@ RULE BD_later_cont_P732:
   CONDITION: rule20_total <= 21.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27012,7 +25895,6 @@ RULE BD_later_cont_P733:
   CONDITION: rule20_total > 21.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27028,7 +25910,6 @@ RULE BD_later_cont_P734:
   CONDITION: rule20_total > 21.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27044,7 +25925,6 @@ RULE BD_later_cont_P735:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: club_len <= 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27060,7 +25940,6 @@ RULE BD_later_cont_P736:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
   CONDITION: club_len > 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27076,7 +25955,6 @@ RULE BD_later_cont_P737:
   CONDITION: spade_len <= 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27092,7 +25970,6 @@ RULE BD_later_cont_P738:
   CONDITION: spade_len > 4.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'S'
-  CONDITION: last_bid_level > 1.5
   CONDITION: our_fit_shown > 0.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27106,11 +25983,9 @@ RULE BD_later_cont_P739:
   PRIORITY: 10
   CALL: 3S
   CONDITION: hcp <= 5.5
-  CONDITION: hcp <= 8.0
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27126,7 +26001,6 @@ RULE BD_later_cont_P740:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27141,7 +26015,6 @@ RULE BD_later_cont_P741:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27157,13 +26030,11 @@ RULE BD_later_cont_P742:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
   CONDITION: opponents_bid == True
   CONDITION: partner_last_call == 'X'
-  CONDITION: hcp > 10.0
   CONDITION: partner_last_call != 'PASS'
 
 RULE BD_later_cont_P743:
@@ -27172,7 +26043,6 @@ RULE BD_later_cont_P743:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid == '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27189,7 +26059,6 @@ RULE BD_later_cont_P744:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
   CONDITION: king_count > 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid == '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27205,7 +26074,6 @@ RULE BD_later_cont_P745:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27221,7 +26089,6 @@ RULE BD_later_cont_P746:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len <= 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: opening_bid != '2S'
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27237,7 +26104,6 @@ RULE BD_later_cont_P747:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27253,7 +26119,6 @@ RULE BD_later_cont_P748:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27270,7 +26135,6 @@ RULE BD_later_cont_P749:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27286,7 +26150,6 @@ RULE BD_later_cont_P750:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27301,7 +26164,6 @@ RULE BD_later_cont_P751:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
   CONDITION: hcp <= 13.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27317,7 +26179,6 @@ RULE BD_later_cont_P752:
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
   CONDITION: hcp > 13.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27333,7 +26194,6 @@ RULE BD_later_cont_P753:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27349,7 +26209,6 @@ RULE BD_later_cont_P754:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'S'
   CONDITION: spade_len > 2.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
@@ -27365,7 +26224,6 @@ RULE BD_later_cont_P755:
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: hcp <= 13.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27380,7 +26238,6 @@ RULE BD_later_cont_P756:
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: hcp > 13.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27396,7 +26253,6 @@ RULE BD_later_cont_P757:
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: heart_len <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27412,7 +26268,6 @@ RULE BD_later_cont_P758:
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: heart_len <= 2.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27427,7 +26282,6 @@ RULE BD_later_cont_P759:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27443,7 +26297,6 @@ RULE BD_later_cont_P760:
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: major_hcp <= 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27459,7 +26312,6 @@ RULE BD_later_cont_P761:
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: last_bid_strain == 'NT'
   CONDITION: major_hcp > 6.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27474,7 +26326,6 @@ RULE BD_later_cont_P762:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27490,7 +26341,6 @@ RULE BD_later_cont_P763:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27507,7 +26357,6 @@ RULE BD_later_cont_P764:
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: auction_len <= 5.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27523,7 +26372,6 @@ RULE BD_later_cont_P765:
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: auction_len <= 5.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27539,7 +26387,6 @@ RULE BD_later_cont_P766:
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: auction_len > 5.5
   CONDITION: last_bid_strain == 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27552,7 +26399,6 @@ RULE BD_later_cont_P767:
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27568,7 +26414,6 @@ RULE BD_later_cont_P768:
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27584,7 +26429,6 @@ RULE BD_later_cont_P769:
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27600,7 +26444,6 @@ RULE BD_later_cont_P770:
   CONDITION: heart_len <= 5.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27617,7 +26460,6 @@ RULE BD_later_cont_P771:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27633,7 +26475,6 @@ RULE BD_later_cont_P772:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min <= 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27649,7 +26490,6 @@ RULE BD_later_cont_P773:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: auction_len <= 7.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27665,7 +26505,6 @@ RULE BD_later_cont_P774:
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
   CONDITION: combined_hcp_min > 19.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: auction_len > 7.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27682,7 +26521,6 @@ RULE BD_later_cont_P775:
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: total_points <= 9.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27698,7 +26536,6 @@ RULE BD_later_cont_P776:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27713,7 +26550,6 @@ RULE BD_later_cont_P777:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27729,7 +26565,6 @@ RULE BD_later_cont_P778:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27741,11 +26576,10 @@ RULE BD_later_cont_P778:
 RULE BD_later_cont_P779:
   PRIORITY: 10
   CALL: PASS
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27757,11 +26591,10 @@ RULE BD_later_cont_P779:
 RULE BD_later_cont_P780:
   PRIORITY: 10
   CALL: 3S
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len > 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
@@ -27777,7 +26610,6 @@ RULE BD_later_cont_P781:
   CONDITION: rule20_total > 20.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level <= 4.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27793,7 +26625,6 @@ RULE BD_later_cont_P782:
   CONDITION: rule20_total > 20.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'NT'
-  CONDITION: last_bid_level > 1.5
   CONDITION: competition_level > 4.5
   CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
@@ -27806,12 +26637,9 @@ RULE BD_later_cont_P783:
   PRIORITY: 10
   CALL: PASS
   CONDITION: h_has_king <= 0.5
-  CONDITION: minor_hcp <= 5.5
   CONDITION: is_opening == False
   CONDITION: jack_count <= 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27825,9 +26653,7 @@ RULE BD_later_cont_P784:
   CONDITION: minor_hcp <= 5.5
   CONDITION: is_opening == False
   CONDITION: jack_count <= 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27841,9 +26667,7 @@ RULE BD_later_cont_P785:
   CONDITION: minor_hcp <= 5.5
   CONDITION: is_opening == False
   CONDITION: jack_count > 1.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27856,10 +26680,8 @@ RULE BD_later_cont_P786:
   CONDITION: minor_hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: spade_hcp <= 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
   CONDITION: d_has_jack <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27872,10 +26694,8 @@ RULE BD_later_cont_P787:
   CONDITION: minor_hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: spade_hcp <= 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
   CONDITION: d_has_jack > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27889,9 +26709,7 @@ RULE BD_later_cont_P788:
   CONDITION: minor_hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: spade_hcp > 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27905,9 +26723,7 @@ RULE BD_later_cont_P789:
   CONDITION: minor_hcp > 5.5
   CONDITION: is_opening == False
   CONDITION: spade_hcp > 3.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 <= 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27918,11 +26734,9 @@ RULE BD_later_cont_P790:
   CALL: 5NT
   CONDITION: h_has_king <= 0.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 > 0.5
   CONDITION: minor_hcp <= 3.5
   CONDITION: auction_len <= 7.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 2.5
@@ -27934,11 +26748,9 @@ RULE BD_later_cont_P791:
   CALL: 5S
   CONDITION: h_has_king <= 0.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 > 0.5
   CONDITION: minor_hcp > 3.5
   CONDITION: auction_len <= 7.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 2.5
@@ -27950,10 +26762,8 @@ RULE BD_later_cont_P792:
   CALL: 5H
   CONDITION: h_has_king <= 0.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 > 0.5
   CONDITION: auction_len > 7.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed <= 2.5
@@ -27965,9 +26775,7 @@ RULE BD_later_cont_P793:
   CALL: 5C
   CONDITION: h_has_king <= 0.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
   CONDITION: rule_of_21 > 0.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: keycard_count_agreed > 2.5
@@ -27980,8 +26788,6 @@ RULE BD_later_cont_P794:
   CONDITION: h_has_king > 0.5
   CONDITION: hcp <= 14.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -27994,8 +26800,6 @@ RULE BD_later_cont_P795:
   CONDITION: hcp > 14.5
   CONDITION: club_hcp <= 3.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -28008,8 +26812,6 @@ RULE BD_later_cont_P796:
   CONDITION: hcp > 14.5
   CONDITION: club_hcp > 3.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call == '4NT'
   CONDITION: opponents_bid == True
@@ -28021,8 +26823,6 @@ RULE BD_later_cont_P797:
   CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28037,8 +26837,6 @@ RULE BD_later_cont_P798:
   CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28053,8 +26851,6 @@ RULE BD_later_cont_P799:
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28069,8 +26865,6 @@ RULE BD_later_cont_P800:
   CONDITION: club_len > 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28084,9 +26878,7 @@ RULE BD_later_cont_P801:
   CALL: 4H
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call == '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28100,9 +26892,7 @@ RULE BD_later_cont_P802:
   CALL: PASS
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_last_call != '1NT'
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28116,8 +26906,6 @@ RULE BD_later_cont_P803:
   CALL: 5D
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28132,8 +26920,6 @@ RULE BD_later_cont_P804:
   CALL: PASS
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'C'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28148,8 +26934,6 @@ RULE BD_later_cont_P805:
   CALL: PASS
   CONDITION: losing_trick_count <= 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
   CONDITION: last_bid_level > 3.5
@@ -28164,8 +26948,6 @@ RULE BD_later_cont_P806:
   CALL: PASS
   CONDITION: losing_trick_count > 5.5
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain == 'S'
   CONDITION: last_bid_level > 3.5
@@ -28179,8 +26961,6 @@ RULE BD_later_cont_P807:
   PRIORITY: 10
   CALL: PASS
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
   CONDITION: last_bid_level > 3.5
@@ -28195,8 +26975,6 @@ RULE BD_later_cont_P808:
   PRIORITY: 10
   CALL: PASS
   CONDITION: is_opening == False
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: partner_last_bid_strain != 'S'
   CONDITION: last_bid_level > 3.5
@@ -28213,8 +26991,6 @@ RULE BD_later_cont_P809:
   CONDITION: is_favorable_vuln <= 0.5
   CONDITION: is_opening == False
   CONDITION: hcp <= 8.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28229,8 +27005,6 @@ RULE BD_later_cont_P810:
   CONDITION: is_favorable_vuln > 0.5
   CONDITION: is_opening == False
   CONDITION: hcp <= 8.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28245,8 +27019,6 @@ RULE BD_later_cont_P811:
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain == 'H'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28261,8 +27033,6 @@ RULE BD_later_cont_P812:
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
   CONDITION: last_bid_strain != 'H'
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
   CONDITION: last_bid_level <= 4.5
   CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
@@ -28278,9 +27048,6 @@ RULE BD_later_cont_P813:
   CONDITION: is_opening == False
   CONDITION: singleton_count <= 0.5
   CONDITION: hcp <= 13.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28294,9 +27061,6 @@ RULE BD_later_cont_P814:
   CONDITION: is_opening == False
   CONDITION: singleton_count <= 0.5
   CONDITION: hcp > 13.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28310,9 +27074,6 @@ RULE BD_later_cont_P815:
   CONDITION: club_hcp > 3.5
   CONDITION: is_opening == False
   CONDITION: singleton_count <= 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28326,9 +27087,6 @@ RULE BD_later_cont_P816:
   CONDITION: club_hcp > 3.5
   CONDITION: is_opening == False
   CONDITION: singleton_count <= 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28342,9 +27100,6 @@ RULE BD_later_cont_P817:
   CONDITION: is_opening == False
   CONDITION: spade_len <= 2.5
   CONDITION: singleton_count > 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28358,9 +27113,6 @@ RULE BD_later_cont_P818:
   CONDITION: is_opening == False
   CONDITION: spade_len > 2.5
   CONDITION: singleton_count > 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28374,9 +27126,6 @@ RULE BD_later_cont_P819:
   CONDITION: is_opening == False
   CONDITION: singleton_count > 0.5
   CONDITION: third_longest_len <= 2.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28390,9 +27139,6 @@ RULE BD_later_cont_P820:
   CONDITION: is_opening == False
   CONDITION: singleton_count > 0.5
   CONDITION: third_longest_len > 4.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call == '4NT'
@@ -28405,9 +27151,6 @@ RULE BD_later_cont_P821:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: total_points <= 14.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28421,9 +27164,6 @@ RULE BD_later_cont_P822:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: total_points <= 14.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28437,9 +27177,6 @@ RULE BD_later_cont_P823:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: total_points > 14.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28453,9 +27190,6 @@ RULE BD_later_cont_P824:
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid <= 0.5
   CONDITION: total_points > 14.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28469,9 +27203,6 @@ RULE BD_later_cont_P825:
   CONDITION: diamond_hcp <= 3.5
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28485,9 +27216,6 @@ RULE BD_later_cont_P826:
   CONDITION: diamond_hcp > 3.5
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
-  CONDITION: last_bid_level > 1.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28500,10 +27228,7 @@ RULE BD_later_cont_P827:
   CALL: PASS
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_side_bid_count <= 4.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28516,10 +27241,7 @@ RULE BD_later_cont_P828:
   CALL: PASS
   CONDITION: is_opening == False
   CONDITION: passes_since_last_bid > 0.5
-  CONDITION: last_bid_level > 1.5
   CONDITION: my_side_bid_count > 4.5
-  CONDITION: last_bid_level > 2.5
-  CONDITION: last_bid_level > 3.5
   CONDITION: partner_last_call != '4NT'
   CONDITION: last_bid_level > 4.5
   CONDITION: my_last_call != '4NT'
@@ -28552,8 +27274,6 @@ RULE BD_open_uncont_P183_suitc:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
@@ -28585,7 +27305,6 @@ RULE BD_later_cont_P240_suitc:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
   CONDITION: partner_last_call != '1H'
@@ -28621,7 +27340,6 @@ RULE BD_later_cont_P224_suitc:
   CONDITION: competition_level > 2.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: short_suit_wasted_hcp == 0
 
@@ -28649,7 +27367,6 @@ RULE BD_later_cont_P504_suitc:
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
   CONDITION: competition_level <= 4.5
-  CONDITION: rule20_total <= 22.5
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min > 11.5
   CONDITION: partner_last_call == 'PASS'
@@ -28719,7 +27436,6 @@ RULE BD_later_cont_P239_suitc:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
   CONDITION: partner_last_call == '1H'
@@ -28736,7 +27452,6 @@ RULE BD_later_cont_P238_suitc:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call == '1S'
   CONDITION: opp_last_call != '1C'
@@ -28746,8 +27461,6 @@ RULE BD_later_uncont_P245_suitc:
   PRIORITY: 11
   CALL: 3S
   CONDITION: opponents_bid == False
-  CONDITION: spade_len > 4.5
-  CONDITION: spade_len > 3.5
   CONDITION: second_longest_len <= 4.5
   CONDITION: spade_len <= 6.5
   CONDITION: spade_len > 5.5
@@ -28773,7 +27486,6 @@ RULE BD_later_cont_P73_JPS_G1_combined_hcp_min_21_1D:
   CONDITION: rule20_total <= 16.5
   CONDITION: partner_last_call != 'X'
   CONDITION: auction_len <= 11.5
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_uncont_P161_JPS_G1_support_in_partner_suit_2_2C:
   PRIORITY: 11
@@ -28783,7 +27495,6 @@ RULE BD_later_uncont_P161_JPS_G1_support_in_partner_suit_2_2C:
   CONDITION: spade_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
-  CONDITION: support_in_partner_suit <= 3.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: partner_last_call != '1C'
   CONDITION: is_balanced > 0.5
@@ -28795,8 +27506,8 @@ RULE BD_later_uncont_P161_JPS_G1_support_in_partner_suit_2_2C:
 RULE BD_later_cont_P394_JPS_G1_combined_hcp_min_21_2D:
   PRIORITY: 11
   CALL: 2D
-  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: heart_len <= 5.5
+  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -28807,7 +27518,6 @@ RULE BD_later_cont_P394_JPS_G1_combined_hcp_min_21_2D:
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 11.5
   CONDITION: partner_last_call == 'PASS'
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_cont_P84_JPS_G1_short_suit_wasted_hcp_0_2D:
   PRIORITY: 11
@@ -28830,7 +27540,6 @@ RULE BD_later_cont_P722_suitc_JPS_G1_support_in_partner_suit_3_PASS:
   CALL: 1NT
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain != 'C'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
@@ -28873,7 +27582,6 @@ RULE BD_later_cont_P461_JPS_G1_combined_hcp_min_21_2D:
   CONDITION: combined_hcp_min <= 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_contract_level <= 4.5
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_cont_P76_JPS_G1_combined_hcp_min_21_1D:
   PRIORITY: 11
@@ -28890,7 +27598,6 @@ RULE BD_later_cont_P76_JPS_G1_combined_hcp_min_21_1D:
   CONDITION: rule20_total > 16.5
   CONDITION: partner_last_call != 'X'
   CONDITION: total_points <= 10.5
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_cont_P127_JPS_G1_combined_hcp_min_21_1S:
   PRIORITY: 11
@@ -28905,7 +27612,6 @@ RULE BD_later_cont_P127_JPS_G1_combined_hcp_min_21_1S:
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: rule20_total <= 16.5
   CONDITION: partner_last_call != 'X'
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_uncont_P149_JPS_G1_partner_hcp_min_12_2C:
   PRIORITY: 11
@@ -28913,8 +27619,8 @@ RULE BD_later_uncont_P149_JPS_G1_partner_hcp_min_12_2C:
   CONDITION: opponents_bid == False
   CONDITION: hcp > 9.5
   CONDITION: spade_len <= 3.5
-  CONDITION: club_len <= 3.5
   CONDITION: heart_len <= 5.5
+  CONDITION: club_len <= 3.5
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit <= 3.5
@@ -28938,14 +27644,12 @@ RULE BD_later_cont_P73_JPS_G2_combined_hcp_min_21_1H:
   CONDITION: rule20_total <= 16.5
   CONDITION: partner_last_call != 'X'
   CONDITION: auction_len <= 11.5
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_cont_P722_suitc_JPS_G1_support_in_partner_suit_3_PASS_JPS_G2_partner_hcp_min_12_PASS:
   PRIORITY: 13
   CALL: PASS
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain != 'C'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
@@ -28985,11 +27689,8 @@ RULE BD_later_cont_P222_JPS_G2_combined_hcp_min_26_2C:
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: competition_level <= 2.5
-  CONDITION: combined_hcp_min > 17.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
-  CONDITION: combined_hcp_min > 14.5
   CONDITION: my_side_bid_count > 0.5
   CONDITION: combined_hcp_min >= 26
 
@@ -29002,11 +27703,8 @@ RULE BD_later_cont_P222_JPS_G3_combined_hcp_min_24_PASS:
   CONDITION: last_bid_level <= 1.5
   CONDITION: support_in_partner_suit <= 2.5
   CONDITION: competition_level <= 2.5
-  CONDITION: combined_hcp_min > 17.5
   CONDITION: combined_hcp_max > 31.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
-  CONDITION: combined_hcp_min > 14.5
   CONDITION: my_side_bid_count > 0.5
   CONDITION: combined_hcp_min >= 24
 
@@ -29041,7 +27739,6 @@ RULE BD_later_cont_P193_JPS_G2_long_suit_intermediates_2_2D_JPS_G4_combined_hcp_
   CONDITION: partner_last_call != 'X'
   CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min <= 14.5
-  CONDITION: combined_hcp_min <= 21
   CONDITION: long_suit_intermediates >= 2
 
 RULE BD_open_uncont_P179_JPS_G4_losing_trick_count_8_2C:
@@ -29052,7 +27749,6 @@ RULE BD_open_uncont_P179_JPS_G4_losing_trick_count_8_2C:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest > 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points <= 17.5
   CONDITION: is_semi_balanced > 0.5
@@ -29098,10 +27794,8 @@ RULE BD_later_cont_P239_JPS_G5_support_in_partner_suit_3_1NT:
   CONDITION: is_opening == False
   CONDITION: last_bid_level <= 1.5
   CONDITION: last_bid_strain == 'S'
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
   CONDITION: partner_last_call == '1H'
@@ -29136,7 +27830,6 @@ RULE BD_later_cont_P242_JPS_G5_total_points_14_1S:
   CONDITION: support_in_partner_suit > 2.5
   CONDITION: combined_hcp_max > 26.5
   CONDITION: opponents_bid == True
-  CONDITION: combined_hcp_min > 0.5
   CONDITION: combined_hcp_min > 14.5
   CONDITION: partner_last_call != '1S'
   CONDITION: total_points >= 14
@@ -29178,8 +27871,8 @@ RULE BD_later_cont_P203_JPS_G6_opp_suit_stoppers_1_2C:
   PRIORITY: 11
   CALL: 2C
   CONDITION: hcp <= 11.5
-  CONDITION: rule20_total <= 20.5
   CONDITION: spade_len <= 4.5
+  CONDITION: rule20_total <= 20.5
   CONDITION: heart_len <= 4.5
   CONDITION: club_len > 3.5
   CONDITION: longest_suit_len > 5.5
@@ -29206,7 +27899,6 @@ RULE BD_later_cont_P84_JPS_G1_short_suit_wasted_hcp_0_2D_JPS_G6_combined_hcp_min
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: partner_last_call != 'X'
   CONDITION: short_suit_wasted_hcp == 0
-  CONDITION: combined_hcp_min <= 21
 
 RULE P1_PASS_WEAK_OPP_SUIT_2D:
   PRIORITY: 915
@@ -29641,9 +28333,9 @@ RULE BD_open_uncont_P48_JPS_G8_controls_2_1D:
   CONDITION: opponents_bid == False
   CONDITION: hcp <= 11.5
   CONDITION: rule20_total <= 20.5
+  CONDITION: heart_len <= 5.5
   CONDITION: longest_suit_len > 5.5
   CONDITION: s_is_longest <= 0.5
-  CONDITION: heart_len <= 5.5
   CONDITION: diamond_len <= 5.5
   CONDITION: club_len <= 6.5
   CONDITION: quick_tricks <= 2.75
@@ -29654,7 +28346,6 @@ RULE BD_later_cont_P722_suitc_JPS_G1_support_in_partner_suit_3_PASS_JPS_G8_opp_b
   CALL: PASS
   CONDITION: hcp > 6.5
   CONDITION: is_opening == False
-  CONDITION: support_in_partner_suit > 2.5
   CONDITION: last_bid_strain != 'C'
   CONDITION: last_bid_level > 1.5
   CONDITION: last_bid_level <= 2.5
@@ -29715,7 +28406,6 @@ RULE BD_later_cont_P461_JPS_G1_combined_hcp_min_21_2D_JPS_G10_combined_hcp_min_2
   CONDITION: combined_hcp_min <= 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_contract_level <= 4.5
-  CONDITION: combined_hcp_min <= 21
 
 RULE P1_OPEN_1C_18_19_BAL:
   PRIORITY: 915
@@ -29858,8 +28548,6 @@ RULE BD_open_uncont_P167_JPS_G11_controls_5_1NT:
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
   CONDITION: club_len > 2.5
-  CONDITION: hcp > 11.5
-  CONDITION: hcp > 14.5
   CONDITION: total_points > 17.5
   CONDITION: hcp <= 19.5
   CONDITION: hcp > 16.5
@@ -29898,7 +28586,6 @@ RULE BD_later_cont_P461_JPS_G1_combined_hcp_min_21_2D_JPS_G10_combined_hcp_min_2
   CONDITION: combined_hcp_min <= 11.5
   CONDITION: partner_last_call == 'PASS'
   CONDITION: opp_contract_level <= 4.5
-  CONDITION: combined_hcp_min <= 21
   CONDITION: opp_bid_spades == True
 
 RULE R5_POWER_X_OVER_PREEMPT:
@@ -30032,8 +28719,8 @@ RULE BD_later_cont_P376_JPS_G13_seq_combined_hcp_min_24_2C:
 RULE BD_later_cont_P394_JPS_G1_combined_hcp_min_21_2D_JPS_G13_combined_hcp_min_21_PASS:
   PRIORITY: 12
   CALL: PASS
-  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: heart_len <= 5.5
+  CONDITION: is_favorable_vuln <= 0.5
   CONDITION: losing_trick_count <= 7.5
   CONDITION: spade_len <= 5.5
   CONDITION: is_opening == False
@@ -30044,7 +28731,6 @@ RULE BD_later_cont_P394_JPS_G1_combined_hcp_min_21_2D_JPS_G13_combined_hcp_min_2
   CONDITION: opponents_bid == True
   CONDITION: combined_hcp_min <= 11.5
   CONDITION: partner_last_call == 'PASS'
-  CONDITION: combined_hcp_min <= 21
 
 RULE BD_later_cont_P456_JPS_G13_opp_bid_spades_1_2D:
   PRIORITY: 11
@@ -30086,7 +28772,6 @@ RULE BD_open_uncont_P161_JPS_G13_losing_trick_count_5_1D:
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: d_is_longest <= 0.5
-  CONDITION: hcp > 11.5
   CONDITION: hcp > 14.5
   CONDITION: total_points <= 17.5
   CONDITION: is_semi_balanced > 0.5
@@ -30107,7 +28792,6 @@ RULE BD_later_cont_P84_JPS_G1_short_suit_wasted_hcp_0_2D_JPS_G6_combined_hcp_min
   CONDITION: combined_hcp_min <= 9.5
   CONDITION: partner_last_call != 'X'
   CONDITION: short_suit_wasted_hcp == 0
-  CONDITION: combined_hcp_min <= 21
   CONDITION: second_round_controls >= 2
 
 RULE BD_later_cont_P84_JPS_G6_controls_2_2D_JPS_G13_opp_suit_stoppers_0_1H:
@@ -30145,7 +28829,6 @@ RULE BD_open_uncont_P201_JPS_G15_is_favorable_vuln_1_1D:
 RULE BD_later_cont_P189_JPS_G15_effective_trump_len_4_2C:
   PRIORITY: 11
   CALL: 2C
-  CONDITION: longest_suit_len <= 5.5
   CONDITION: spade_len <= 4.5
   CONDITION: heart_len <= 4.5
   CONDITION: total_points > 7.5

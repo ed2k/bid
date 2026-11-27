@@ -1,4 +1,5 @@
 from typing import Dict, Any, List, Optional, Tuple
+from bid.conventions_fsm import eval_conv_state_cpu
 from bid.models import Hand, Card, Suit, Strain, Seat, Rank, Call, CallType
 from bid.scoring import Vulnerability
 
@@ -629,34 +630,24 @@ class BridgeFeatures:
                 break
         my_last_suit_str = str(my_last_suit_bid.strain) if my_last_suit_bid is not None else "NONE"
 
-        if my_last_str == "5NT" and p_last_str in ("6C", "6D", "6H", "6S"):
-            conv_state = 8
-        elif p_last_str == "5NT" and my_last_str in ("5C", "5D", "5H", "5S"):
-            conv_state = 7
-        elif my_last_str == "4NT" and p_last_str in ("5C", "5D", "5H", "5S"):
-            conv_state = 6
-        elif p_last_str == "4NT" and (p_last_suit_str != "NONE" or my_last_suit_str != "NONE"):
-            conv_state = 5
-        elif (not opps_bid) and (
-            (i_am_opener and my_first_str in ("1H", "1S") and p_first_str == "2NT" and my_last_str == my_first_str)
-            or (partner_is_opener and p_first_str in ("1H", "1S") and my_first_str == "2NT" and my_last_str == "2NT")
-        ):
-            conv_state = 4
-        elif (not opps_bid) and i_am_opener and my_first_str == "1NT" and my_last_str == "1NT" and p_last_str in ("2D", "2H"):
-            conv_state = 3
-        elif (not opps_bid) and (
-            (i_am_opener and my_first_str == "1NT" and my_last_str == "1NT" and p_last_str == "2C")
-            or (partner_is_opener and p_first_str == "1NT" and my_last_str == "2C" and p_last_str in ("2D", "2H", "2S"))
-        ):
-            conv_state = 2
-        elif (not opps_bid) and partner_is_opener and p_first_str == "1NT" and my_last_str == "NONE":
-            conv_state = 1
-        elif (partner_is_opener and p_first_str == "2C" and my_last_str == "NONE") or (i_am_opener and my_first_str == "2C" and my_last_str == "2C"):
-            conv_state = 9
-        elif opps_bid and (not partner_is_opener) and (not i_am_opener) and (p_last_suit_str != "NONE") and (my_last_suit_str == "NONE"):
-            conv_state = 10
-        else:
-            conv_state = 0
+        conv_state = eval_conv_state_cpu(
+            opps_bid=opps_bid,
+            partner_is_opener=partner_is_opener,
+            i_am_opener=i_am_opener,
+            they_opened=(first_bid_seat in (opp1, opp2)),
+            opp_preempted=bool(features["opp_preempted"]),
+            partner_made_last_bid=(last_bid_seat == my_seat.partner),
+            p_first_str=p_first_str,
+            p_last_str=p_last_str,
+            my_first_str=my_first_str,
+            my_last_str=my_last_str,
+            p_last_suit_str=p_last_suit_str,
+            my_last_suit_str=my_last_suit_str,
+            agreed_trump_str=features["agreed_trump"],
+            opening_bid_str=features["opening_bid"],
+            last_bid_level=int(features["last_bid_level"]),
+            last_bid_strain_str=features["last_bid_strain"],
+        )
         features["conv_state"] = conv_state
 
         # Effective trump strain (resolves Jacoby 2NT, Transfers, and 4NT before formal raise)

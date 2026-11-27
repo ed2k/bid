@@ -2,7 +2,20 @@ from typing import List, Dict, Tuple, Optional, Set, Any
 import math
 import random
 import time
-from bid.models import Card, Suit, Rank, Hand, Call, CallType, Seat, Strain
+from bid.models import (
+    ALL_STANDARD_CALLS,
+    Card,
+    Suit,
+    Rank,
+    Hand,
+    Call,
+    CallType,
+    Seat,
+    Strain,
+    MAX_AUCTION_CALLS,
+    auction_legality_flags,
+    is_call_legal,
+)
 from bid.scoring import Vulnerability
 from bid.decision_net import DecisionNet
 
@@ -14,6 +27,7 @@ class Deal:
         self.hands = hands
         self.dealer = dealer
         self.vuln = vuln
+        self._dd_table: Optional[Dict[Tuple[Strain, Seat], int]] = None
 
     @staticmethod
     def random_deal(dealer: Seat = Seat.NORTH, vuln: int = Vulnerability.NONE) -> 'Deal':
@@ -80,13 +94,18 @@ class PartialState:
             return True
         return False
 
-    def get_contract(self) -> Optional[Tuple[int, Strain, Seat, int]]:
+    def legal_calls(self) -> Set[Call]:
+        """Return the set of legal bridge calls from the current partial auction state."""
+        last_bid, x_ok, xx_ok = auction_legality_flags(self.history, self.my_seat, self.dealer)
+        return {c for c in ALL_STANDARD_CALLS if is_call_legal(c, last_bid, x_ok, xx_ok)}
+
+    def get_contract(self, allow_incomplete: bool = False) -> Optional[Tuple[int, Strain, Seat, int]]:
         """
         Determine (level, strain, declarer, doubled) from auction.
         doubled: 0=normal, 1=doubled (X), 2=redoubled (XX).
-        Returns None if passed out.
+        Returns None if passed out (or incomplete unless `allow_incomplete=True`).
         """
-        if not self.is_auction_over():
+        if not allow_incomplete and not self.is_auction_over():
             return None
 
         # Find last bid

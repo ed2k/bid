@@ -124,6 +124,61 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         self.assertEqual(str(call), "4NT")
         self.assertTrue(exp.to_cot_str().endswith("-> BID 4NT"))
 
+    def test_tensor_arena_batch_dds_compaction_and_head_invariance(self):
+        from bid import tensor_arena as ta
+        from bid.bayesian_search import BayesianSingleDummyBidder
+        from bid.conventions_fsm import CONV_CONTROL_CUEBID, CONV_LEBENSOHL_2NT, CONV_PREEMPT_X_RESP, CONV_TWO_SUITED_ADV
+        from bid.dds import DDSolver
+        from bid.decision_net import RuleCondition
+        from bid.diff_dsl_net import simplify_rule_conditions
+
+        # 1. Clean batch CalcAllTablesPBN parity with single-board solve_dd_table
+        batch_deals = self.deals[:6]
+        for d in batch_deals:
+            d._dd_table = None
+        batch_tables = DDSolver.solve_dd_tables_batch(batch_deals)
+        for d, bt in zip(batch_deals, batch_tables):
+            d._dd_table = None
+            single_t = DDSolver.solve_dd_table(d)
+            self.assertEqual(bt, single_t)
+
+        # 2. Condition simplification & contradiction detection
+        conds = [
+            RuleCondition("hcp", "<=", 21),
+            RuleCondition("hcp", "<=", 10.5),
+            RuleCondition("hcp", ">=", 6),
+            RuleCondition("hcp", ">=", 8),
+        ]
+        simp, bad = simplify_rule_conditions(conds)
+        self.assertFalse(bad)
+        self.assertEqual([(c.op, c.value) for c in simp], [("<=", 10.5), (">=", 8)])
+
+        _, bad_contra = simplify_rule_conditions([
+            RuleCondition("hcp", ">=", 15),
+            RuleCondition("hcp", "<=", 12),
+        ])
+        self.assertTrue(bad_contra)
+
+        # 3. Rule-count invariance of DiffDSLNet fixed-width heads across split mutations
+        d_net = DiffDSLNet.from_dsl(self.dsl_path, device="cpu")
+        pt_tmp = os.path.join(REPO_ROOT, "data", "diff_dsl_jps.pt")
+        if os.path.exists(pt_tmp):
+            d_net.load_weights_if_available(pt_tmp)
+        r_new = d_net.clone_and_split_rule(0, "TEST_SPLIT_RULE", "hcp", ">=", 10.0, ga.IDX_PASS)
+        self.assertEqual(r_new, d_net.num_rules - 1)
+        env = ta.BatchedAuctionEnv(self.bundle)
+        X, seat = env.build_features()
+        lmask = env.legal_mask(seat)
+        out = d_net.forward(X, lmask, soft=True)
+        self.assertEqual(out["pred_dd_tricks"].shape, (self.bundle.num_boards, 10))
+        self.assertEqual(out["infer_partner"].shape, (self.bundle.num_boards, 5))
+        self.assertEqual(out["v"].shape, (self.bundle.num_boards, 1))
+
+        # 4. Calibrated BayesianSingleDummyBidder initializes cleanly
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        bidder = BayesianSingleDummyBidder(jps_dsl, num_worlds=4, pool_size=24)
+        self.assertIsInstance(bool(bidder.diff_net.heads_calibrated.item()), bool)
+
 
 if __name__ == "__main__":
     unittest.main()

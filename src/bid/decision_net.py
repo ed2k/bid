@@ -1,5 +1,14 @@
 from typing import List, Dict, Set, Callable, Optional, Any, Union, Tuple
-from bid.models import Hand, Call, CallType, Seat, Strain, Suit
+from bid.models import (
+    Hand,
+    Call,
+    CallType,
+    Seat,
+    Strain,
+    Suit,
+    auction_legality_flags,
+    is_call_legal,
+)
 from bid.features import BridgeFeatures
 from bid.system import BiddingSystem, Rule
 
@@ -177,56 +186,10 @@ class DecisionNet:
                 candidate_calls = [(c, prio_by_call.get(c, 0)) for c in resolved]
 
         # 4. Filter out illegal calls based on auction history
-        last_bid: Optional[Call] = None
-        last_np: Optional[Tuple[int, Call]] = None   # (seat_index, call)
-        for i, call in enumerate(history):
-            if call.type == CallType.BID:
-                last_bid = call
-            if call.type != CallType.PASS:
-                last_np = (i, call)
-
-        # Double/redouble availability (bridge legality):
-        #   DOUBLE  : last non-pass action is an OPPONENT's bid, not already doubled
-        #   REDOUBLE: our side's bid was just doubled by an opponent
-        x_ok = False
-        xx_ok = False
-        if last_np is not None:
-            idx, lc = last_np
-            seat_of_lc = Seat((dealer.value + idx) % 4)
-            opp_of_me = seat_of_lc not in (my_seat, my_seat.partner)
-            if lc.type == CallType.BID:
-                x_ok = opp_of_me
-            elif lc.type == CallType.DOUBLE and opp_of_me:
-                # they doubled our bid -> only we may redouble;
-                # a further double by anyone is illegal
-                j = idx - 1
-                while j >= 0:
-                    pc = history[j]
-                    if pc.type != CallType.PASS:
-                        ps_seat = Seat((dealer.value + j) % 4)
-                        if pc.type == CallType.BID and ps_seat in (
-                                my_seat, my_seat.partner):
-                            xx_ok = True
-                        break
-                    j -= 1
-
-        legal_calls: List[Tuple[Call, int]] = []
-        for c, prio in candidate_calls:
-            if c.type == CallType.PASS:
-                legal_calls.append((c, prio))
-            elif c.type == CallType.DOUBLE:
-                if x_ok:
-                    legal_calls.append((c, prio))
-            elif c.type == CallType.REDOUBLE:
-                if xx_ok:
-                    legal_calls.append((c, prio))
-            elif c.type == CallType.BID:
-                if last_bid is None:
-                    legal_calls.append((c, prio))
-                elif c.level > last_bid.level:
-                    legal_calls.append((c, prio))
-                elif c.level == last_bid.level and c.strain.value > last_bid.strain.value:
-                    legal_calls.append((c, prio))
+        last_bid, x_ok, xx_ok = auction_legality_flags(history, my_seat, dealer)
+        legal_calls: List[Tuple[Call, int]] = [
+            (c, prio) for c, prio in candidate_calls if is_call_legal(c, last_bid, x_ok, xx_ok)
+        ]
 
         if not legal_calls:
             legal_calls = [(Call(CallType.PASS), 0)]

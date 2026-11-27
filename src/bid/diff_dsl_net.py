@@ -20,22 +20,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import os
-import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-if os.path.join(REPO_ROOT, "research") not in sys.path:
-    sys.path.insert(0, os.path.join(REPO_ROOT, "research"))
-
-import gpu_arena as ga
+from bid import tensor_arena as ga
 from bid.decision_net import DecisionNet, DecisionNetRule, RuleCondition
 from bid.eval_vs_dds import load_decision_net_dsl, parse_call
 from bid.features import BridgeFeatures
-from bid.models import Call, CallType, Hand, Seat
+from bid.models import (
+    Call,
+    CallType,
+    Hand,
+    Seat,
+    auction_legality_flags,
+    is_call_legal,
+)
 from bid.sampling import Deal
 from bid.scoring import Vulnerability
 
@@ -117,6 +119,110 @@ _STRAIN_CODED_FEATURES = {
 
 _INV_STRENGTH_CODE = {v: k for k, v in ga.STRENGTH_CLASS_TO_CODE.items()}
 _INV_STRAIN_CODE = {0: "C", 1: "D", 2: "H", 3: "S", 4: "NT", -1: "NONE"}
+_NON_NUMERIC_FEATURES = (
+    _BOOL_FEATURES
+    | _CALL_CODED_FEATURES
+    | _STRAIN_CODED_FEATURES
+    | {"shape_pattern", "my_seat", "last_bid_seat", "vuln_pressure", "opp_strength_class"}
+)
+
+
+def simplify_rule_conditions(
+    conds: Sequence[RuleCondition],
+) -> Tuple[List[RuleCondition], bool]:
+    """Simplify redundant numeric inequalities and detect contradictions.
+
+    Preserves exact truth tables for all inputs while collapsing stacked
+    lower/upper bounds (e.g. `hcp <= 21` + `hcp <= 10.5` -> `hcp <= 10.5`).
+    Returns `(simplified_conditions, is_contradictory)`.
+    """
+    seen_exact: set = set()
+    lower_bounds: Dict[str, Tuple[float, int, RuleCondition]] = {}  # key -> (val, strict_int, cond)
+    upper_bounds: Dict[str, Tuple[float, int, RuleCondition]] = {}  # key -> (val, non_strict_int, cond)
+    eq_vals: Dict[str, float] = {}
+    ne_vals: Dict[str, List[float]] = {}
+    passthrough: List[Tuple[int, RuleCondition]] = []
+    numeric_order: Dict[Tuple[str, str], int] = {}
+
+    for idx, c in enumerate(conds):
+        v_repr = repr(c.value)
+        sig = (c.key, c.op, v_repr)
+        if sig in seen_exact:
+            continue
+        seen_exact.add(sig)
+
+        is_num = (
+            c.key not in _NON_NUMERIC_FEATURES
+            and isinstance(c.value, (int, float))
+            and not isinstance(c.value, bool)
+        )
+        if not is_num or c.op not in (">=", ">", "<=", "<", "==", "!="):
+            passthrough.append((idx, c))
+            continue
+
+        val = float(c.value)
+        if c.op in (">=", ">"):
+            strict = 1 if c.op == ">" else 0
+            prev = lower_bounds.get(c.key)
+            if prev is None or (val, strict) > (prev[0], prev[1]):
+                lower_bounds[c.key] = (val, strict, c)
+                numeric_order[(c.key, "lo")] = idx
+        elif c.op in ("<=", "<"):
+            non_strict = 1 if c.op == "<=" else 0
+            prev = upper_bounds.get(c.key)
+            if prev is None or (val, non_strict) < (prev[0], prev[1]):
+                upper_bounds[c.key] = (val, non_strict, c)
+                numeric_order[(c.key, "hi")] = idx
+        elif c.op == "==":
+            if c.key in eq_vals and abs(eq_vals[c.key] - val) > 1e-6:
+                return [], True
+            eq_vals[c.key] = val
+            passthrough.append((idx, c))
+        else:  # !=
+            ne_vals.setdefault(c.key, []).append(val)
+            passthrough.append((idx, c))
+
+    # Contradiction checks on numeric intervals and equalities
+    for key in set(lower_bounds) | set(upper_bounds) | set(eq_vals):
+        lo = lower_bounds.get(key)
+        hi = upper_bounds.get(key)
+        if lo is not None and hi is not None:
+            lo_v, lo_strict, _ = lo
+            hi_v, hi_non_strict, _ = hi
+            hi_strict = 1 - hi_non_strict
+            if lo_v > hi_v + 1e-6 or (abs(lo_v - hi_v) <= 1e-6 and (lo_strict or hi_strict)):
+                return [], True
+        if key in eq_vals:
+            ev = eq_vals[key]
+            if any(abs(ev - nv) <= 1e-6 for nv in ne_vals.get(key, ())):
+                return [], True
+            if lo is not None:
+                lo_v, lo_strict, _ = lo
+                if ev < lo_v - 1e-6 or (lo_strict and abs(ev - lo_v) <= 1e-6):
+                    return [], True
+            if hi is not None:
+                hi_v, hi_non_strict, _ = hi
+                if ev > hi_v + 1e-6 or ((not hi_non_strict) and abs(ev - hi_v) <= 1e-6):
+                    return [], True
+
+    combined: List[Tuple[int, RuleCondition]] = list(passthrough)
+    for key, (_v, _s, cond) in lower_bounds.items():
+        combined.append((numeric_order[(key, "lo")], cond))
+    for key, (_v, _ns, cond) in upper_bounds.items():
+        combined.append((numeric_order[(key, "hi")], cond))
+    combined.sort(key=lambda item: item[0])
+    return [c for _, c in combined], False
+
+
+def compact_dsl_file(in_dsl: str, out_dsl: str) -> Tuple[int, int]:
+    """Load `in_dsl`, simplify redundant rule bounds/contradictions, and write `out_dsl`.
+
+    Returns `(num_rules_before, num_rules_after)`.
+    """
+    dn = DiffDSLNet.from_dsl(in_dsl, device="cpu")
+    n_before = dn.num_rules
+    n_after = dn.export_dsl(out_dsl)
+    return n_before, n_after
 
 
 def format_decoded_feature_val(feat_key: str, val: float) -> Any:
@@ -287,14 +393,17 @@ class DiffDSLNet(nn.Module):
         init_call_logits.scatter_(1, t_net.rule_call.unsqueeze(1), 10.0)
         self.rule_call_logits = nn.Parameter(init_call_logits)
 
-        # JPS-inspired Auxiliary Partner-Belief & Value Bottleneck Head (for RL / search value estimation)
+        # JPS-inspired Auxiliary Partner-Belief & Value Bottleneck Heads (fixed-width & normalized)
         self._init_num_rules = max(1, self.num_rules)
-        in_v_dim = ga.NUM_FEATURES + self._init_num_rules
+        self.register_buffer("heads_calibrated", torch.tensor(False, dtype=torch.bool, device=self.device))
+        self.x_norm = nn.LayerNorm(ga.NUM_FEATURES).to(self.device)
+        in_v_dim = ga.NUM_FEATURES + 38  # features + log1p(per-call active rule counts)
         self.partner_belief_net = nn.Sequential(
             nn.Linear(ga.NUM_FEATURES, 64),
             nn.ReLU(),
             nn.Linear(64, 5),  # predicted partner [hcp_norm, C_len, D_len, H_len, S_len]
         ).to(self.device)
+        self.v_norm = nn.LayerNorm(in_v_dim + 5).to(self.device)
         self.value_head = nn.Sequential(
             nn.Linear(in_v_dim + 5, 64),
             nn.ReLU(),
@@ -477,6 +586,61 @@ class DiffDSLNet(nn.Module):
         call_probs = F.softmax(call_logits, dim=-1)
         return call_probs, best_calls
 
+    def pool_rule_activations(self, matched_f: torch.Tensor) -> torch.Tensor:
+        """Pool variable-count `(B, R)` rule activations into fixed `(B, 38)` per-call counts."""
+        pos_w = (
+            matched_f
+            * (~self.rule_neg[None, :]).to(torch.float32)
+            * (~self.rule_disabled[None, :]).to(torch.float32)
+        )
+        call_oh = F.one_hot(self.rule_call, num_classes=38).to(torch.float32)
+        return torch.log1p(pos_w @ call_oh)
+
+    def predict_heads(
+        self,
+        X: torch.Tensor,
+        matched_f: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Compute `(partner_belief, state_value, dd_trick_logits)` using normalized fixed-width inputs."""
+        if matched_f is None:
+            matched_f = self.match_rules(X, soft=False).to(torch.float32)
+        p_belief = self.partner_belief_net(self.x_norm(X))
+        pooled = self.pool_rule_activations(matched_f)
+        v_in = self.v_norm(torch.cat([X, pooled, p_belief], dim=-1))
+        return p_belief, self.value_head(v_in), self.dd_pred_head(v_in)
+
+    def load_weights_if_available(self, pt_path: str) -> bool:
+        """Load trained neural head weights (`x_norm`, `v_norm`, `partner_belief_net`,
+        `value_head`, `dd_pred_head`, `heads_calibrated`) safely across differing rule counts.
+        """
+        if not pt_path or not os.path.exists(pt_path):
+            return False
+        try:
+            try:
+                sd = torch.load(pt_path, map_location=self.device, weights_only=True)
+            except TypeError:
+                sd = torch.load(pt_path, map_location=self.device)
+        except Exception:
+            return False
+        head_prefixes = (
+            "x_norm.",
+            "v_norm.",
+            "partner_belief_net.",
+            "value_head.",
+            "dd_pred_head.",
+            "heads_calibrated",
+        )
+        cur_sd = self.state_dict()
+        filtered = {
+            k: v
+            for k, v in sd.items()
+            if k.startswith(head_prefixes) and k in cur_sd and cur_sd[k].shape == v.shape
+        }
+        if not filtered:
+            return False
+        self.load_state_dict(filtered, strict=False)
+        return bool(self.heads_calibrated.item())
+
     def forward(
         self,
         X: torch.Tensor,
@@ -486,13 +650,7 @@ class DiffDSLNet(nn.Module):
         """Full JPS-style forward returning `pi`, `best_calls`, `v`, and `infer_partner`."""
         matched_f = self.match_rules(X, soft=soft).to(torch.float32)
         pi_or_mask, best_calls = self.call_scores(X, legal_mask, soft=soft)
-        p_belief = self.partner_belief_net(X)
-        matched_v = matched_f[:, : self._init_num_rules]
-        if matched_v.shape[1] < self._init_num_rules:
-            matched_v = F.pad(matched_v, (0, self._init_num_rules - matched_v.shape[1]))
-        v_in = torch.cat([X, matched_v, p_belief], dim=-1)
-        v = self.value_head(v_in)
-        pred_dd = self.dd_pred_head(v_in)
+        p_belief, v, pred_dd = self.predict_heads(X, matched_f=matched_f)
         return {
             "pi": pi_or_mask,
             "best_calls": best_calls,
@@ -616,44 +774,10 @@ class DiffDSLNet(nn.Module):
         feats = BridgeFeatures.extract_all(hand, list(history), seat, dealer, vuln)
         x_row = ga.encode_feature_dict(feats).to(self.device).unsqueeze(0)  # (1, F)
         lmask = torch.zeros((1, 38), dtype=torch.bool, device=self.device)
-        last_bid: Optional[Call] = None
-        last_np: Optional[Tuple[int, Call]] = None
-        for i, call in enumerate(history):
-            if call.type == CallType.BID:
-                last_bid = call
-            if call.type != CallType.PASS:
-                last_np = (i, call)
-        x_ok = False
-        xx_ok = False
-        if last_np is not None:
-            idx, lc = last_np
-            seat_of_lc = Seat((dealer.value + idx) % 4)
-            opp_of_me = seat_of_lc not in (seat, seat.partner)
-            if lc.type == CallType.BID:
-                x_ok = opp_of_me
-            elif lc.type == CallType.DOUBLE and opp_of_me:
-                j = idx - 1
-                while j >= 0:
-                    pc = history[j]
-                    if pc.type != CallType.PASS:
-                        ps_seat = Seat((dealer.value + j) % 4)
-                        if pc.type == CallType.BID and ps_seat in (seat, seat.partner):
-                            xx_ok = True
-                        break
-                    j -= 1
+        last_bid, x_ok, xx_ok = auction_legality_flags(list(history), seat, dealer)
         for c_i, c_name in enumerate(ga.CALL_NAMES):
             c_obj = parse_call(c_name)
-            if c_obj.type == CallType.PASS:
-                lmask[0, c_i] = True
-            elif c_obj.type == CallType.DOUBLE:
-                lmask[0, c_i] = x_ok
-            elif c_obj.type == CallType.REDOUBLE:
-                lmask[0, c_i] = xx_ok
-            elif c_obj.type == CallType.BID:
-                if last_bid is None or c_obj.level > last_bid.level or (
-                    c_obj.level == last_bid.level and c_obj.strain.value > last_bid.strain.value
-                ):
-                    lmask[0, c_i] = True
+            lmask[0, c_i] = is_call_legal(c_obj, last_bid, x_ok, xx_ok)
         return self.explain_batch(x_row, lmask)[0]
 
     # ------------------------------------------------------------------
@@ -755,7 +879,8 @@ class DiffDSLNet(nn.Module):
         parent_conds = [RuleCondition(c.key, c.op, c.value) for c in self._orig_conditions[parent_rule_idx]]
         dec_val = format_decoded_feature_val(feat_key, float(val))
         parent_conds.append(RuleCondition(feat_key, op_str, dec_val))
-        self._orig_conditions.append(parent_conds)
+        simplified_conds, _ = simplify_rule_conditions(parent_conds)
+        self._orig_conditions.append(simplified_conds)
 
         new_r_idx = self.num_rules
         self.num_rules += 1
@@ -830,12 +955,16 @@ class DiffDSLNet(nn.Module):
                     dec_val = format_decoded_feature_val(f_key, t_val)
                     conds.append(RuleCondition(f_key, op_str, dec_val))
 
+            simplified_conds, is_contradictory = simplify_rule_conditions(conds)
+            if is_contradictory and prio < 800:
+                continue
+
             rules.append(
                 DecisionNetRule(
                     rule_id=r_id,
                     priority=prio,
                     call=call_obj,
-                    conditions=conds,
+                    conditions=simplified_conds if simplified_conds else conds,
                     is_negative=is_neg,
                 )
             )

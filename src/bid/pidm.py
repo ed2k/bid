@@ -7,7 +7,7 @@ trick solving and IMP round-robin scoring.
 """
 
 from typing import Any, List, Dict, Set, Optional, Tuple
-from bid.models import Hand, Card, Suit, Strain, Seat, Call, CallType
+from bid.models import Hand, Card, Suit, Strain, Seat, Call, CallType, MAX_AUCTION_CALLS
 from bid.scoring import calculate_contract_score, score_to_imp, Vulnerability
 from bid.dds import DDSolver
 from bid.decision_net import DecisionNet
@@ -43,7 +43,8 @@ class PIDMEngine:
                  max_lookahead_depth: int = 4,
                  action_prior: Optional[Any] = None,
                  max_prior_actions: int = 3,
-                 prior_floor: float = 0.05):
+                 prior_floor: float = 0.05,
+                 deterministic: bool = False):
         """
         action_prior: optional callable (partial_state, actions:set[Call])
             -> dict[str_call, float weight in 0..1].
@@ -53,12 +54,15 @@ class PIDMEngine:
             Behavior is IDENTICAL to the unguided engine when None.
         max_prior_actions: how many highest-priority candidates survive.
         prior_floor: candidates with weight <= floor are dropped first.
+        deterministic: when True, always pick the highest-priority legal candidate
+            (`actions[0]`) without stochastic RBMBMC rollout lookahead.
         """
         self.sampler = sampler or RBMBMCSampler(sample_size=3, max_iterations=30, timeout_sec=0.2)
         self.max_lookahead_depth = max_lookahead_depth
         self.action_prior = action_prior
         self.max_prior_actions = max_prior_actions
         self.prior_floor = prior_floor
+        self.deterministic = bool(deterministic)
 
     def _prune_by_prior(self,
                         partial_state: PartialState,
@@ -94,7 +98,7 @@ class PIDMEngine:
         Score is returned from my_seat's partnership perspective.
         """
         temp_state = PartialState(my_seat, deal.hands[my_seat], history, dealer, vuln)
-        contract = temp_state.get_contract()
+        contract = temp_state.get_contract(allow_incomplete=(len(history) >= MAX_AUCTION_CALLS))
 
         if contract is None:
             # Passed out
@@ -128,7 +132,7 @@ class PIDMEngine:
         """
         hist = list(history)
         curr = Seat((dealer.value + len(hist)) % 4)
-        while len(hist) < 32:
+        while len(hist) < MAX_AUCTION_CALLS:
             ps = PartialState(curr, deal.hands[curr], hist, dealer, vuln)
             if ps.is_auction_over():
                 break
@@ -240,7 +244,7 @@ class PIDMEngine:
                 # Simulate auction rollout to terminal state
                 terminal_history = history + [call]
                 curr = Seat((my_seat.value + 1) % 4)
-                while len(terminal_history) < 20:
+                while len(terminal_history) < MAX_AUCTION_CALLS:
                     ps = PartialState(curr, world.hands[curr], terminal_history, dealer, vuln)
                     if ps.is_auction_over():
                         break
@@ -316,10 +320,13 @@ class PIDMEngine:
         if not actions:
             actions = {Call(CallType.PASS)}
 
-        # Fast path: single candidate, or live remote match where actions[0] is the priority winner
+        # Fast path: single candidate, deterministic mode, or live remote match
         if len(actions) == 1:
             single_action = next(iter(actions))
             return single_action, {single_action: 0.0}
+        if self.deterministic:
+            top_action = actions[0] if isinstance(actions, list) else sorted(actions, key=str)[0]
+            return top_action, {top_action: 0.0}
         if isinstance(actions, list) and any(
             getattr(m, "client", None) is not None for m in models.values() if m is not None
         ):

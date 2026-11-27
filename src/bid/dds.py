@@ -11,7 +11,7 @@ import os
 import sys
 import platform
 import ctypes
-from typing import Dict, Tuple, Optional, Any, TYPE_CHECKING
+from typing import Dict, Tuple, Optional, Any, Sequence, List, TYPE_CHECKING
 from bid.models import Seat, Strain, Suit, Hand
 
 if TYPE_CHECKING:
@@ -45,6 +45,26 @@ class parResults(ctypes.Structure):
         ("parContractsString", (ctypes.c_char * 128) * 2)
     ]
 
+_DDS_MAX_TABLES = 40  # dll.h MAXNOOFTABLES = 40 (up to 40 full 5-strain deals per call)
+
+
+class ddTableDealsPBN(ctypes.Structure):
+    _fields_ = [
+        ("noOfTables", ctypes.c_int),
+        ("deals", ddTableDealPBN * (_DDS_MAX_TABLES * 5)),
+    ]
+
+
+class ddTablesRes(ctypes.Structure):
+    _fields_ = [
+        ("noOfBoards", ctypes.c_int),
+        ("results", ddTableResults * (_DDS_MAX_TABLES * 5)),
+    ]
+
+
+class allParResults(ctypes.Structure):
+    _fields_ = [("presults", parResults * _DDS_MAX_TABLES)]
+
 class DDSolver:
     """
     High-performance Double Dummy Solver wrapper.
@@ -59,11 +79,13 @@ class DDSolver:
             return cls._lib
 
         search_paths = [
-            os.path.join(os.path.dirname(__file__), "..", "..", "bin"),
-            os.path.join(os.path.dirname(__file__), "bin"),
-            os.path.join(os.path.dirname(__file__), "..", "bin"),
-            os.path.join(os.path.dirname(__file__), "..", "..", "..", "ben", "bin"),
-            "/Users/admin/Documents/GitHub/ben/bin"
+            p for p in [
+                os.environ.get("LIBDDS_DIR", ""),
+                os.path.join(os.path.dirname(__file__), "..", "..", "bin"),
+                os.path.join(os.path.dirname(__file__), "bin"),
+                os.path.join(os.path.dirname(__file__), "..", "bin"),
+                os.path.join(os.path.dirname(__file__), "..", "..", "..", "ben", "bin"),
+            ] if p
         ]
 
         lib_names = []
@@ -80,6 +102,8 @@ class DDSolver:
                 if os.path.isfile(full_path):
                     try:
                         cls._lib = ctypes.CDLL(full_path)
+                        if hasattr(cls._lib, "SetMaxThreads"):
+                            cls._lib.SetMaxThreads(0)
                         cls._loaded = True
                         return cls._lib
                     except Exception as e:
@@ -121,8 +145,12 @@ class DDSolver:
     def solve_dd_table(cls, deal: Deal) -> Dict[Tuple[Strain, Seat], int]:
         """
         Calculates all 20 double dummy trick contracts (5 strains x 4 declarers).
-        Returns a dict mapping (strain, seat) -> tricks_won.
+        Returns a dict mapping (strain, seat) -> tricks_won, caching on `deal._dd_table`.
         """
+        cached = getattr(deal, "_dd_table", None)
+        if cached is not None:
+            return cached
+
         lib = cls._find_and_load_lib()
         pbn_str = cls.deal_to_pbn(deal)
 
@@ -142,6 +170,7 @@ class DDSolver:
                         for p_idx, seat in enumerate(seat_map):
                             results[(strain, seat)] = table_results.resTable[s_idx][p_idx]
                     cls._cleanup_error_dump()
+                    deal._dd_table = results
                     return results
                 sys.stderr.write(f"[dds] CalcDDtablePBN failed rc={ret}; "
                                  f"using per-contract fallback\n")
@@ -153,9 +182,58 @@ class DDSolver:
 
         exact = cls._exact_fallback_table(deal)
         if exact is not None:
+            deal._dd_table = exact
             return exact
         sys.stderr.write("[dds] WARNING: heuristic fallback table in use\n")
         return cls._fallback_dd_table(deal)
+
+    @classmethod
+    def solve_dd_tables_batch(cls, deals: Sequence[Deal]) -> List[Dict[Tuple[Strain, Seat], int]]:
+        """Solve 20-entry DD tables across many deals using multithreaded `CalcAllTablesPBN`."""
+        uncached_idx = [i for i, d in enumerate(deals) if getattr(d, "_dd_table", None) is None]
+        if uncached_idx:
+            lib = cls._find_and_load_lib()
+            strain_map = [Strain.SPADES, Strain.HEARTS, Strain.DIAMONDS, Strain.CLUBS, Strain.NT]
+            seat_map = [Seat.NORTH, Seat.EAST, Seat.SOUTH, Seat.WEST]
+            filt = (ctypes.c_int * 5)(0, 0, 0, 0, 0)
+            chunk_size = 32
+
+            for start in range(0, len(uncached_idx), chunk_size):
+                chunk_indices = uncached_idx[start : start + chunk_size]
+                chunk_deals = [deals[i] for i in chunk_indices]
+                solved = False
+                if lib is not None and hasattr(lib, "CalcAllTablesPBN"):
+                    try:
+                        batch_in = ddTableDealsPBN()
+                        batch_in.noOfTables = len(chunk_deals)
+                        for k, d in enumerate(chunk_deals):
+                            batch_in.deals[k].cards = cls.deal_to_pbn(d).encode("utf-8")
+                        batch_out = ddTablesRes()
+                        par_out = allParResults()
+                        rc = lib.CalcAllTablesPBN(
+                            ctypes.byref(batch_in),
+                            -1,
+                            filt,
+                            ctypes.byref(batch_out),
+                            ctypes.byref(par_out),
+                        )
+                        cls._cleanup_error_dump()
+                        if rc == 1:
+                            for k, d in enumerate(chunk_deals):
+                                tbl: Dict[Tuple[Strain, Seat], int] = {}
+                                res_mat = batch_out.results[k].resTable
+                                for s_idx, strain in enumerate(strain_map):
+                                    for p_idx, seat in enumerate(seat_map):
+                                        tbl[(strain, seat)] = res_mat[s_idx][p_idx]
+                                d._dd_table = tbl
+                            solved = True
+                    except Exception:
+                        cls._cleanup_error_dump()
+                if not solved:
+                    for d in chunk_deals:
+                        cls.solve_dd_table(d)
+
+        return [cls.solve_dd_table(d) for d in deals]
 
     @classmethod
     def _exact_fallback_table(cls, deal):
@@ -286,9 +364,12 @@ class DDSolver:
             import importlib.util
             here = os.path.dirname(os.path.abspath(__file__))
             roots = [
-                os.path.join(here, "..", "..", "ben", "bin", "dds3-darwin", "dds3"),
-                os.path.join(here, "..", "ben", "bin", "dds3-darwin", "dds3"),
-                "/Users/admin/Documents/GitHub/ben/bin/dds3-darwin/dds3",
+                p for p in [
+                    os.environ.get("DDS3_DIR", ""),
+                    os.path.join(here, "..", "..", "ben", "bin", "dds3-darwin", "dds3"),
+                    os.path.join(here, "..", "ben", "bin", "dds3-darwin", "dds3"),
+                    os.path.join(here, "..", "..", "..", "ben", "bin", "dds3-darwin", "dds3"),
+                ] if p
             ]
             py_tag = f"{sys.version_info.major}{sys.version_info.minor}"
             for root in roots:

@@ -173,5 +173,70 @@ class TestFeaturesAndState(unittest.TestCase):
         self.assertEqual(declarer, Seat.NORTH) # First bidder of hearts
         self.assertEqual(doubled, 0)
 
+    def test_card_equality_hand_from_string_and_legal_calls(self):
+        c1 = Card(Suit.SPADES, Rank.ACE)
+        c2 = Card(Suit.SPADES, Rank.ACE)
+        self.assertEqual(c1, c2)
+        self.assertEqual(len({c1, c2}), 1)
+
+        hand = Hand.from_string("SAKQ32 HK32 DA32 C43")
+        hand2 = hand.from_string("SAKQ32 HK32 DA32 C43")
+        self.assertEqual(len(hand2.cards), 13)
+
+        # Opening: PASS + 35 bids legal, X/XX illegal
+        ps_open = PartialState(Seat.NORTH, hand, [], dealer=Seat.NORTH)
+        legal_open = ps_open.legal_calls()
+        self.assertIn(Call(CallType.PASS), legal_open)
+        self.assertNotIn(Call(CallType.DOUBLE), legal_open)
+        self.assertNotIn(Call(CallType.REDOUBLE), legal_open)
+        self.assertEqual(len(legal_open), 36)
+
+        # After opponent's 1S opening: X legal, XX illegal, 1C..1S illegal
+        ps_x = PartialState(Seat.EAST, hand, [Call(CallType.BID, 1, Strain.SPADES)], dealer=Seat.NORTH)
+        legal_x = ps_x.legal_calls()
+        self.assertIn(Call(CallType.DOUBLE), legal_x)
+        self.assertNotIn(Call(CallType.REDOUBLE), legal_x)
+        self.assertNotIn(Call(CallType.BID, 1, Strain.HEARTS), legal_x)
+        self.assertIn(Call(CallType.BID, 1, Strain.NT), legal_x)
+
+        # After opponent doubles partner's 1S: XX legal, X illegal
+        ps_xx = PartialState(
+            Seat.SOUTH,
+            hand,
+            [Call(CallType.BID, 1, Strain.SPADES), Call(CallType.DOUBLE)],
+            dealer=Seat.NORTH,
+        )
+        legal_xx = ps_xx.legal_calls()
+        self.assertIn(Call(CallType.REDOUBLE), legal_xx)
+        self.assertNotIn(Call(CallType.DOUBLE), legal_xx)
+
+    def test_extended_conv_states_11_to_14(self):
+        from bid.brill.convert import parse_call
+        from bid.conventions_fsm import (
+            CONV_CONTROL_CUEBID,
+            CONV_LEBENSOHL_2NT,
+            CONV_PREEMPT_X_RESP,
+            CONV_TWO_SUITED_ADV,
+        )
+
+        hand = Hand.from_string("SAKQ32 HK32 DA32 C43")
+        # 12: Opponent preempted 2S, partner doubled
+        f12 = BridgeFeatures.extract_all(hand, [parse_call("2S"), parse_call("X"), parse_call("PASS")], Seat.WEST, Seat.NORTH, 0)
+        self.assertEqual(f12["conv_state"], CONV_PREEMPT_X_RESP)
+
+        # 11: Opponent preempted 2S, partner bid Lebensohl 2NT (via passing first then 2NT or X then 2NT)
+        f11 = BridgeFeatures.extract_all(hand, [parse_call("2S"), parse_call("X"), parse_call("PASS"), parse_call("2NT"), parse_call("PASS")], Seat.EAST, Seat.NORTH, 0)
+        self.assertEqual(f11["conv_state"], CONV_LEBENSOHL_2NT)
+
+        # 13: Opponent opened 1H, partner bid Unusual 2NT
+        f13 = BridgeFeatures.extract_all(hand, [parse_call("1H"), parse_call("2NT"), parse_call("PASS")], Seat.WEST, Seat.NORTH, 0)
+        self.assertEqual(f13["conv_state"], CONV_TWO_SUITED_ADV)
+
+        # 14: Partnership fit in Spades agreed, partner cuebids 4D at control level
+        hist14 = [parse_call(c) for c in ("1S", "PASS", "3S", "PASS", "4D", "PASS")]
+        f14 = BridgeFeatures.extract_all(hand, hist14, Seat.SOUTH, Seat.NORTH, 0)
+        self.assertEqual(f14["agreed_trump"], "S")
+        self.assertEqual(f14["conv_state"], CONV_CONTROL_CUEBID)
+
 if __name__ == "__main__":
     unittest.main()
