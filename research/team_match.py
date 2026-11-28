@@ -236,6 +236,10 @@ def main():
     ap.add_argument("--remote-a", action="store_true",
                     help="play A through the live Brill service instead of a "
                          "DSL file (one HTTP request per call)")
+    ap.add_argument("--ben-a", action="store_true",
+                    help="play A through the PyTorch clone of BEN-21GF (data/ben_21gf_bidder.pt)")
+    ap.add_argument("--ben-weights", default=os.path.join(REPO, "data", "ben_21gf_bidder.pt"),
+                    help="path to PyTorch BEN-21GF checkpoint for --ben-a")
     ap.add_argument("--cache", default="/tmp/team_match_brill.json",
                     help="response cache for --remote-a")
     ap.add_argument("--swap", action="store_true",
@@ -257,6 +261,9 @@ def main():
         # Remote Brill is the interesting side, so put it on A where the
         # reported sign is "A net".
         a.name = "remote_brill"
+    elif args.ben_a:
+        from bid.epbot_adapter import BENPyTorchBidder
+        a = BENPyTorchBidder.from_checkpoint(args.ben_weights, name="BEN-21GF")
     else:
         a = load_decision_net_dsl(args.a)
         a.name = os.path.splitext(os.path.basename(args.a))[0]
@@ -264,7 +271,11 @@ def main():
     b.name = os.path.splitext(os.path.basename(args.b))[0]
     if args.bayes_b:
         from bid.bayesian_search import BayesianSingleDummyBidder
-        b = BayesianSingleDummyBidder(b, num_worlds=8)
+        from bid.decision_net import DecisionNet
+        opp_model = a if isinstance(a, DecisionNet) else (
+            os.path.join(SYSTEM_DIR, "brill.dsl") if args.remote_a and os.path.exists(os.path.join(SYSTEM_DIR, "brill.dsl")) else None
+        )
+        b = BayesianSingleDummyBidder(args.b if os.path.exists(args.b) else b, num_worlds=8, opp_dsl_or_net=opp_model)
 
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
     arena = BiddingArena(deterministic=not args.pidm)

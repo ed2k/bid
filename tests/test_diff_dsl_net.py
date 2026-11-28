@@ -179,6 +179,114 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         bidder = BayesianSingleDummyBidder(jps_dsl, num_worlds=4, pool_size=24)
         self.assertIsInstance(bool(bidder.diff_net.heads_calibrated.item()), bool)
 
+    def test_three_seat_belief_and_dd_cliff_heads(self):
+        d_net = DiffDSLNet.from_dsl(os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl"), device="cpu")
+        pt_tmp = os.path.join(REPO_ROOT, "data", "diff_dsl_jps.pt")
+        if os.path.exists(pt_tmp):
+            d_net.load_weights_if_available(pt_tmp)
+        env = ga.BatchedAuctionEnv(self.bundle)
+        X, seat = env.build_features()
+        lmask = env.legal_mask(seat)
+        out = d_net.forward(X, lmask, soft=True)
+
+        self.assertEqual(out["infer_partner"].shape, (self.bundle.num_boards, 5))
+        self.assertEqual(out["infer_seats"].shape, (self.bundle.num_boards, 15))
+        self.assertEqual(out["pred_dd_tricks"].shape, (self.bundle.num_boards, 10))
+        self.assertEqual(out["pred_dd_cliffs"].shape, (self.bundle.num_boards, 10, 5))
+        self.assertTrue(torch.equal(out["infer_partner"], out["infer_seats"][:, 5:10]))
+
+        # Loss backward through 3-seat belief + cliff head
+        loss = out["infer_seats"].sum() + out["pred_dd_cliffs"].sum()
+        loss.backward()
+        self.assertGreater(float(d_net.seat_belief_net[0].weight.grad.abs().sum().item()), 0.0)
+        self.assertGreater(float(d_net.dd_cliff_head[0].weight.grad.abs().sum().item()), 0.0)
+
+    def test_ben_inspired_bayesian_search_and_round_robin(self):
+        from bid.bayesian_search import BayesianSingleDummyBidder, compute_weighted_round_robin_imps
+        from bid.eval_vs_dds import parse_call
+        from bid.models import Seat
+
+        # 1. Exact posterior-weighted round-robin IMPs
+        c0 = torch.tensor([420.0, 420.0, 420.0, 420.0])
+        c1 = torch.tensor([980.0, 980.0, 420.0, -50.0])
+        c2 = torch.tensor([-100.0, -100.0, -100.0, -100.0])
+        rr_even = compute_weighted_round_robin_imps([c0, c1, c2], torch.tensor([0.25, 0.25, 0.25, 0.25]))
+        rr_slam_heavy = compute_weighted_round_robin_imps([c0, c1, c2], torch.tensor([0.45, 0.45, 0.05, 0.05]))
+        self.assertEqual(len(rr_even), 3)
+        self.assertGreater(rr_slam_heavy[1], rr_even[1])
+        self.assertLess(rr_even[2], rr_even[0])
+
+        # 2. Constructive sampling, opponent separation, RKCB & penalty-X guardrails
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        opp_dsl = os.path.join(REPO_ROOT, "system", "brill.dsl")
+        bidder = BayesianSingleDummyBidder(
+            jps_dsl,
+            num_worlds=4,
+            pool_size=36,
+            opp_dsl_or_net=opp_dsl if os.path.exists(opp_dsl) else None,
+        )
+        deal0 = self.deals[0]
+        hist = [parse_call(c) for c in ("1S", "PASS", "2NT", "PASS")]
+        worlds, weights, quality = bidder._sample_consistent_worlds(
+            deal0.dealer, deal0.hands[deal0.dealer], hist, deal0.dealer, deal0.vuln
+        )
+        self.assertEqual(len(worlds), 4)
+        self.assertAlmostEqual(float(weights.sum().item()), 1.0, places=4)
+        self.assertGreaterEqual(quality, 0.0)
+        self.assertLessEqual(quality, 1.0)
+
+        call, exp = bidder.decide_with_explanation(
+            self.deals[1].hands[Seat.SOUTH],
+            [parse_call(c) for c in ("1H", "1S", "2H", "2S")],
+            Seat.SOUTH,
+            self.deals[1].dealer,
+            self.deals[1].vuln,
+        )
+        self.assertTrue(exp.to_cot_str().endswith(f"-> BID {call}"))
+
+    def test_epbot_adapter_ben_pytorch_and_par_swing_miner(self):
+        from bid.decision_net import DecisionNet
+        from bid.epbot_adapter import (
+            BBSAConventionCard,
+            BENPyTorchBidder,
+            EPBotAdapter,
+            hand_satisfies_rkcb,
+        )
+        from bid.eval_vs_dds import load_decision_net_dsl, parse_call
+        from bid.models import Hand, Seat
+        import par_swing_miner as psm
+
+        cc = BBSAConventionCard()
+        self.assertEqual(cc.rkcb_style, "1430")
+        adapter = EPBotAdapter(bbsa_path="")
+        # Forcing check: 1S - P - 2NT (Jacoby) - P -> must NOT pass
+        hist_j2nt = [parse_call(c) for c in ("1S", "PASS", "2NT", "PASS")]
+        self.assertTrue(adapter.is_forcing_partner_call(hist_j2nt, Seat.NORTH, Seat.NORTH))
+        # Quantitative 1NT - P - 4NT - P is NOT forcing
+        hist_quant = [parse_call(c) for c in ("1NT", "PASS", "4NT", "PASS")]
+        self.assertFalse(adapter.is_forcing_partner_call(hist_quant, Seat.NORTH, Seat.NORTH))
+        # RKCB extraction: 1S - P - 2NT - P - 4NT - P - 5S -> 2 keycards + SQ
+        hist_rkcb = [parse_call(c) for c in ("1S", "PASS", "2NT", "PASS", "4NT", "PASS", "5S", "PASS")]
+        rkcb = adapter.extract_rkcb_constraints(hist_rkcb, Seat.NORTH, Seat.NORTH)
+        self.assertIn(Seat.SOUTH, rkcb)
+        self.assertEqual(rkcb[Seat.SOUTH]["queen"], 1)
+        h_2kc_sq = Hand.from_string("SKQ543 HA54 D432 C32")
+        self.assertTrue(hand_satisfies_rkcb(h_2kc_sq, rkcb[Seat.SOUTH]))
+
+        # BENPyTorchBidder test (loaded checkpoint if present)
+        ben_pt = os.path.join(REPO_ROOT, "data", "ben_21gf_bidder.pt")
+        if os.path.exists(ben_pt):
+            ben = BENPyTorchBidder.from_checkpoint(ben_pt)
+            deal0 = self.deals[0]
+            acts = ben.actions(deal0.hands[deal0.dealer], [], deal0.dealer, deal0.dealer, deal0.vuln)
+            self.assertEqual(len(acts), 1)
+
+        # Par-swing miner smoke check on 4 boards
+        net = load_decision_net_dsl(os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl"))
+        rep = psm.mine_par_swings(self.deals[:4], net, net, deterministic=True)
+        self.assertEqual(rep["n_boards"], 4)
+        self.assertEqual(sum(rep["buckets"].values()), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

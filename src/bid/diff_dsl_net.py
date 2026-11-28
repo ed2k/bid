@@ -119,6 +119,7 @@ _STRAIN_CODED_FEATURES = {
 
 _INV_STRENGTH_CODE = {v: k for k, v in ga.STRENGTH_CLASS_TO_CODE.items()}
 _INV_STRAIN_CODE = {0: "C", 1: "D", 2: "H", 3: "S", 4: "NT", -1: "NONE"}
+DD_CLIFF_THRESHOLDS: Tuple[int, ...] = (9, 10, 11, 12, 13)
 _NON_NUMERIC_FEATURES = (
     _BOOL_FEATURES
     | _CALL_CODED_FEATURES
@@ -393,28 +394,39 @@ class DiffDSLNet(nn.Module):
         init_call_logits.scatter_(1, t_net.rule_call.unsqueeze(1), 10.0)
         self.rule_call_logits = nn.Parameter(init_call_logits)
 
-        # JPS-inspired Auxiliary Partner-Belief & Value Bottleneck Heads (fixed-width & normalized)
+        # JPS-inspired Auxiliary 3-Seat Belief, Value & DD/Cliff Bottleneck Heads (fixed-width & normalized)
         self._init_num_rules = max(1, self.num_rules)
         self.register_buffer("heads_calibrated", torch.tensor(False, dtype=torch.bool, device=self.device))
         self.x_norm = nn.LayerNorm(ga.NUM_FEATURES).to(self.device)
         in_v_dim = ga.NUM_FEATURES + 38  # features + log1p(per-call active rule counts)
-        self.partner_belief_net = nn.Sequential(
-            nn.Linear(ga.NUM_FEATURES, 64),
+        self.seat_belief_net = nn.Sequential(
+            nn.Linear(ga.NUM_FEATURES, 96),
             nn.ReLU(),
-            nn.Linear(64, 5),  # predicted partner [hcp_norm, C_len, D_len, H_len, S_len]
+            nn.Linear(96, 15),  # [LHO(0:5), Partner(5:10), RHO(10:15)] x [hcp/40, C/13, D/13, H/13, S/13]
         ).to(self.device)
-        self.v_norm = nn.LayerNorm(in_v_dim + 5).to(self.device)
+        self.v_norm = nn.LayerNorm(in_v_dim + 15).to(self.device)
         self.value_head = nn.Sequential(
-            nn.Linear(in_v_dim + 5, 64),
+            nn.Linear(in_v_dim + 15, 64),
             nn.ReLU(),
             nn.Linear(64, 1),
         ).to(self.device)
         # Program 3: 10-strain partnership Double-Dummy trick predictor (my_seat C..NT, partner_seat C..NT)
         self.dd_pred_head = nn.Sequential(
-            nn.Linear(in_v_dim + 5, 64),
+            nn.Linear(in_v_dim + 15, 64),
             nn.ReLU(),
             nn.Linear(64, 10),
         ).to(self.device)
+        # Contract-making cliff probabilities P(tricks >= 9, 10, 11, 12, 13) per (seat x strain)
+        self.dd_cliff_head = nn.Sequential(
+            nn.Linear(in_v_dim + 15, 96),
+            nn.ReLU(),
+            nn.Linear(96, 10 * len(DD_CLIFF_THRESHOLDS)),
+        ).to(self.device)
+
+    @property
+    def partner_belief_net(self) -> nn.Sequential:
+        """Backward-compatible accessor to the 3-seat belief MLP (partner slice is `[5:10]`)."""
+        return self.seat_belief_net
 
     @classmethod
     def from_dsl(
@@ -600,18 +612,21 @@ class DiffDSLNet(nn.Module):
         self,
         X: torch.Tensor,
         matched_f: Optional[torch.Tensor] = None,
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Compute `(partner_belief, state_value, dd_trick_logits)` using normalized fixed-width inputs."""
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Compute `(seat_belief_15, state_value, dd_trick_logits, dd_cliff_logits)`."""
         if matched_f is None:
             matched_f = self.match_rules(X, soft=False).to(torch.float32)
-        p_belief = self.partner_belief_net(self.x_norm(X))
+        seat_belief = self.seat_belief_net(self.x_norm(X))
         pooled = self.pool_rule_activations(matched_f)
-        v_in = self.v_norm(torch.cat([X, pooled, p_belief], dim=-1))
-        return p_belief, self.value_head(v_in), self.dd_pred_head(v_in)
+        v_in = self.v_norm(torch.cat([X, pooled, seat_belief], dim=-1))
+        dd_cliffs = self.dd_cliff_head(v_in).view(X.shape[0], 10, len(DD_CLIFF_THRESHOLDS))
+        return seat_belief, self.value_head(v_in), self.dd_pred_head(v_in), dd_cliffs
 
     def load_weights_if_available(self, pt_path: str) -> bool:
-        """Load trained neural head weights (`x_norm`, `v_norm`, `partner_belief_net`,
-        `value_head`, `dd_pred_head`, `heads_calibrated`) safely across differing rule counts.
+        """Load trained neural head weights safely across differing rule counts.
+
+        Requires matching v2 `seat_belief_net` (15-dim) and `dd_cliff_head` (10x5)
+        weights to mark `heads_calibrated=True`.
         """
         if not pt_path or not os.path.exists(pt_path):
             return False
@@ -625,9 +640,10 @@ class DiffDSLNet(nn.Module):
         head_prefixes = (
             "x_norm.",
             "v_norm.",
-            "partner_belief_net.",
+            "seat_belief_net.",
             "value_head.",
             "dd_pred_head.",
+            "dd_cliff_head.",
             "heads_calibrated",
         )
         cur_sd = self.state_dict()
@@ -638,7 +654,10 @@ class DiffDSLNet(nn.Module):
         }
         if not filtered:
             return False
+        has_v2_heads = ("seat_belief_net.0.weight" in filtered) and ("dd_cliff_head.0.weight" in filtered)
         self.load_state_dict(filtered, strict=False)
+        if not has_v2_heads:
+            self.heads_calibrated.fill_(False)
         return bool(self.heads_calibrated.item())
 
     def forward(
@@ -647,16 +666,18 @@ class DiffDSLNet(nn.Module):
         legal_mask: torch.Tensor,
         soft: bool = True,
     ) -> Dict[str, torch.Tensor]:
-        """Full JPS-style forward returning `pi`, `best_calls`, `v`, and `infer_partner`."""
+        """Full JPS-style forward returning `pi`, `best_calls`, `v`, 3-seat belief, and DD cliff heads."""
         matched_f = self.match_rules(X, soft=soft).to(torch.float32)
         pi_or_mask, best_calls = self.call_scores(X, legal_mask, soft=soft)
-        p_belief, v, pred_dd = self.predict_heads(X, matched_f=matched_f)
+        seat_belief, v, pred_dd, pred_cliffs = self.predict_heads(X, matched_f=matched_f)
         return {
             "pi": pi_or_mask,
             "best_calls": best_calls,
             "v": v,
-            "infer_partner": p_belief,
+            "infer_partner": seat_belief[:, 5:10],
+            "infer_seats": seat_belief,
             "pred_dd_tricks": pred_dd,
+            "pred_dd_cliffs": pred_cliffs,
             "rule_activations": matched_f,
         }
 

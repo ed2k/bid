@@ -384,39 +384,51 @@ def train_belief_and_value_heads(
     belief_targets: List[torch.Tensor] = []
     val_targets: List[torch.Tensor] = []
     dd_targets: List[torch.Tensor] = []
+    cliff_targets: List[torch.Tensor] = []
+    cliff_thresholds = torch.tensor([9.0, 10.0, 11.0, 12.0, 13.0], dtype=torch.float32, device=dev)
+
+    def _seat_vec(s_idx: torch.Tensor) -> torch.Tensor:
+        s_hcp = sub.hand_features[b_arange, s_idx, hcp_col] / 40.0
+        s_suits = sub.suit_lengths[b_arange, s_idx, :].to(torch.float32) / 13.0
+        return torch.cat([s_hcp[:, None], s_suits], dim=-1)
 
     for X_t, seat_t, act_t in zip(traj_X, traj_seat, traj_active):
         if not bool(act_t.any().item()):
             continue
+        lho_seat = (seat_t + 1) % 4
         p_seat = (seat_t + 2) % 4
-        p_hcp = sub.hand_features[b_arange, p_seat, hcp_col] / 40.0  # (B,)
-        p_suits = sub.suit_lengths[b_arange, p_seat, :].to(torch.float32) / 13.0  # (B, 4)
-        p_target = torch.cat([p_hcp[:, None], p_suits], dim=-1)  # (B, 5)
+        rho_seat = (seat_t + 3) % 4
+        s_target = torch.cat([_seat_vec(lho_seat), _seat_vec(p_seat), _seat_vec(rho_seat)], dim=-1)  # (B, 15)
         is_ns = ((seat_t % 2) == 0).to(torch.float32)
         v_target = torch.where(is_ns > 0.5, term_ns_norm, -term_ns_norm)[:, None]  # (B, 1)
-        my_dd = sub.dd_tricks[b_arange, seat_t, :].to(torch.float32) / 13.0       # (B, 5)
-        part_dd = sub.dd_tricks[b_arange, p_seat, :].to(torch.float32) / 13.0     # (B, 5)
-        dd_target = torch.cat([my_dd, part_dd], dim=-1)                           # (B, 10)
+        my_raw_dd = sub.dd_tricks[b_arange, seat_t, :].to(torch.float32)
+        part_raw_dd = sub.dd_tricks[b_arange, p_seat, :].to(torch.float32)
+        raw_dd = torch.cat([my_raw_dd, part_raw_dd], dim=-1)  # (B, 10)
+        dd_target = raw_dd / 13.0
+        cliff_target = (raw_dd.unsqueeze(-1) >= cliff_thresholds.view(1, 1, 5)).to(torch.float32)  # (B, 10, 5)
 
         x_rows.append(X_t[act_t])
-        belief_targets.append(p_target[act_t])
+        belief_targets.append(s_target[act_t])
         val_targets.append(v_target[act_t])
         dd_targets.append(dd_target[act_t])
+        cliff_targets.append(cliff_target[act_t])
 
     if not x_rows:
-        return {"belief_mse": 0.0, "val_mse": 0.0, "dd_mse": 0.0}
+        return {"belief_mse": 0.0, "val_mse": 0.0, "dd_mse": 0.0, "cliff_bce": 0.0}
 
     X_all = torch.cat(x_rows, dim=0)
     B_target_all = torch.cat(belief_targets, dim=0)
     V_target_all = torch.cat(val_targets, dim=0)
     DD_target_all = torch.cat(dd_targets, dim=0)
+    Cliff_target_all = torch.cat(cliff_targets, dim=0)
 
     params = (
         list(diff_net.x_norm.parameters())
         + list(diff_net.v_norm.parameters())
-        + list(diff_net.partner_belief_net.parameters())
+        + list(diff_net.seat_belief_net.parameters())
         + list(diff_net.value_head.parameters())
         + list(diff_net.dd_pred_head.parameters())
+        + list(diff_net.dd_cliff_head.parameters())
     )
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=1e-4)
 
@@ -426,20 +438,23 @@ def train_belief_and_value_heads(
     belief_loss_val = 0.0
     val_loss_val = 0.0
     dd_loss_val = 0.0
+    cliff_loss_val = 0.0
     for _ in range(steps):
         opt.zero_grad()
-        pred_belief, raw_v, raw_dd = diff_net.predict_heads(X_all, matched_f=rule_acts_all)
+        pred_belief, raw_v, raw_dd, raw_cliffs = diff_net.predict_heads(X_all, matched_f=rule_acts_all)
         pred_v = torch.tanh(raw_v)
         pred_dd = torch.sigmoid(raw_dd)
         b_loss = F.mse_loss(pred_belief, B_target_all)
         v_loss = F.mse_loss(pred_v, V_target_all)
         dd_loss = F.mse_loss(pred_dd, DD_target_all)
-        loss = b_loss + v_loss + dd_loss
+        c_loss = F.binary_cross_entropy_with_logits(raw_cliffs, Cliff_target_all)
+        loss = b_loss + v_loss + dd_loss + 0.5 * c_loss
         loss.backward()
         opt.step()
         belief_loss_val = float(b_loss.item())
         val_loss_val = float(v_loss.item())
         dd_loss_val = float(dd_loss.item())
+        cliff_loss_val = float(c_loss.item())
 
     diff_net.heads_calibrated.fill_(True)
     diff_net.zero_grad()
@@ -447,6 +462,7 @@ def train_belief_and_value_heads(
         "belief_mse": belief_loss_val,
         "val_mse": val_loss_val,
         "dd_mse": dd_loss_val,
+        "cliff_bce": cliff_loss_val,
         "n_decisions": int(X_all.shape[0]),
     }
 
@@ -475,12 +491,13 @@ def compute_ste_gradient_importance(
         X, seat = env.build_features()
         lmask = env.legal_mask(seat)
         out = diff_net.forward(X, lmask, soft=True)
-        # Combine learned value_head, dd_pred_head, and policy entropy sensitivity
+        # Combine learned value_head, dd_pred_head, dd_cliff_head, and policy entropy sensitivity
         active_f = (~env.done).to(torch.float32)
         entropy_term = -(out["pi"] * (out["pi"].clamp(min=1e-6).log())).sum(dim=-1)
         v_term = -out["v"].squeeze(-1)
         dd_term = -0.15 * torch.sigmoid(out["pred_dd_tricks"]).amax(dim=-1)
-        total_surrogate = total_surrogate + ((v_term + dd_term + 0.25 * entropy_term) * active_f).sum()
+        cliff_term = -0.10 * torch.sigmoid(out["pred_dd_cliffs"][:, :, 1:4]).mean(dim=(-1, -2))
+        total_surrogate = total_surrogate + ((v_term + dd_term + cliff_term + 0.25 * entropy_term) * active_f).sum()
         env.step(out["best_calls"])
 
     total_surrogate.backward()
@@ -1302,7 +1319,7 @@ def main() -> int:
         print(
             f"  Trained heads on {head_metrics.get('n_decisions', 0)} decisions: "
             f"belief_mse={head_metrics['belief_mse']:.4f}, val_mse={head_metrics['val_mse']:.4f}, "
-            f"dd_mse={head_metrics.get('dd_mse', 0.0):.4f}"
+            f"dd_mse={head_metrics.get('dd_mse', 0.0):.4f}, cliff_bce={head_metrics.get('cliff_bce', 0.0):.4f}"
         )
 
         if args.skip_coupled:
