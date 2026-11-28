@@ -120,7 +120,8 @@ Exporting the 10-generation Colab `NVIDIA L4` GPU JPS-optimized `DiffDSLNet` wei
 | + 1-Gen CPU `DiffDSLNet` + JPS (`1,844` rules) | `+0.7876 ± 0.0883` ($t = +8.92$) | `+0.7244 ± 0.0783` ($t = +9.25$) | `+0.3208 ± 0.0610` ($t = +5.26$) | `+0.4100 ± 0.2192` ($t = +1.87$) |
 | + Round 1 (Gen 1–3) Colab `L4` GPU `DiffDSLNet` + JPS (`1,855` rules) | `+0.9624 ± 0.0920` ($t = +10.46$, `+2,406 IMP`) | `+0.9184 ± 0.0854` ($t = +10.75$, `+2,296 IMP`) | `+0.5028 ± 0.0739` ($t = +6.80$, `+1,257 IMP`) | `+0.6540 ± 0.2473` ($t = +2.64$, `+327 IMP`) |
 | + Round 2 (Gen 4–6) Colab `L4` GPU `DiffDSLNet` + JPS (`1,867` rules) | `+1.0008 ± 0.0990` ($t = +10.11$, `+2,502 IMP`) | `+0.9688 ± 0.0941` ($t = +10.29$, `+2,422 IMP`) | `+0.6092 ± 0.0861` ($t = +7.08$, `+1,523 IMP`) | `+0.6380 ± 0.2572` ($t = +2.48$, `+319 IMP`) |
-| **+ Round 3 (Gen 8–10) Colab `L4` GPU `DiffDSLNet` + JPS ([`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl), `1,919` rules)** | **`+1.0536 ± 0.1001` ($t = +10.53$, `+2,634 IMP`)** | **`+1.0124 ± 0.0952` ($t = +10.64$, `+2,531 IMP`)** | **`+0.6544 ± 0.0882` ($t = +7.42$, `+1,636 IMP`)** | **`+0.7120 ± 0.2582` ($t = +2.76$, `+356 IMP`)** |
+| + Round 3 (Gen 8–10) Colab `L4` GPU `DiffDSLNet` + JPS (`1,919` rules) | `+1.0536 ± 0.1001` ($t = +10.53$, `+2,634 IMP`) | `+1.0124 ± 0.0952` ($t = +10.64$, `+2,531 IMP`) | `+0.6544 ± 0.0882` ($t = +7.42$, `+1,636 IMP`) | `+0.7120 ± 0.2582` ($t = +2.76$, `+356 IMP`) |
+| **+ Round 6 (Stages 1–3, R6 Scaffolds & Gen 16–17 `T4` JPS League, [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl), `1,965` rules)** | **`+1.0880 ± 0.0998` ($t = +10.91$, `+2,720 IMP`)** | **`+1.0552 ± 0.0959` ($t = +11.01$, `+2,638 IMP`)** | **`+0.6928 ± 0.0896` ($t = +7.73$, `+1,732 IMP`)** | **`+0.8260 ± 0.2552` ($t = +3.24$, `+413 IMP`)** |
 
 ---
 
@@ -204,7 +205,45 @@ Across Rounds 1–3 (Gen 1–6 on the original schema; P1/P2 + Gen 7 locally; Ro
 
 Executing all 4 programs in [`docs/BEAT_REMOTE_BRILL_PROPOSAL.md`](./BEAT_REMOTE_BRILL_PROPOSAL.md) (152-feature sequence-exact convention/slam state machine in [`src/bid/features.py`](../src/bid/features.py) & [`research/gpu_arena.py`](../research/gpu_arena.py), [`research/graft_conventions.py`](../research/graft_conventions.py), [`research/brill_dagger_dd.py`](../research/brill_dagger_dd.py), Gen-7 JPS + 10-strain DD trick prediction in [`research/jps_search.py`](../research/jps_search.py), and test-time [`BayesianSingleDummyBidder`](../src/bid/bayesian_search.py)) turned our 16-board match (`seed=7`) against live Remote Brill from **`-3.19 ± 1.23 IMP/board` (`-51 IMPs`)** into a statistically significant **`+2.50 ± 1.08 IMP/board` ($t = +2.31$, `+40 IMPs`, `W/L/T = 6 / 3 / 7`; Contested `+4.89 ± 1.48 IMP/board`, $t = +3.31$) victory** while simultaneously lifting our Held-Out Test (`2,500` boards) margin over [`system/champion_system.dsl`](../system/champion_system.dsl) from `+0.8432` to **`+1.1516 ± 0.1365 IMP/board` ($t = +8.43$, `+2,879 IMPs`)**.
 
-See [`docs/HOLISTIC_REVIEW_AND_COLAB_GUIDE.md`](./HOLISTIC_REVIEW_AND_COLAB_GUIDE.md) and [`notebooks/train_superhuman_bidding_from_scratch.ipynb`](../notebooks/train_superhuman_bidding_from_scratch.ipynb) for a holistic review of all 10 repository methods and an end-to-end Google Colab GPU tutorial training a superhuman bidding system from scratch.
+See [`docs/HOLISTIC_REVIEW_AND_COLAB_GUIDE.md`](./HOLISTIC_REVIEW_AND_COLAB_GUIDE.md) and [`notebooks/train_superhuman_bidding_from_scratch.ipynb`](../notebooks/train_superhuman_bidding_from_scratch.ipynb) for a holistic review of all 11 repository methods and an end-to-end Google Colab GPU tutorial training a superhuman bidding system from scratch.
+
+---
+
+## 9. Stages 1–3, Opening-Lead Single-Dummy Evaluator & Round 6 Multi-League Convergence
+
+Building on Rounds 1–3, we completed a `BEN`-inspired upgrade cycle (**Stages 1–3**), exported `BEN`'s opening-lead and 14-trick Single-Dummy MLPs into PyTorch, distilled `BEN-21GF` into a symbolic opponent DSL, grafted gated Round-6 convention scaffolds, and verified multi-league convergence on Google Colab `T4`:
+
+1. **Stage 1 — `DiffDSLNet` v2 Three-Seat Belief & DD Trick-Cliff Heads ([`src/bid/diff_dsl_net.py`](../src/bid/diff_dsl_net.py))**:
+   - Expanded the locked feature schema to **`158` canonical keys** ([`src/bid/features.py`](../src/bid/features.py), [`src/bid/tensor_arena.py`](../src/bid/tensor_arena.py)), upgraded `seat_belief_net` from `5` partner scalars to a **`15`-dimensional 3-seat belief vector** (`LHO, Partner, RHO × [HCP, C, D, H, S]`, preserving backwards-compatible `infer_partner = infer_seats[:, 5:10]`), and added a `10 × 5` Double-Dummy trick-cliff head (`dd_cliff_head` at thresholds `DD_CLIFF_THRESHOLDS` across 10 `(NS/EW × N/S/H/D/C)` contracts).
+   - Added [`compact_dsl_file`](../src/bid/diff_dsl_net.py) for lossless rule compaction and v2-aware `load_weights_if_available(..., heads_calibrated=True)`.
+   - Recalibrated on CPU (`160` steps on `5,000` training boards in [`research/jps_search.py`](../research/jps_search.py) -> `belief_mse=0.0126`, `val_mse=0.2177`, `dd_mse=0.0433`, `cliff_bce=0.3400`, zero non-finite parameters; note: always run `train_belief_and_value_heads` on `cuda` or `cpu` rather than macOS `mps`, where `LayerNorm`/`Linear` backward produced `NaN`s in `x_norm.bias` / `seat_belief_net.0.weight`).
+
+2. **Stage 2 — `BayesianSingleDummyBidder` & Neural Opening-Lead SD Evaluator ([`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py), [`src/bid/single_dummy_nn.py`](../src/bid/single_dummy_nn.py))**:
+   - Upgraded `BayesianSingleDummyBidder` with exact posterior-weighted round-robin IMP matrices (`compute_weighted_round_robin_imps`), constructive A-K honor control constraints, and `opp_dsl_or_net` opponent debiasing.
+   - Added [`research/export_ben_pytorch.py`](../research/export_ben_pytorch.py) to convert `BEN`'s Keras `Lead-Suit` (`max_abs_diff = 1.10e-4`, `8/8` argmax), `Lead-NT` (`1.19e-6`, `8/8` argmax), and 14-trick `SD` (`8.94e-8`, `8/8` argmax) networks into `data/ben_sd_lead.pt`.
+   - Wrapped them in [`SingleDummyContractEvaluator`](../src/bid/single_dummy_nn.py) (`hand_to_ben32`, `predict_lead_and_tricks`, `evaluate_env_terminals`) matching `BEN`'s `[S, H, D, C]` card order and `NSHDC` (`4 - strain.value`) indexing, supporting `eval_mode` in `{"hybrid", "sd", "dd"}` (wired into [`research/team_match.py`](../research/team_match.py) via `--bayes-mode`). `"sd"` mode skips `DDSolver` completely at terminal rollout leaves.
+
+3. **Stage 3 — External Engine Adapters, `BEN-21GF` Distillation & Par-Swing Mining ([`src/bid/epbot_adapter.py`](../src/bid/epbot_adapter.py), [`research/distill_ben_dsl.py`](../research/distill_ben_dsl.py), [`research/par_swing_miner.py`](../research/par_swing_miner.py))**:
+   - Added [`EPBotAdapter`](../src/bid/epbot_adapter.py#L263) and [`BENPyTorchBidder`](../src/bid/epbot_adapter.py#L574) plus [`research/par_swing_miner.py`](../research/par_swing_miner.py) to classify bidding misses against par.
+   - Distilled `BEN-21GF` across `1,400` disjoint boards (`seed=101`) into the fast symbolic opponent [`system/ben_21gf_distilled.dsl`](../system/ben_21gf_distilled.dsl) (`511` rules compiling cleanly into `TensorDecisionNet`, `73.7%` unseen `seed=202` turn fidelity).
+
+4. **Round 6 Scaffolds & Colab `T4` Multi-League Verification ([`research/graft_conventions.py`](../research/graft_conventions.py), [`research/jps_search.py`](../research/jps_search.py))**:
+   - Added [`build_round6_scaffolds(include_2c=False)`](../research/graft_conventions.py), gating out the `-18` Val IMP `2C_discovery` candidate and grafting `12` net-positive rules (`R6_RKCB_ASK_5NT_{S,H}`, `R6_KASK_PLACE_7{S,H}`, `R6_PREEMPT_X_*`, `R6_COMP_RAISE_3{H,S}`, `R6_MICHAELS_COMP_2S`, `R6_VETO_VUL_PHANTOM_4{S,H}_OVER_3NT`) onto [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl) (`1,965` rules), adding `+46` Train IMPs, **`+62` Val IMPs**, and flipping 64-board `BEN-21GF` (`seed=7`) from `-9` IMP to **`+3` IMP**.
+   - Fixed `--gpu-scale` in [`research/jps_search.py`](../research/jps_search.py) to be strictly opt-in (`gpu_scale = bool(args.gpu_scale)`) alongside Stage 1/Stage 3 progress logging, and ran Colab `T4` Round 6 with `--extra-opp system/ben_21gf_distilled.dsl`: **Gen 16** (full Stage 0+1+2+3, `2,354` coupled pairs + `2,800` splits, `2230.2s`) and **Gen 17** (Stage 0+2+3 `--skip-coupled`, `2,800` splits, `744.1s`) accepted `0` additional edits across the 6-opponent validation gate, confirming convergence at the multi-league optimum. Compaction preserved `1,965 -> 1,965` rules with bit-for-bit `HeldOut2500` IMP parity (`+2,720` IMP).
+
+### Observed Round 6 Benchmark Summary (`1,965` rules, `54/54` Unit Tests Passing)
+
+| Suite / Matchup | Sample Size | Observed Result (`brill_jps_diff.dsl`) |
+| :--- | :---: | :--- |
+| **vs. [`system/brill_distilled.dsl`](../system/brill_distilled.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | **`+1.3440`** / **`+1.0880 ± 0.0998` (`t=+10.91`, `+2,720 IMP`)** / **`+0.8260` (`t=+3.24`)** |
+| **vs. [`system/brill_distilled_shipdd.dsl`](../system/brill_distilled_shipdd.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | **`+1.2788`** / **`+1.0552 ± 0.0959` (`t=+11.01`, `+2,638 IMP`)** / **`+0.7820` (`t=+3.22`)** |
+| **vs. [`system/brill_gpu_evolved.dsl`](../system/brill_gpu_evolved.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | **`+0.7636`** / **`+0.6928 ± 0.0896` (`t=+7.73`, `+1,732 IMP`)** / **`+0.4400` (`t=+1.96`)** |
+| **vs. [`system/champion_system.dsl`](../system/champion_system.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | **`+1.0456`** / **`+1.0948 ± 0.1371` (`t=+7.98`, `+2,737 IMP`)** / **`+0.9840` (`t=+3.02`)** |
+| **vs. [`system/ben_21gf_distilled.dsl`](../system/ben_21gf_distilled.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | **`+1.9188`** / **`+1.7636 ± 0.1074` (`t=+16.42`, `+4,409 IMP`)** / **`+2.0840` (`t=+7.88`)** |
+| **vs. PyTorch `BEN-21GF`** (`seed=7`: `det` / `hybrid` / `sd`) | `64` boards each | **`+3 IMP`** (`-0.05` BEN net) / **`+1 IMP`** (`-0.02` BEN net) / **`-11 IMP`** (`+0.17` BEN net, `t=+0.24`) |
+| **vs. Cached `remote_brill`** (`seed=7 / 42 / 99` deterministic) | `3 × 48 = 144` bds | `remote_brill` led **`+49`** (`+1.02`, `t=+1.29`) / **`+96`** (`+2.00`, `t=+2.45`) / **`+75` (`+1.56`, `t=+1.74`)** |
+| **vs. Cached `remote_brill`** (`seed=7 / 99` `--bayes-b hybrid`) | `2 × 48 = 96` bds | `remote_brill` led **`+52`** (`+1.08`, `t=+1.36`) / **`+65` (`+1.35`, `t=+1.49`)** (`+10` IMP gain on `seed=99`) |
+
 
 
 

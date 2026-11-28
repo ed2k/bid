@@ -25,6 +25,7 @@ from bid.dds import DDSolver
 from bid.decision_net import DecisionNet
 from bid.diff_dsl_net import AtomTrace, BidExplanation, DiffDSLNet
 from bid.epbot_adapter import EPBotAdapter, hand_satisfies_rkcb
+from bid.single_dummy_nn import SingleDummyContractEvaluator
 from bid.eval_vs_dds import load_decision_net_dsl, parse_call
 from bid.features import BridgeFeatures
 from bid.models import (
@@ -94,6 +95,8 @@ class BayesianSingleDummyBidder:
         min_sample_quality: float = 0.18,
         adjust_x_trim_frac: float = 0.25,
         epbot_adapter: Optional[EPBotAdapter] = None,
+        eval_mode: str = "hybrid",
+        sd_weights_path: Optional[str] = None,
     ):
         if isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net
@@ -122,6 +125,19 @@ class BayesianSingleDummyBidder:
         self.opp_t_net: Optional[ga.TensorDecisionNet] = None
         self.set_opponent(opp_dsl_or_net)
         self.epbot = epbot_adapter or EPBotAdapter()
+        if eval_mode not in ("hybrid", "sd", "dd"):
+            raise ValueError(f"Unsupported eval_mode={eval_mode!r}; expected 'hybrid', 'sd', or 'dd'")
+        self.eval_mode = eval_mode
+        if sd_weights_path is None:
+            repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            cand_sd = os.path.join(repo_dir, "data", "ben_sd_lead.pt")
+            if os.path.exists(cand_sd):
+                sd_weights_path = cand_sd
+        self.sd_evaluator: Optional[SingleDummyContractEvaluator] = (
+            SingleDummyContractEvaluator.from_checkpoint(sd_weights_path, device=self.device)
+            if (sd_weights_path and os.path.exists(sd_weights_path))
+            else None
+        )
         self.num_worlds = int(num_worlds)
         self.pool_size = int(pool_size)
         self.min_imp_margin = float(min_imp_margin)
@@ -705,7 +721,8 @@ class BayesianSingleDummyBidder:
             self.last_explanation = base_exp
             return cands[0], base_exp
 
-        bundle_k = ga.DealBundle.from_deals(worlds, compute_dd=True, device=self.device)
+        need_dd = (self.eval_mode != "sd") or (self.sd_evaluator is None)
+        bundle_k = ga.DealBundle.from_deals(worlds, compute_dd=need_dd, device=self.device)
         K = bundle_k.num_boards
         my_side_is_ns = (my_seat.value % 2) == 0
 
@@ -731,7 +748,14 @@ class BayesianSingleDummyBidder:
                     _, next_calls = self.t_net.call_scores(X_r, lmask_r)
                 env.step(next_calls)
 
-            ns_sc = env.terminal_ns_scores()
+            if self.sd_evaluator is not None and self.eval_mode in ("sd", "hybrid"):
+                sd_ns_sc = self.sd_evaluator.evaluate_env_terminals(worlds, env)
+                if self.eval_mode == "sd":
+                    ns_sc = sd_ns_sc
+                else:
+                    ns_sc = 0.50 * sd_ns_sc + 0.50 * env.terminal_ns_scores()
+            else:
+                ns_sc = env.terminal_ns_scores()
             my_sc = ns_sc if my_side_is_ns else -ns_sc
             adj_sc = self._apply_rollout_bias_guardrails(my_sc, cand_call, hand, history, my_seat, vuln, feats)
             adj_cand_scores.append(adj_sc)

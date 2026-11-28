@@ -287,6 +287,93 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         self.assertEqual(rep["n_boards"], 4)
         self.assertEqual(sum(rep["buckets"].values()), 4)
 
+    def test_single_dummy_nn_and_round6_integrity(self):
+        from bid.bayesian_search import BayesianSingleDummyBidder
+        from bid.eval_vs_dds import load_decision_net_dsl, parse_call
+        from bid.models import Seat, Strain
+        from bid.single_dummy_nn import SingleDummyContractEvaluator, hand_to_ben32
+
+        vec32 = hand_to_ben32(self.deals[0].hands[Seat.SOUTH])
+        self.assertEqual(tuple(vec32.shape), (32,))
+        self.assertAlmostEqual(float(vec32.sum().item()), 13.0, places=5)
+
+        sd_pt = os.path.join(REPO_ROOT, "data", "ben_sd_lead.pt")
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        if os.path.exists(sd_pt):
+            sd_eval = SingleDummyContractEvaluator.from_checkpoint(sd_pt, device="cpu")
+            leads, probs = sd_eval.predict_lead_and_tricks(
+                self.deals[:4],
+                [3, 4, 4, 2],
+                [Strain.NT, Strain.SPADES, Strain.HEARTS, Strain.CLUBS],
+                [Seat.SOUTH, Seat.NORTH, Seat.EAST, Seat.WEST],
+                [0, 0, 1, 0],
+            )
+            self.assertEqual(tuple(leads.shape), (4,))
+            self.assertTrue(bool(((leads >= 0) & (leads < 32)).all().item()))
+            self.assertEqual(tuple(probs.shape), (4, 14))
+            self.assertTrue(torch.allclose(probs.sum(dim=-1), torch.ones(4), atol=1e-4))
+
+            # Verify SD evaluator scores batched auction terminals
+            t_jps = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+            env_sd = ga.BatchedAuctionEnv(self.bundle)
+            for _ in range(25):
+                if bool(env_sd.done.all().item()):
+                    break
+                X, seat = env_sd.build_features()
+                _, act = t_jps.call_scores(X, env_sd.legal_mask(seat))
+                env_sd.step(act)
+            sd_scores = sd_eval.evaluate_env_terminals(self.deals[:16], env_sd)
+            self.assertEqual(tuple(sd_scores.shape), (16,))
+            self.assertTrue(bool(torch.isfinite(sd_scores).all().item()))
+
+            # Verify BayesianSingleDummyBidder in both "sd" and "hybrid" modes
+            hist = [parse_call(c) for c in ("1H", "1S", "2H", "2S")]
+            for mode in ("sd", "hybrid"):
+                bidder = BayesianSingleDummyBidder(
+                    jps_dsl,
+                    num_worlds=4,
+                    pool_size=24,
+                    eval_mode=mode,
+                    sd_weights_path=sd_pt,
+                )
+                call, exp = bidder.decide_with_explanation(
+                    self.deals[1].hands[Seat.SOUTH],
+                    hist,
+                    Seat.SOUTH,
+                    self.deals[1].dealer,
+                    self.deals[1].vuln,
+                )
+                self.assertTrue(exp.to_cot_str().endswith(f"-> BID {call}"))
+
+        # Verify Round 6 distilled BEN opponent DSL compiles
+        ben_dsl = os.path.join(REPO_ROOT, "system", "ben_21gf_distilled.dsl")
+        ben_net = ga.TensorDecisionNet.from_dsl(ben_dsl, device="cpu")
+        self.assertGreaterEqual(ben_net.num_rules, 400)
+
+        # Verify Round 6 high-priority conventions (>=61 rules with prio >= 900) and 0-mismatch parity
+        raw_jps_net = load_decision_net_dsl(jps_dsl)
+        self.assertGreaterEqual(len([r for r in raw_jps_net.rules if r.priority >= 900]), 61)
+        t_net = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        d_net = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+
+        env = ga.BatchedAuctionEnv(self.bundle)
+        env.passes_since_last_np = torch.zeros(env.B, dtype=torch.long)
+        mismatches = 0
+        total = 0
+        for _ in range(25):
+            if bool(env.done.all().item()):
+                break
+            X, seat = env.build_features()
+            lmask = env.legal_mask(seat)
+            _, tc = t_net.call_scores(X, lmask)
+            _, dc = d_net.call_scores(X, lmask, soft=False)
+            active = ~env.done
+            total += int(active.sum().item())
+            mismatches += int((tc[active] != dc[active]).sum().item())
+            env.step(dc)
+        self.assertGreater(total, 40)
+        self.assertEqual(mismatches, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

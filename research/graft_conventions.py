@@ -564,6 +564,338 @@ def build_round5_competitive_scaffolds() -> List[DecisionNetRule]:
     return rules
 
 
+def build_round6_scaffolds(include_2c: bool = False) -> List[DecisionNetRule]:
+    """Tunable competitive, grand-slam, preempt-X & phantom-save scaffolds (priority 823-923).
+
+    Ablation-gated on Train (5,000) / Val (2,500) / BEN-21GF (64 bds):
+      - Default (`include_2c=False`): keeps the 12 net-positive rules (`+46` Train / `+62` Val IMPs, `+12` IMP vs BEN-21GF).
+      1. `5NT` Grand-Slam King-Ask & `7M` placement when holding all 5 keycards + trump Q.
+      2. Constructive responses (`2S/3S/2H/3H`) after partner's takeout X of weak-2 (`conv_state == 12`).
+      3. Competitive limit+ major raises (`1M-(2m)-3M`) & Michaels `2S` over minor openings.
+      4. Vulnerable phantom `4M` sacrifice vetoes over opponents' `3NT`.
+      5. Optional Strong `2C` waiting (`include_2c=True`, gated out after `-18` Val IMPs).
+    """
+    specs_2c = [
+        # 1. Strong 2C uncontested discovery & raise sequence
+        (
+            "R6_2C_WAIT_2D",
+            "2D",
+            830,
+            False,
+            [
+                ("conv_state", "==", 9),
+                ("opponents_bid", "==", False),
+                ("partner_first_call", "==", "2C"),
+                ("my_last_call", "==", "NONE"),
+                ("hcp", "<=", 12),
+            ],
+        ),
+        (
+            "R6_2C_OPEN_REBID_2S",
+            "2S",
+            831,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("my_first_call", "==", "2C"),
+                ("my_last_call", "==", "2C"),
+                ("partner_last_call", "==", "2D"),
+                ("spade_len", ">=", 5),
+            ],
+        ),
+        (
+            "R6_2C_OPEN_REBID_2H",
+            "2H",
+            830,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("my_first_call", "==", "2C"),
+                ("my_last_call", "==", "2C"),
+                ("partner_last_call", "==", "2D"),
+                ("heart_len", ">=", 5),
+                ("spade_len", "<=", 4),
+            ],
+        ),
+        (
+            "R6_2C_OPEN_REBID_2NT",
+            "2NT",
+            829,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("my_first_call", "==", "2C"),
+                ("my_last_call", "==", "2C"),
+                ("partner_last_call", "==", "2D"),
+                ("is_balanced", "==", True),
+                ("hcp", "<=", 24),
+                ("spade_len", "<=", 4),
+                ("heart_len", "<=", 4),
+            ],
+        ),
+        (
+            "R6_2C_RESP_RAISE_3S",
+            "3S",
+            831,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("partner_first_call", "==", "2C"),
+                ("my_first_call", "==", "2D"),
+                ("my_last_call", "==", "2D"),
+                ("partner_last_call", "==", "2S"),
+                ("support_in_partner_suit", ">=", 3),
+                ("controls", ">=", 2),
+            ],
+        ),
+        (
+            "R6_2C_RESP_RAISE_3H",
+            "3H",
+            831,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("partner_first_call", "==", "2C"),
+                ("my_first_call", "==", "2D"),
+                ("my_last_call", "==", "2D"),
+                ("partner_last_call", "==", "2H"),
+                ("support_in_partner_suit", ">=", 3),
+                ("controls", ">=", 2),
+            ],
+        ),
+        (
+            "R6_2C_OPENER_RKCB_S",
+            "4NT",
+            832,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("my_first_call", "==", "2C"),
+                ("partner_last_call", "in", ["3S", "4S"]),
+                ("spade_len", ">=", 5),
+                ("controls", ">=", 7),
+                ("losing_trick_count", "<=", 4),
+            ],
+        ),
+        (
+            "R6_2C_OPENER_RKCB_H",
+            "4NT",
+            832,
+            False,
+            [
+                ("opponents_bid", "==", False),
+                ("my_first_call", "==", "2C"),
+                ("partner_last_call", "in", ["3H", "4H"]),
+                ("heart_len", ">=", 5),
+                ("controls", ">=", 7),
+                ("losing_trick_count", "<=", 4),
+            ],
+        ),
+        # 2. 5NT Grand-Slam King Ask & 7M Placement (all 5 keycards + trump Queen)
+    ]
+    specs = (list(specs_2c) if include_2c else []) + [
+        (
+            "R6_RKCB_ASK_5NT_S",
+            "5NT",
+            923,
+            False,
+            [
+                ("conv_state", "==", 6),
+                ("effective_trump", "==", "S"),
+                ("total_partnership_keycards", "==", 5),
+                ("has_trump_queen", "==", True),
+                ("hcp", ">=", 16),
+                ("losing_trick_count", "<=", 5),
+            ],
+        ),
+        (
+            "R6_RKCB_ASK_5NT_H",
+            "5NT",
+            923,
+            False,
+            [
+                ("conv_state", "==", 6),
+                ("effective_trump", "==", "H"),
+                ("total_partnership_keycards", "==", 5),
+                ("has_trump_queen", "==", True),
+                ("hcp", ">=", 16),
+                ("losing_trick_count", "<=", 5),
+            ],
+        ),
+        (
+            "R6_KASK_PLACE_7S",
+            "7S",
+            923,
+            False,
+            [
+                ("conv_state", "==", 8),
+                ("effective_trump", "==", "S"),
+                ("partner_last_call", "in", ["6D", "6H"]),
+                ("hcp", ">=", 16),
+                ("controls", ">=", 5),
+                ("losing_trick_count", "<=", 5),
+            ],
+        ),
+        (
+            "R6_KASK_PLACE_7H",
+            "7H",
+            923,
+            False,
+            [
+                ("conv_state", "==", 8),
+                ("effective_trump", "==", "H"),
+                ("partner_last_call", "in", ["6D", "6H"]),
+                ("hcp", ">=", 16),
+                ("controls", ">=", 5),
+                ("losing_trick_count", "<=", 5),
+            ],
+        ),
+        # 3. Takeout X of Weak-2 constructive advancer jumps & responses (conv_state == 12)
+        (
+            "R6_PREEMPT_X_JUMP_3S",
+            "3S",
+            826,
+            False,
+            [
+                ("conv_state", "==", 12),
+                ("last_bid_level", "==", 2),
+                ("last_bid_strain", "in", ["C", "D", "H"]),
+                ("spade_len", ">=", 4),
+                ("hcp", ">=", 10),
+                ("controls", ">=", 3),
+            ],
+        ),
+        (
+            "R6_PREEMPT_X_JUMP_3H",
+            "3H",
+            826,
+            False,
+            [
+                ("conv_state", "==", 12),
+                ("last_bid_level", "==", 2),
+                ("last_bid_strain", "in", ["C", "D"]),
+                ("heart_len", ">=", 4),
+                ("spade_len", "<=", 3),
+                ("hcp", ">=", 10),
+                ("controls", ">=", 3),
+            ],
+        ),
+        (
+            "R6_PREEMPT_X_ADV_2S",
+            "2S",
+            824,
+            False,
+            [
+                ("conv_state", "==", 12),
+                ("last_bid_level", "==", 2),
+                ("last_bid_strain", "in", ["C", "D", "H"]),
+                ("spade_len", ">=", 4),
+                ("hcp", ">=", 6),
+                ("hcp", "<=", 9),
+            ],
+        ),
+        # 4. Competitive Limit+ Major Raise after opponent 2-level overcall & Michaels 2S
+        (
+            "R6_COMP_RAISE_3H",
+            "3H",
+            825,
+            False,
+            [
+                ("opponents_bid", "==", True),
+                ("partner_opened", "==", True),
+                ("partner_first_call", "==", "1H"),
+                ("my_last_call", "==", "NONE"),
+                ("last_bid_level", "==", 2),
+                ("last_bid_strain", "in", ["C", "D"]),
+                ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 11),
+                ("losing_trick_count", "<=", 7),
+            ],
+        ),
+        (
+            "R6_COMP_RAISE_3S",
+            "3S",
+            825,
+            False,
+            [
+                ("opponents_bid", "==", True),
+                ("partner_opened", "==", True),
+                ("partner_first_call", "==", "1S"),
+                ("my_last_call", "==", "NONE"),
+                ("last_bid_level", "==", 2),
+                ("last_bid_strain", "in", ["C", "D", "H"]),
+                ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 11),
+                ("losing_trick_count", "<=", 7),
+            ],
+        ),
+        (
+            "R6_MICHAELS_COMP_2S",
+            "2S",
+            823,
+            False,
+            [
+                ("opponents_bid", "==", True),
+                ("is_michaels_shape", "==", True),
+                ("opening_bid", "in", ["1C", "1D"]),
+                ("last_bid_level", "<=", 2),
+                ("last_bid_strain", "in", ["C", "D"]),
+                ("my_last_call", "in", ["NONE", "PASS"]),
+                ("partner_last_call", "in", ["NONE", "PASS"]),
+                ("hcp", ">=", 6),
+                ("losing_trick_count", "<=", 6),
+            ],
+        ),
+        # 5. Vulnerable phantom sacrifice vetoes over opponents' 3NT
+        (
+            "R6_VETO_VUL_PHANTOM_4S_OVER_3NT",
+            "4S",
+            835,
+            True,
+            [
+                ("is_vulnerable", "==", True),
+                ("opponents_bid", "==", True),
+                ("opp_last_call", "==", "3NT"),
+                ("hcp", "<=", 6),
+                ("support_in_partner_suit", "<=", 3),
+                ("spade_len", "<=", 4),
+            ],
+        ),
+        (
+            "R6_VETO_VUL_PHANTOM_4H_OVER_3NT",
+            "4H",
+            835,
+            True,
+            [
+                ("is_vulnerable", "==", True),
+                ("opponents_bid", "==", True),
+                ("opp_last_call", "==", "3NT"),
+                ("hcp", "<=", 6),
+                ("support_in_partner_suit", "<=", 3),
+                ("heart_len", "<=", 4),
+            ],
+        ),
+    ]
+
+    from bid import tensor_arena as ga
+    rules: List[DecisionNetRule] = []
+    for rid, call_s, prio, is_neg, conds in specs:
+        for k, _, _ in conds:
+            if k not in ga.FEAT_TO_COL:
+                raise KeyError(f"Unknown feature key {k!r} in rule {rid}")
+        rc = [RuleCondition(k, op, val) for k, op, val in conds]
+        rules.append(
+            DecisionNetRule(
+                rule_id=rid,
+                call=parse_call(call_s),
+                conditions=rc,
+                priority=prio,
+                is_negative=is_neg,
+            )
+        )
+    return rules
+
+
 def graft_rules_onto_dsl(in_dsl: str, out_dsl: str) -> DecisionNet:
     net = load_decision_net_dsl(in_dsl)
     existing_ids = {r.rule_id for r in net.rules}

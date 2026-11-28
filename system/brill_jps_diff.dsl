@@ -1,4 +1,4 @@
-# Exported from DiffDSLNet (brill_jps_diff_compact) — 1953 active rules
+# Exported from DiffDSLNet (brill_jps_diff) — 1965 active rules
 
 RULE BD_open_uncont_P0:
   PRIORITY: 10
@@ -28856,3 +28856,135 @@ RULE BD_later_cont_P87_JPS_G15_is_favorable_vuln_1_1NT:
   CONDITION: partner_last_call != 'X'
   CONDITION: club_hcp <= 6.5
   CONDITION: is_favorable_vuln == 1
+
+RULE R6_RKCB_ASK_5NT_S:
+  PRIORITY: 923
+  CALL: 5NT
+  CONDITION: conv_state == 6
+  CONDITION: effective_trump == 'S'
+  CONDITION: hcp >= 16
+  CONDITION: losing_trick_count <= 5
+  CONDITION: total_partnership_keycards == 5
+  CONDITION: has_trump_queen == True
+
+RULE R6_RKCB_ASK_5NT_H:
+  PRIORITY: 923
+  CALL: 5NT
+  CONDITION: conv_state == 6
+  CONDITION: effective_trump == 'H'
+  CONDITION: hcp >= 16
+  CONDITION: losing_trick_count <= 5
+  CONDITION: total_partnership_keycards == 5
+  CONDITION: has_trump_queen == True
+
+RULE R6_KASK_PLACE_7S:
+  PRIORITY: 923
+  CALL: 7S
+  CONDITION: effective_trump == 'S'
+  CONDITION: conv_state == 8
+  CONDITION: hcp >= 16
+  CONDITION: losing_trick_count <= 5
+  CONDITION: controls >= 5
+  CONDITION: partner_last_call in ['6D', '6H']
+
+RULE R6_KASK_PLACE_7H:
+  PRIORITY: 923
+  CALL: 7H
+  CONDITION: effective_trump == 'H'
+  CONDITION: conv_state == 8
+  CONDITION: hcp >= 16
+  CONDITION: losing_trick_count <= 5
+  CONDITION: controls >= 5
+  CONDITION: partner_last_call in ['6D', '6H']
+
+RULE R6_PREEMPT_X_JUMP_3S:
+  PRIORITY: 826
+  CALL: 3S
+  CONDITION: last_bid_level == 2
+  CONDITION: hcp >= 10
+  CONDITION: spade_len >= 4
+  CONDITION: conv_state == 12
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: controls >= 3
+
+RULE R6_PREEMPT_X_JUMP_3H:
+  PRIORITY: 826
+  CALL: 3H
+  CONDITION: last_bid_level == 2
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: spade_len <= 3
+  CONDITION: hcp >= 10
+  CONDITION: heart_len >= 4
+  CONDITION: conv_state == 12
+  CONDITION: controls >= 3
+
+RULE R6_PREEMPT_X_ADV_2S:
+  PRIORITY: 824
+  CALL: 2S
+  CONDITION: hcp <= 9.0
+  CONDITION: last_bid_level == 2
+  CONDITION: hcp >= 6
+  CONDITION: spade_len >= 4
+  CONDITION: conv_state == 12
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+
+RULE R6_COMP_RAISE_3H:
+  PRIORITY: 825
+  CALL: 3H
+  CONDITION: partner_first_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: last_bid_level == 2
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: losing_trick_count <= 7
+  CONDITION: partner_opened == True
+  CONDITION: hcp >= 11
+
+RULE R6_COMP_RAISE_3S:
+  PRIORITY: 825
+  CALL: 3S
+  CONDITION: partner_first_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: last_bid_level == 2
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: losing_trick_count <= 7
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: partner_opened == True
+  CONDITION: hcp >= 11
+
+RULE R6_MICHAELS_COMP_2S:
+  PRIORITY: 823
+  CALL: 2S
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: hcp >= 6
+  CONDITION: opening_bid in ['1C', '1D']
+  CONDITION: is_michaels_shape == True
+  CONDITION: last_bid_level <= 2
+
+RULE R6_VETO_VUL_PHANTOM_4S_OVER_3NT:
+  PRIORITY: 835
+  CALL: 4S
+  NEGATIVE: True
+  CONDITION: spade_len <= 4.0
+  CONDITION: hcp <= 6.0
+  CONDITION: opponents_bid == True
+  CONDITION: is_vulnerable == True
+  CONDITION: opp_last_call == '3NT'
+  CONDITION: support_in_partner_suit <= 3
+
+RULE R6_VETO_VUL_PHANTOM_4H_OVER_3NT:
+  PRIORITY: 835
+  CALL: 4H
+  NEGATIVE: True
+  CONDITION: heart_len <= 4.0
+  CONDITION: hcp <= 6.0
+  CONDITION: opponents_bid == True
+  CONDITION: is_vulnerable == True
+  CONDITION: opp_last_call == '3NT'
+  CONDITION: support_in_partner_suit <= 3

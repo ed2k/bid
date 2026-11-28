@@ -251,6 +251,8 @@ def main():
                                    "comparison of two runs on the same seed)")
     ap.add_argument("--bayes-b", action="store_true",
                     help="wrap B in Program 4 BayesianSingleDummyBidder")
+    ap.add_argument("--bayes-mode", choices=["hybrid", "sd", "dd"], default="hybrid",
+                    help="rollout leaf evaluator for --bayes-b (hybrid=50%% SD + 50%% DD, sd=neural SD only, dd=DDS only)")
     ap.add_argument("--pidm", action="store_true",
                     help="enable stochastic RBMBMC lookahead on local multi-rule intersections (default: deterministic priority winner matching GPU)")
     args = ap.parse_args()
@@ -275,7 +277,12 @@ def main():
         opp_model = a if isinstance(a, DecisionNet) else (
             os.path.join(SYSTEM_DIR, "brill.dsl") if args.remote_a and os.path.exists(os.path.join(SYSTEM_DIR, "brill.dsl")) else None
         )
-        b = BayesianSingleDummyBidder(args.b if os.path.exists(args.b) else b, num_worlds=8, opp_dsl_or_net=opp_model)
+        b = BayesianSingleDummyBidder(
+            args.b if os.path.exists(args.b) else b,
+            num_worlds=8,
+            opp_dsl_or_net=opp_model,
+            eval_mode=args.bayes_mode,
+        )
 
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
     arena = BiddingArena(deterministic=not args.pidm)

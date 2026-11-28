@@ -857,6 +857,7 @@ def search_jps_partner_belief_splits_on_diff_net(
     best_per_rule: Dict[int, Tuple[float, str, str, float, int, str, float, float, int]] = {}
 
     idx = 0
+    batch_num = 0
     num_tasks = len(split_tasks)
     while idx < num_tasks:
         b_list, pr_list, fc_list, op_list, val_list, nc_list, sc_list = [], [], [], [], [], [], []
@@ -898,6 +899,9 @@ def search_jps_partner_belief_splits_on_diff_net(
             torch.cat(nc_list),
             torch.cat(sc_list),
         )
+        batch_num += 1
+        if batch_num % 20 == 0:
+            print(f"    [Stage 3 progress] {idx}/{num_tasks} split tasks...")
         imps_out = ga.points_to_imps_tensor(s1_out - s2_out).to(torch.float32)
         diff_out = imps_out - tr_prim_base[b_cat]
 
@@ -1103,6 +1107,7 @@ def run_jps_coupled_search_on_diff_net(
     proposals: List[Tuple[float, float, float, int, int, int, int, int]] = []
 
     idx = 0
+    batch_num = 0
     num_tasks = len(coupled_tasks)
     while idx < num_tasks:
         b_list, r1_list, c1_list, s1_list, d1_list = [], [], [], [], []
@@ -1156,6 +1161,9 @@ def run_jps_coupled_search_on_diff_net(
             torch.cat(s2_list),
             torch.cat(d2_list),
         )
+        batch_num += 1
+        if batch_num % 20 == 0:
+            print(f"    [Stage 1 progress] {idx}/{num_tasks} coupled pairs...")
         imps_out = ga.points_to_imps_tensor(s1_out - s2_out).to(torch.float32)
         diff_out = imps_out - tr_base_primary[b_cat]
 
@@ -1269,7 +1277,7 @@ def main() -> int:
     args = ap.parse_args()
 
     dev = ga.pick_device(args.device or None)
-    gpu_scale = bool(args.gpu_scale or (dev.type == "cuda"))
+    gpu_scale = bool(args.gpu_scale)
     t0 = time.perf_counter()
     print(f"Loading bundle {args.bundle} on [{dev}] (gpu_scale={gpu_scale}, generations={args.generations})...")
     full_bundle = ga.DealBundle.load(args.bundle, device=dev)
@@ -1397,6 +1405,10 @@ def main() -> int:
     ]
     if os.path.exists("system/champion_system.dsl"):
         eval_opps.append(("champion_system", ga.TensorDecisionNet.from_dsl("system/champion_system.dsl", device=dev)))
+    for extra_path in args.extra_opp:
+        if os.path.exists(extra_path):
+            lbl = os.path.splitext(os.path.basename(extra_path))[0]
+            eval_opps.append((lbl, ga.TensorDecisionNet.from_dsl(extra_path, device=dev)))
     for opp_label, opp_net in eval_opps:
         opp_net.name = opp_label
         res = ga.gpu_team_match(te_bundle, final_t, opp_net)

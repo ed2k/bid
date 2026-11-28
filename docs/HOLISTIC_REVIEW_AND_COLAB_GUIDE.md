@@ -1,38 +1,38 @@
 # Holistic Review of Methods & Colab GPU Superhuman Bidding Training Guide
 
-This document provides a complete architectural and algorithmic review of all **10 methods** implemented across this repository (`src/bid/` and `research/`) and pairs directly with the hands-on Google Colab GPU notebook [`notebooks/train_superhuman_bidding_from_scratch.ipynb`](../notebooks/train_superhuman_bidding_from_scratch.ipynb).
+This document provides a complete architectural and algorithmic review of all **11 methods** implemented across this repository (`src/bid/` and `research/`) and pairs directly with the hands-on Google Colab GPU notebook [`notebooks/train_superhuman_bidding_from_scratch.ipynb`](../notebooks/train_superhuman_bidding_from_scratch.ipynb).
 
 ---
 
-## 1. End-to-End Architecture: How All 10 Methods Fit Together
+## 1. End-to-End Architecture: How All 11 Methods Fit Together
 
 Rather than treating symbolic Bridge rules and deep reinforcement learning / search as competing paradigms, the repository unifies them into a single neuro-symbolic pipeline where **every improvement compiles back into a 100% explainable, auditable `.dsl` rule set and `DiffDSLNet` checkpoint**:
 
 ```mermaid
 flowchart TD
-    M1["1. Feature Engine (152 Keys)\nsrc/bid/features.py + suitc.py\nBitmasks, LTC, SuitC, conv_state, RKCB"] --> M2["2. Symbolic DSL & DecisionNet\ndecision_net.py + translator.py + diagnostics.py\nPriority + Negative Veto (~Call) + Gap Linting"]
-    M2 --> M3["3. Expert Trace Distillation\nresearch/brill_distill.py + learner.py\nPer-Slice ID3 Trees + DD Leaf Relabeling"]
+    M1["1. Feature Engine (158 Keys)\nsrc/bid/features.py + suitc.py\nBitmasks, LTC, SuitC, conv_state, RKCB"] --> M2["2. Symbolic DSL & DecisionNet\ndecision_net.py + translator.py + diagnostics.py\nPriority + Negative Veto (~Call) + Gap Linting"]
+    M2 --> M3["3. Expert Trace Distillation\nresearch/brill_distill.py + distill_ben_dsl.py\nPer-Slice ID3 Trees + DD Leaf Relabeling"]
     M2 --> M4["4. VOI & Autonomous Flywheel\nconvention_search.py + autoloop.py + flywheel.py\nCompetitive VOI + Tiered Significance Gates"]
     M3 --> M5["5. Lockstep GPU Arena (16,800 bd/s)\nresearch/gpu_arena.py\nTensorDecisionNet + BatchedAuctionEnv + DealBundle"]
     M4 --> M5
-    M5 --> M6["6. Differentiable DSL Network (DiffDSLNet)\nsrc/bid/diff_dsl_net.py\nSTE Gradients (∇ atom_val) + BidExplanation CoT"]
-    M5 --> M7["7. GPU Joint Policy Search (JPS)\nresearch/jps_search.py + gpu_evolve_dsl.py\nDepth-2 Coupled JPS + alterReach + Empirical Bayes"]
+    M5 --> M6["6. Differentiable DSL Network (DiffDSLNet)\nsrc/bid/diff_dsl_net.py\nSTE Gradients (∇ atom_val) + 3-Seat & Cliff Heads"]
+    M5 --> M7["7. GPU Joint Policy Search (JPS)\nresearch/jps_search.py + gpu_evolve_dsl.py\nDepth-2 Coupled JPS + alterReach + Multi-League"]
     M6 --> M7
     M7 --> M8["8. DAgger Harvesting & Rule Grafting\nresearch/brill_dagger_dd.py + graft_conventions.py\nLive Trajectory Capture + DD Counterfactual Filter"]
-    M8 --> M9["9. Single-Dummy Table Search\nsrc/bid/bayesian_search.py + pidm.py + sds.py\nK-World Consistency + Rollout DD EV (E[ΔIMP])"]
+    M8 --> M9["9. Single-Dummy Table Search\nsrc/bid/bayesian_search.py + single_dummy_nn.py\nHybrid SD+DD Round-Robin IMPs + A-K Controls"]
     M2 --> M10["10. Neural CoT Student & RL\nsrc/bid/cot_model.py + mine_disagreements.py + rl_finetune.py\n6-Layer Transformer + Active Arbitrage + REINFORCE"]
 ```
 
 ---
 
-## 2. Holistic Review of All 10 Repository Methods
+## 2. Holistic Review of All 11 Repository Methods
 
-### Method 1 — 152-Feature Bitmask Hand, `SuitC`, and Sequence-Exact Convention State Engine
-- **Files**: [`src/bid/features.py`](../src/bid/features.py), [`src/bid/suitc.py`](../src/bid/suitc.py), [`research/gpu_arena.py`](../research/gpu_arena.py)
+### Method 1 — 158-Feature Bitmask Hand, `SuitC`, and Sequence-Exact Convention State Engine
+- **Files**: [`src/bid/features.py`](../src/bid/features.py), [`src/bid/suitc.py`](../src/bid/suitc.py), [`src/bid/tensor_arena.py`](../src/bid/tensor_arena.py), [`research/gpu_arena.py`](../research/gpu_arena.py)
 - **What it does**:
-  - Computes `152` canonical hand and auction features using precomputed integer suit bitmasks (`Hand.suit_masks`), splitting cleanly into ~90 static hand features (`hcp`, suit lengths, `losing_trick_count`, `quick_tricks`, `controls`, `rule20_total`, `rule_of_15`, `first_round_controls`, `second_round_controls`, `*_realsolid`, `SuitC` `long_suit_intermediates` / `short_suit_wasted_hcp`) and ~62 dynamic auction features updated in lockstep on GPU (`BatchedAuctionEnv`).
+  - Computes `158` canonical hand and auction features using precomputed integer suit bitmasks (`Hand.suit_masks`), splitting cleanly into ~90 static hand features (`hcp`, suit lengths, `losing_trick_count`, `quick_tricks`, `controls`, `rule20_total`, `rule_of_15`, `first_round_controls`, `second_round_controls`, `*_realsolid`, `SuitC` `long_suit_intermediates` / `short_suit_wasted_hcp`, `is_vulnerable`, `partner_opened`) and dynamic auction features updated in lockstep on GPU (`BatchedAuctionEnv`).
   - Integrates Gerrit van der Velde's native `bin/SuitC` solver (`SuitCSolver`) for single-dummy expected tricks, safety plays, and stopper analysis.
-  - Implements an 11-state sequence-exact convention and slam finite-state machine (`conv_state`), resolving `effective_trump`, `rkcb_keycards`, `rkcb_has_queen`, `rkcb_0314_step`, `outside_king_count`, `partner_kc_promised`, `total_partnership_keycards`, `seq_partner_hcp_min`, `combined_fit_len_est`, and explicit opponent-suit flags (`opp_bid_*`) with **0-mismatch CPU/GPU parity**.
+  - Implements an extended sequence-exact convention and slam finite-state machine (`conv_state`), resolving `effective_trump`, `rkcb_keycards`, `rkcb_has_queen`, `rkcb_0314_step`, `outside_king_count`, `partner_kc_promised`, `total_partnership_keycards`, `seq_partner_hcp_min`, `combined_fit_len_est`, and explicit opponent-suit flags (`opp_bid_*`) with **0-mismatch CPU/GPU parity**.
 - **Strengths & Limitations**: Eliminates Python dictionary overhead during GPU rollouts and fixes turn-3+ convention blindness (Jacoby `2NT` vs. natural `2NT`, RKCB `0314` keycard count). Must maintain strict CPU/GPU parity whenever new dynamic keys are added.
 
 ### Method 2 — Declarative `.dsl` Compiler, Priority/Veto `DecisionNet`, and Gap Diagnostics
@@ -66,37 +66,43 @@ flowchart TD
 ### Method 6 — Neuro-Symbolic Differentiable DSL Network (`DiffDSLNet`) with STE Gradients & 100% Explainability
 - **Files**: [`src/bid/diff_dsl_net.py`](../src/bid/diff_dsl_net.py), [`docs/DIFF_DSL_NET.md`](./DIFF_DSL_NET.md)
 - **What it does**:
-  - Compiles `.dsl` rules directly into `nn.Module` parameters: `atom_val` ($\theta_u$), `rule_atom_logits` ($W_{\text{rule}}$), `rule_prio_param`, and `rule_call_logits`, plus an auxiliary `partner_belief_net`, `value_head`, and 10-strain Double-Dummy trick predictor `dd_pred_head`.
+  - Compiles `.dsl` rules directly into `nn.Module` parameters: `atom_val` ($\theta_u$), `rule_atom_logits` ($W_{\text{rule}}$), `rule_prio_param`, and `rule_call_logits`, plus v2 auxiliary heads: 15-dim 3-seat `seat_belief_net`, `value_head`, 10-strain Double-Dummy trick predictor `dd_pred_head`, and `10 × 5` trick-cliff predictor `dd_cliff_head`.
   - In `soft=False` mode, matches `DecisionNet.best_call` with **0 mismatches**. In `soft=True` mode, replaces step gates with Straight-Through Estimator (STE) sigmoids ($\beta = 10.0$) so gradients $\nabla_{\theta_u} \mathcal{L}$ flow backward into continuous rule thresholds.
-  - Guarantees **100% explainable output** on every bid via `BidExplanation` and `.to_cot_str()`, and exports weights losslessly back to `.dsl` via `export_dsl()`.
+  - Guarantees **100% explainable output** on every bid via `BidExplanation` and `.to_cot_str()`, exports weights losslessly back to `.dsl` via `export_dsl()`, and supports bit-exact rule compaction (`compact_dsl_file`).
 
-### Method 7 — Multi-Generation GPU Joint Policy Search (`JPS`) & League Self-Play
+### Method 7 — Multi-Generation GPU Joint Policy Search (`JPS`) & Multi-League Self-Play
 - **Files**: [`research/jps_search.py`](../research/jps_search.py), [`research/gpu_evolve_dsl.py`](../research/gpu_evolve_dsl.py), [`docs/JPS_INTEGRATION.md`](./JPS_INTEGRATION.md)
 - **What it does**:
   - Solves cooperative multi-agent local optima in Bridge across 4 iterative stages per generation:
-    0. **Online Auxiliary Head Training**: Fits `partner_belief_net`, `value_head`, and `dd_pred_head` on self-play rollouts.
+    0. **Online Auxiliary Head Training**: Fits `seat_belief_net`, `value_head`, `dd_pred_head`, and `dd_cliff_head` on self-play rollouts (`cpu`/`cuda` recommended).
     1. **Depth-2 Coupled JPS + `alterReach`**: Jointly searches `(r_1 -> c_1', r_2 -> c_2')` pairs in packed GPU mega-batches using Empirical Bayes reachability shrinkage ($\frac{N}{N+\lambda} \overline{\Delta \text{IMP}}$).
     2. **STE Gradient-Guided Threshold Shifts**: Uses `compute_ste_gradient_importance` ($\nabla_{\theta_u}(-V + 0.25 H(\pi))$) to rank and refine continuous thresholds.
     3. **Mega-Batched Partner-Belief & Fit Condition Splits**: Evaluates thousands of candidate splits (`combined_hcp_min`, `combined_fit_len_est`, `opp_suit_stoppers`, `controls`, `SuitC` intermediates) via `DiffDSLNet.clone_and_split_rule`.
-  - Validates every edit against a growing **League Pool** of prior generations and external opponents across disjoint Train and Validation sets.
+  - Validates every edit against a growing **League Pool** of prior generations and external opponents (`--extra-opp`, e.g., [`system/ben_21gf_distilled.dsl`](../system/ben_21gf_distilled.dsl)) across disjoint Train and Validation sets (`--gpu-scale` is opt-in so standard CUDA runs stay fast).
 
 ### Method 8 — Interactive DAgger Harvesting & Double-Dummy Counterfactual Grafting
 - **Files**: [`research/brill_dagger.py`](../research/brill_dagger.py), [`research/brill_dagger_dd.py`](../research/brill_dagger_dd.py), [`research/graft_conventions.py`](../research/graft_conventions.py)
 - **What it does**:
   - Runs the student policy directly against live or external opponents (`BrillClient`) so training states match the exact on-policy competitive distribution, avoiding fallthrough `PASS` errors.
-  - Filters disagreement labels against exact 20-entry Double-Dummy IMPs (instead of blindly cloning suboptimal calls) and grafts high-priority convention/slam sub-trees directly into `DiffDSLNet`.
+  - Filters disagreement labels against exact 20-entry Double-Dummy IMPs and grafts ablation-gated convention/slam sub-trees directly into `DiffDSLNet` (including 12 Round-6 scaffolds in [`build_round6_scaffolds`](../research/graft_conventions.py) adding `+62` Val IMPs and `+12` IMP vs `BEN-21GF`).
   - Combined with Program 1 & 3–4, turned our 16-board match vs. live Remote Brill from **`-3.19 IMP/bd` to `+2.50 ± 1.08 IMP/bd` ($t = +2.31$)**.
 
-### Method 9 — Imperfect-Information Single-Dummy Search (`SDSScorer`, `PIDMEngine`, `BayesianSingleDummyBidder`)
-- **Files**: [`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py), [`src/bid/pidm.py`](../src/bid/pidm.py), [`src/bid/sds.py`](../src/bid/sds.py), [`src/bid/sampling.py`](../src/bid/sampling.py)
+### Method 9 — Imperfect-Information Single-Dummy Search & Neural Opening-Lead SD Evaluator
+- **Files**: [`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py), [`src/bid/single_dummy_nn.py`](../src/bid/single_dummy_nn.py), [`research/export_ben_pytorch.py`](../research/export_ben_pytorch.py), [`src/bid/pidm.py`](../src/bid/pidm.py), [`src/bid/sds.py`](../src/bid/sds.py), [`src/bid/sampling.py`](../src/bid/sampling.py)
 - **What it does**:
-  - At the bidding table, generates $K$ unseen 39-card completions consistent with auction HCP/suit-length bounds (`_infer_seat_constraints`) and vectorized `TensorDecisionNet` past-turn likelihood (`BayesianSingleDummyBidder`) or `RBMBMCSampler` (`PIDMEngine`).
-  - Rolls out top candidate calls via `BatchedAuctionEnv` / `PIDMEngine.lookahead` and evaluates exact `DDSolver` terminal IMPs, attaching quantitative EV (`sd_rollout_ev_imp`, `sd_rollout_t_stat`) directly to `BidExplanation`.
+  - At the bidding table, generates $K$ unseen 39-card completions consistent with auction HCP/suit-length bounds (`_infer_seat_constraints`), constructive A-K honor controls, `opp_dsl_or_net` debiasing, and vectorized `TensorDecisionNet` past-turn likelihood (`BayesianSingleDummyBidder`) or `RBMBMCSampler` (`PIDMEngine`).
+  - Rolls out top candidate calls via `BatchedAuctionEnv` / `PIDMEngine.lookahead` and evaluates exact posterior-weighted round-robin IMPs (`compute_weighted_round_robin_imps`) under three selectable leaf evaluators (`eval_mode`, `--bayes-mode` in [`research/team_match.py`](../research/team_match.py)): `"hybrid"` (`50%` neural Single-Dummy + `50%` DD), `"sd"` (neural opening-lead + 14-trick [`SingleDummyContractEvaluator`](../src/bid/single_dummy_nn.py) exported from `BEN` with zero `DDSolver` calls), and `"dd"` (`DDSolver` only), attaching quantitative EV (`sd_rollout_ev_imp`, `sd_rollout_t_stat`) directly to `BidExplanation`.
 
 ### Method 10 — Neural Chain-of-Thought (`CoT`) Transformer Student, Active Mining & RL Fine-Tuning
 - **Files**: [`src/bid/cot_model.py`](../src/bid/cot_model.py), [`src/bid/cot_bidder.py`](../src/bid/cot_bidder.py), [`src/bid/build_cot_dataset.py`](../src/bid/build_cot_dataset.py), [`src/bid/mine_disagreements.py`](../src/bid/mine_disagreements.py), [`src/bid/refresh_student.py`](../src/bid/refresh_student.py), [`src/bid/rl_finetune.py`](../src/bid/rl_finetune.py)
 - **What it does**:
   - Trains a 6-layer, 256-dim (~5M param) causal Transformer (`COTModel`) on symbolic rule explanations (`trace_factory.py`) with cross-entropy loss masked to post-`<sep>` reasoning + bid tokens, constrained decoding over legal bids, active disagreement arbitration (`mine_disagreements.py`), automated incumbent gating (`refresh_student.py`), and policy-gradient `REINFORCE` self-play against Double-Dummy IMP rewards (`rl_finetune.py`).
+
+### Method 11 — External Engine Benchmarks (`EPBot` / `BEN-21GF`) & Par-Swing Mining
+- **Files**: [`src/bid/epbot_adapter.py`](../src/bid/epbot_adapter.py), [`research/distill_ben_dsl.py`](../research/distill_ben_dsl.py), [`research/par_swing_miner.py`](../research/par_swing_miner.py), [`research/team_match.py`](../research/team_match.py)
+- **What it does**:
+  - Wraps external bidding engines through uniform adapters (`EPBotAdapter` for `EPBot64.dll` via Wine and [`BENPyTorchBidder`](../src/bid/epbot_adapter.py#L574) for `--ben-a` `BEN-21GF` PyTorch head-to-head team matches) plus [`research/par_swing_miner.py`](../research/par_swing_miner.py) to categorize large swings vs. Double-Dummy Par.
+  - [`research/distill_ben_dsl.py`](../research/distill_ben_dsl.py) distills PyTorch `BEN-21GF` into fast symbolic [`system/ben_21gf_distilled.dsl`](../system/ben_21gf_distilled.dsl) (`511` rules, `73.7%` unseen turn fidelity) so GPU JPS league runs (`--extra-opp`) optimize directly against `BEN`-style 2/1 auctions (`+1.7636 IMP/bd` on Held-Out `2,500`, and **`+3 IMP`** on `64`-bd PyTorch `BEN-21GF` deterministic `seed=7`).
 
 ---
 
