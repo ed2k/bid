@@ -281,7 +281,7 @@ Following Round 6 (`a0cdff4`, `1,965` rules), a `144`-board `remote_brill` diagn
 
 - **Direct H2H vs `c513e75` (`1,967`)**: **`+126 IMP`** on `Val2500` (`t=+2.90`), **`+126 IMP`** on untouched `HeldOut2500` (`+0.0504 ± 0.0190`, `t=+2.65`, `W/L/T=40/25/2435`), `-3 IMP` on `Seed7_500`.
 - **5-Opponent Tensor Arena (`HeldOut2500`, `w=0.0`)**: `brill_distilled` **`+2,733`** (`+21`), `brill_distilled_shipdd` **`+2,668`** (`+20`), `brill_gpu_evolved` **`+1,785`** (`+54`), `champion_system` **`+2,857`** (`+1.1428 ± 0.1372`, `t=+8.33`, **`+103`** over `c513e75`), `ben_21gf_distilled` **`+4,505`** (`+77`).
-- **External Engines**: **`+3` / `+32` (`hybrid`) / `+15` (`sd`) IMP** vs `64`-bd `BEN-21GF` (`seed=7`, `CONTESTED +57`), and **`-179 IMP`** (`hybrid`: `-41 / -73 / -65`, every 48-bd seed at `no significant difference (95%)`) vs `144`-bd `remote_brill`. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) Section 5.
+- **External Engines — no measurable change vs `c513e75`**: `+3` / `+32` (`hybrid`) / `+15` (`sd`) IMP vs `64`-bd `BEN-21GF` (`seed=7`; was `+3 / +25 / +4`, deltas within noise), and `-220` det / `-179` Bayes `hybrid` (`-41 / -73 / -65`) vs `144`-bd `remote_brill` (was `-215` / `-178`). The offline gain does not yet transfer to live engines. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) Sections 5.1–5.2.
 
 
 
