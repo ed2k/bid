@@ -116,6 +116,14 @@ class BayesianSingleDummyBidder:
             )
             if os.path.exists(cand_w):
                 weights_path = cand_w
+            else:
+                repo_w = os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                    "data",
+                    "diff_dsl_jps.pt",
+                )
+                if os.path.exists(repo_w):
+                    weights_path = repo_w
         if weights_path:
             self.diff_net.load_weights_if_available(weights_path)
 

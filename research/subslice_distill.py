@@ -506,11 +506,15 @@ def mine_subslice_candidate_rules(
     min_leaf_gain: float = 0.80,
     min_leaf_t: float = 1.70,
     label_imp_thresh: float = 2.0,
+    allow_doubles: bool = False,
 ) -> List[Tuple[float, DecisionNetRule, Dict[str, Any]]]:
     """Mine candidate sub-slice counterfactual rules ranked by shrunk Train IMP edge."""
     captured = collect_subslice_states(tr_bundle, cand_net, sparring_nets, max_per_slice=max_per_slice)
     proposals: List[Tuple[float, DecisionNetRule, Dict[str, Any]]] = []
-    common_probe_names = ("PASS", "X", "1NT", "2C", "2D", "2H", "2S", "2NT", "3C", "3D", "3H", "3S", "3NT", "4H", "4S", "5C", "5D")
+    if allow_doubles:
+        common_probe_names = ("PASS", "X", "1NT", "2C", "2D", "2H", "2S", "2NT", "3C", "3D", "3H", "3S", "3NT", "4H", "4S", "5C", "5D")
+    else:
+        common_probe_names = ("PASS", "1NT", "2C", "2D", "2H", "2S", "2NT", "3C", "3D", "3H", "3S", "3NT", "4H", "4S", "5C", "5D")
     common_probe_idx = [ga.CALL_TO_IDX[n] for n in common_probe_names]
 
     for sl_name in _SUBSLICE_NAMES:
@@ -519,7 +523,11 @@ def mine_subslice_candidate_rules(
             continue
         cur_counts = Counter(st["cur_c"] for st in states)
         lm_sum = torch.stack([st["lmask"] for st in states], dim=0).sum(dim=0)
-        legal_cands = [c for c in range(38) if int(lm_sum[c].item()) >= max(10, int(0.05 * len(states)))]
+        legal_cands = [
+            c for c in range(38)
+            if int(lm_sum[c].item()) >= max(10, int(0.05 * len(states)))
+            and (allow_doubles or c not in (ga.IDX_X, ga.IDX_XX))
+        ]
         # Score top plausible legal calls (current observed calls + common game/partscore/X/PASS + highest frequency)
         freq_sorted = sorted(
             legal_cands,
@@ -778,6 +786,7 @@ def gate_rules_multi_opponent(
     opp_nets: Sequence[ga.TensorDecisionNet],
     min_train_gain: float = 6.0,
     max_candidates_eval: int = 45,
+    max_opp_val_drop: float = 2.0,
 ) -> Tuple[DecisionNet, List[Tuple[DecisionNetRule, Dict[str, Any], float, float]]]:
     """Greedily accept candidate rules that strictly improve both Train and Val across all opponents."""
     dev = tr_bundle.hand_features.device
@@ -822,7 +831,8 @@ def gate_rules_multi_opponent(
 
         val_res = [_sparse_rule_delta_sum(val_bundle, cand_t, opp, rec, new_r_idx) for opp, rec in zip(opp_nets, val_recs)]
         val_gain = sum(d for d, _ in val_res) / n_opps
-        if val_gain <= 0.0:
+        min_opp_val = min(d for d, _ in val_res)
+        if val_gain <= 0.0 or min_opp_val < -max_opp_val_drop:
             continue
 
         cur_rules.append(rule_c)
@@ -857,6 +867,8 @@ def main() -> int:
     ap.add_argument("--out-dsl", default="system/brill_jps_diff.dsl")
     ap.add_argument("--max-per-slice", type=int, default=1600)
     ap.add_argument("--min-train-gain", type=float, default=6.0)
+    ap.add_argument("--allow-x", action="store_true")
+    ap.add_argument("--max-opp-val-drop", type=float, default=2.0)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -873,13 +885,14 @@ def main() -> int:
     opp_bd = ga.TensorDecisionNet.from_dsl("system/brill_distilled.dsl", device=dev)
     opp_ship = ga.TensorDecisionNet.from_dsl("system/brill_distilled_shipdd.dsl", device=dev)
     opp_ev = ga.TensorDecisionNet.from_dsl("system/brill_gpu_evolved.dsl", device=dev)
+    opp_champ = ga.TensorDecisionNet.from_dsl("system/champion_system.dsl", device=dev)
     opp_ben = ga.TensorDecisionNet.from_dsl("system/ben_21gf_distilled.dsl", device=dev)
     sparring = [opp_bd, opp_ev, opp_ben]
-    league = [opp_start, opp_bd, opp_ship, opp_ev, opp_ben]
+    league = [opp_start, opp_bd, opp_ship, opp_ev, opp_champ, opp_ben]
 
     print(f"Mining Track 1 sub-slice counterfactual candidates on {args.dsl} [{dev}]...", flush=True)
     proposals = mine_subslice_candidate_rules(
-        tr_b, cand_t, sparring, max_per_slice=args.max_per_slice
+        tr_b, cand_t, sparring, max_per_slice=args.max_per_slice, allow_doubles=args.allow_x
     )
     if not proposals:
         # Retry once with relaxed tree split floor while keeping Val > 0 strict gate unchanged
@@ -895,11 +908,18 @@ def main() -> int:
             min_leaf_gain=0.55,
             min_leaf_t=1.50,
             label_imp_thresh=1.5,
+            allow_doubles=args.allow_x,
         )
 
     print(f"Candidate rules extracted: {len(proposals)}. Running Train/Val multi-opponent gate...", flush=True)
     out_net, accepted = gate_rules_multi_opponent(
-        base_py, proposals, tr_b, val_b, league, min_train_gain=args.min_train_gain
+        base_py,
+        proposals,
+        tr_b,
+        val_b,
+        league,
+        min_train_gain=args.min_train_gain,
+        max_opp_val_drop=args.max_opp_val_drop,
     )
     tot_tr = sum(x[2] for x in accepted)
     tot_val = sum(x[3] for x in accepted)

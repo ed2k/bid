@@ -103,3 +103,21 @@ All benchmark evaluations below were run after compacting `system/brill_jps_diff
 | **vs. `remote_brill`** (`seed=42`, untouched) | `48` bds | `-96` (`det`) | `-136 IMP` (`Brill +2.83`, `t=+3.29`) | **`-89 IMP`** (`hybrid`: `Brill +1.85`, `t=+2.32`) | **`+47 IMP`** over `HEAD det` (`CONTESTED -131 -> -84`) |
 | **vs. `remote_brill`** (`seed=99`, untouched) | `48` bds | `-75` (`det`) / `-65` (`hybrid`) | `-116 IMP` (`Brill +2.42`, `t=+2.61`) | **`-88 IMP`** (`hybrid`: `Brill +1.83`, `t=+2.27`) | **`+28 IMP`** over `HEAD det` (`CONTESTED -110 -> -77`) |
 | **`remote_brill` Total** (`seed=7, 42, 99`) | `144` bds | `-220 IMP` (`det`) | `-336 IMP` (`det`) | **`-250 IMP`** (`hybrid`) | Bayes gains **`+86 IMP`** over `HEAD det`, still `-30 IMP` vs `a0cdff4 det` due to Track 1 competitive `X` rules tuned on offline league |
+
+### 4.3 Post-Track-1 Ablation: Isolating Track 3 & Pruning Double-Dummy `X` Overfitting
+
+Per-rule sparse attribution on `Val2500` showed that `research/subslice_distill.py` originally lacked [`system/champion_system.dsl`](../system/champion_system.dsl) in its league, allowed `X`/`XX` in ID3 relabeling (`common_probe_names` / `legal_cands`), and gated only on multi-opponent mean `val_gain > 0.0`. That let `7` Double-Dummy penalty `X` rules (notably paired `T1_S10_comp_game_lvl3_P2_X` + `P3_X` doubling competitive `3NT`, `-909 IMP` combined vs. `champion_system.dsl`) plus unvetted aggressive calls regress live play.
+
+We updated [`research/subslice_distill.py`](../research/subslice_distill.py) (`--allow-x` default off, `--max-opp-val-drop 2.0`, `champion_system.dsl` added to `league`) and [`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py) (repo-root `data/diff_dsl_jps.pt` fallback), selected winner **`A3`** strictly on disjoint validation (`seed=305` + `Val2500`, without touching `HeldOut2500` or `seed=7, 42, 99`), adopted `A3` (`1,967` rules: `a0cdff4` + `T1_S08_resp_vs_interference_P3_2S` + `T1_S07_advancer_over_x_P1_PASS`) into [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl), and recalibrated [`data/diff_dsl_jps.pt`](../data/diff_dsl_jps.pt) on CPU (`160` steps, `n_decisions=38,661`, `belief_mse=0.012565`, `val_mse=0.221359`, `dd_mse=0.043654`, `cliff_bce=0.337822`):
+
+| Candidate DSL | `Val2500` `sum5` / `champion` | `HeldOut2500` vs `champion_system` | `seed=305` Bayes (`Brill 32` + `BEN 64`) | `BEN-21GF` (`seed=7`, 64 bds) `det` / `hybrid` / `sd` | `remote_brill` (`seed=7 / 42 / 99`, 144 bds) `det` | `remote_brill` (`seed=7 / 42 / 99`, 144 bds) `Bayes hybrid` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`a0cdff4` (`1,965` base) / `A1` (+Track 3)** | `+15,877` / `+2,614` | `+2,737` | `-58 + -84 = -142` | `+3` / **`+25`** / **`+4`** | `-49 / -96 / -75` (`-220`) | `-55 / -76 / -52` (**`-183`**, `+37`) |
+| **`242f3e8` (`1,979` unvetted Track 1)** | `+16,210` / `+1,688` | `+2,005` | `-69 + -88 = -157` | `-19` / **`+42`** / **`+6`** | `-84 / -136 / -116` (`-336`) | `-73 / -89 / -88` (`-250`, `+86`) |
+| **`A2` (`1,972` `no_T1_X`)** | `+15,958` / `+2,316` | `+2,614` | `-60 + -72 = -132` | **`+3`** / **`+25`** / — | `-49 / -87 / -87` (`-223`) | `-55 / -67 / -64` (**`-186`**, `+64` vs `242f3e8` Bayes) |
+| **`A3` (`1,967` vetted `HEAD`)** *(Adopted)* | **`+16,157`** / **`+2,682`** | **`+2,754`** | `-58 + -84 = -142` | **`+3`** / **`+25`** / **`+4`** | **`-49 / -91 / -75` (`-215`)** | **`-55 / -71 / -52` (`-178`, all 3 NS)** |
+
+**Ablation Takeaways**:
+- Removing the 7 Double-Dummy `X` rules (`242f3e8 -> A2`) recovered **`+113 IMP`** deterministic and **`+64 IMP`** Bayes across `144` `remote_brill` boards, plus `+609 IMP` vs `champion_system` on `HeldOut2500`.
+- `A3` (`1,967` rules) achieves the best overall external and `champion_system` balance: **`-178 IMP`** vs `remote_brill` (`+42 IMP` better than `a0cdff4`'s `-220` and `+72 IMP` better than `242f3e8` Bayes, with every 48-board seed at `no significant difference (95%)`), **`+25 IMP`** (`hybrid`) / **`+4 IMP`** (`sd`) vs `BEN-21GF`, **`+2,754 IMP`** vs `champion_system` on `HeldOut2500`, and **`+4,428 IMP`** vs `ben_21gf_distilled`.
+

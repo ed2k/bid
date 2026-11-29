@@ -516,9 +516,42 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         self.assertFalse(tm.contested(uncont_h, Seat.NORTH) or tm.contested(uncont_h, Seat.NORTH))
         self.assertTrue(tm.contested(uncont_h, Seat.NORTH) or tm.contested(cont_h, Seat.NORTH))
 
+        from bid.decision_net import DecisionNet, DecisionNetRule, RuleCondition
+
         final_net = load_decision_net_dsl(jps_dsl)
         self.assertGreaterEqual(len([r for r in final_net.rules if r.priority >= 900]), 61)
-        self.assertGreaterEqual(len([r for r in final_net.rules if r.rule_id.startswith("T1_")]), 10)
+        self.assertEqual(len([r for r in final_net.rules if r.rule_id.startswith("T1_") and str(r.call) == "X"]), 0)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.rule_id.startswith("T1_")]), 2)
+
+        # Verify Track 1 per-opponent non-regression gate rejects rules hurting one opponent
+        bad_rule = DecisionNetRule(
+            "UT_BAD_OPP_DROP",
+            Call(CallType.BID, 2, Strain.CLUBS),
+            [RuleCondition("hcp", ">=", 0)],
+            priority=450,
+            is_negative=False,
+        )
+        orig_delta = ssd._sparse_rule_delta_sum
+        fake_seq = iter([
+            (40.0, torch.empty(0, dtype=torch.long)),
+            (40.0, torch.empty(0, dtype=torch.long)),
+            (30.0, torch.empty(0, dtype=torch.long)),
+            (-15.0, torch.empty(0, dtype=torch.long)),
+        ])
+        ssd._sparse_rule_delta_sum = lambda *a, **kw: next(fake_seq)
+        try:
+            _, acc_bad = ssd.gate_rules_multi_opponent(
+                final_net,
+                [(1.0, bad_rule, {"n_leaf": 20, "n_changed": 10, "t_stat": 2.0})],
+                self.bundle,
+                self.bundle,
+                [t_net, t_net],
+                min_train_gain=1.0,
+                max_opp_val_drop=2.0,
+            )
+            self.assertEqual(len(acc_bad), 0)
+        finally:
+            ssd._sparse_rule_delta_sum = orig_delta
 
 
 if __name__ == "__main__":
