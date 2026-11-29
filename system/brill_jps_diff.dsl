@@ -1,4 +1,4 @@
-# Exported from DiffDSLNet (brill_jps_diff) — 1967 active rules
+# Exported from DiffDSLNet (brill_jps_diff) — 1978 active rules
 
 RULE BD_open_uncont_P0:
   PRIORITY: 10
@@ -29016,3 +29016,184 @@ RULE T1_S07_advancer_over_x_P1_PASS:
   CONDITION: partner_opened == False
   CONDITION: unbid_major_unstopped > 0.5
   CONDITION: third_longest_len > 2.5
+
+RULE BR_COMP_2H_2S_2_0_0:
+  PRIORITY: 464
+  CALL: 2S
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '2H'
+  CONDITION: opp_last_call == '2H'
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: spade_len >= 5
+  CONDITION: opp_bid_count == 1
+  CONDITION: my_side_bid_count == 0
+  CONDITION: competition_level == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: total_points >= 12
+
+RULE BR_COMP_2H_2NT_3_1_0:
+  PRIORITY: 485
+  CALL: 2NT
+  CONDITION: is_opening == False
+  CONDITION: hcp <= 18.0
+  CONDITION: opening_bid == '2H'
+  CONDITION: opp_last_call == '2H'
+  CONDITION: hcp >= 15
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: opp_bid_count == 1
+  CONDITION: my_side_bid_count == 0
+  CONDITION: competition_level == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: h_stopper >= 2
+
+RULE BR_COMP_2S_2NT_1_1_0:
+  PRIORITY: 485
+  CALL: 2NT
+  CONDITION: is_opening == False
+  CONDITION: hcp <= 18.0
+  CONDITION: opening_bid == '2S'
+  CONDITION: opp_last_call == '2S'
+  CONDITION: hcp >= 15
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: opp_bid_count == 1
+  CONDITION: my_side_bid_count == 0
+  CONDITION: competition_level == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: s_stopper >= 2
+
+RULE BR_COMP_1D_1H_PASS_1S_1_1_0:
+  PRIORITY: 477
+  CALL: 1S
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '1D'
+  CONDITION: partner_last_call == '1H'
+  CONDITION: opp_last_call == '1D'
+  CONDITION: hcp >= 8
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: spade_len >= 5
+  CONDITION: opp_bid_count == 1
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: competition_level == 2
+  CONDITION: passes_since_last_bid == 1
+
+RULE BR_COMP_1H_1S_1NT_1_1_0:
+  PRIORITY: 465
+  CALL: 1NT
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '1H'
+  CONDITION: partner_last_call == '1H'
+  CONDITION: opp_last_call == '1S'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: hcp >= 7
+  CONDITION: opp_bid_count == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: s_stopper >= 2
+  CONDITION: my_side_bid_count == 1
+  CONDITION: competition_level == 2
+  CONDITION: hcp < 10
+
+RULE BR_COMP_1H_1S_PASS_2S_7_0_0:
+  PRIORITY: 471
+  CALL: 2S
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '1H'
+  CONDITION: partner_last_call == '1S'
+  CONDITION: opp_last_call == '1H'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: spade_len >= 5
+  CONDITION: opp_bid_count == 1
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: competition_level == 2
+  CONDITION: passes_since_last_bid == 1
+  CONDITION: hcp >= 3
+
+RULE BR_COMP_2S_3H_4_0_0:
+  PRIORITY: 465
+  CALL: 3H
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '2S'
+  CONDITION: opp_last_call == '2S'
+  CONDITION: heart_len >= 6
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: hcp >= 13
+  CONDITION: opp_bid_count == 1
+  CONDITION: my_side_bid_count == 0
+  CONDITION: competition_level == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: hcp <= 19
+
+RULE BR_COMP_1C_1D_X_2D_8_0_0:
+  PRIORITY: 463
+  CALL: 2D
+  CONDITION: is_opening == False
+  CONDITION: partner_last_call == '1D'
+  CONDITION: opening_bid == '1C'
+  CONDITION: opp_last_call == '1C'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: diamond_len >= 3
+  CONDITION: opp_bid_count == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: competition_level == 3
+  CONDITION: total_points <= 9
+  CONDITION: total_points >= 7
+
+RULE BR_COMP_1D_1H_2C_3_0_0:
+  PRIORITY: 473
+  CALL: 2C
+  CONDITION: is_opening == False
+  CONDITION: partner_last_call == '1D'
+  CONDITION: opening_bid == '1D'
+  CONDITION: opp_last_call == '1H'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: club_len >= 5
+  CONDITION: hcp >= 9
+  CONDITION: opp_bid_count == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: competition_level == 2
+
+RULE BR_COMP_1S_2S_3S_5_0_0:
+  PRIORITY: 468
+  CALL: 3S
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '1S'
+  CONDITION: partner_last_call == '1S'
+  CONDITION: opp_last_call == '2S'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: spade_len >= 3
+  CONDITION: opp_bid_count == 1
+  CONDITION: passes_since_last_bid == 0
+  CONDITION: my_first_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: competition_level == 2
+  CONDITION: total_points <= 10
+  CONDITION: total_points >= 8
+
+RULE BR_COMP_1D_2H_2S_PASS_3S_4_1_0:
+  PRIORITY: 465
+  CALL: 3S
+  CONDITION: is_opening == False
+  CONDITION: opening_bid == '1D'
+  CONDITION: opp_last_call == '2H'
+  CONDITION: partner_last_call == '2S'
+  CONDITION: my_last_call == '1D'
+  CONDITION: spade_len >= 3
+  CONDITION: opp_bid_count == 1
+  CONDITION: passes_since_last_bid == 1
+  CONDITION: competition_level == 3
+  CONDITION: my_side_bid_count == 2
+  CONDITION: my_first_call == '1D'

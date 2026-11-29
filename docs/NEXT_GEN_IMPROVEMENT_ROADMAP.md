@@ -121,3 +121,37 @@ We updated [`research/subslice_distill.py`](../research/subslice_distill.py) (`-
 - Removing the 7 Double-Dummy `X` rules (`242f3e8 -> A2`) recovered **`+113 IMP`** deterministic and **`+64 IMP`** Bayes across `144` `remote_brill` boards, plus `+609 IMP` vs `champion_system` on `HeldOut2500`.
 - `A3` (`1,967` rules) achieves the best overall external and `champion_system` balance: **`-178 IMP`** vs `remote_brill` (`+42 IMP` better than `a0cdff4`'s `-220` and `+72 IMP` better than `242f3e8` Bayes, with every 48-board seed at `no significant difference (95%)`), **`+25 IMP`** (`hybrid`) / **`+4 IMP`** (`sd`) vs `BEN-21GF`, **`+2,754 IMP`** vs `champion_system` on `HeldOut2500`, and **`+4,428 IMP`** vs `ben_21gf_distilled`.
 
+---
+
+## 5. Round 8: Single-Dummy Bundle Blending, Competitive Brill Harvesting, Neural Opponent Prior & Bayesian Gating
+
+Following `c513e75` (`1,967` rules), we executed four Round-8 tracks aimed at aligning offline GPU optimization with Single-Dummy table realism, expanding high-leverage competitive coverage from live Brill rulebooks, and providing neural/constraint priors for Bayesian search:
+
+1. **SD-Blended Tensor Arena + Multi-Opponent Non-Regression (`SD-Subslice` & `SD-JPS`)**:
+   - Added [`SingleDummyContractEvaluator.precompute_bundle_sd_trick_probs`](../src/bid/single_dummy_nn.py), [`DealBundle.sd_trick_probs` / `eval_sd_weight`](../src/bid/tensor_arena.py), [`BatchedAuctionEnv.terminal_ns_scores`](../src/bid/tensor_arena.py), and [`research/build_sd_bundle.py`](../research/build_sd_bundle.py) (`data/colab_bundle_r5_strat.pt` `(10000, 4, 5, 14)` and `data/colab_bundle_500.pt` `(500, 4, 5, 14)` in `float16`, row sums `[0.9996, 1.0004]`), plus `--sd-weight` and `--max-opp-val-drop` across [`research/subslice_distill.py`](../research/subslice_distill.py) and [`research/jps_search.py`](../research/jps_search.py).
+2. **Depth-1..4 Competitive Brill Rule Harvesting & Sound Constraint Table ([`research/brill_to_dsl.py`](../research/brill_to_dsl.py), [`research/brill_comp_harvest.py`](../research/brill_comp_harvest.py))**:
+   - Extended `brill_to_dsl.py` with `BOOLS` (`ruleof15`, `favorable`, `unfavorable`, `vulnerable`, `balancing`, `competitive`), `allow_approx`, and `auction_context_exact` (`len 1..4`).
+   - Queried `220` depth-1..4 competitive prefixes from Brill, compiled `1,034` sound range bounds in [`system/brill_comp_constraints.json`](../system/brill_comp_constraints.json), translated `2,048` non-`X`/`XX` rules, and accepted **`11` `BR_COMP_*` rules** across all 6 opponents (`0.5 SD + 0.5 DD`, `max_opp_val_drop=2.0`) -> candidate `after_t1` (`1,978` rules).
+3. **Batched PyTorch `OpponentPolicyNet` Prior ([`src/bid/opp_policy_nn.py`](../src/bid/opp_policy_nn.py), [`research/train_opp_prior.py`](../research/train_opp_prior.py))**:
+   - Trained `OpponentPolicyNet` (`158` features + `8` recent calls + `2` opponent styles) on CPU (`736.0s`) over `997` live `Remote Brill`, `2,124` live `BEN-21GF`, and `30,000` distilled rows (`weighted_ce: 1.2989 -> 0.7643`; held-out live `top1`/`top3`: Brill `0.626`/`0.864`, BEN `0.618`/`0.804`) -> gitignored `data/opp_policy_prior.pt`.
+4. **Disjoint `Val2500` + `seed=305` Gating & Early-Competitive Bayesian Search Sweep ([`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py))**:
+   - While `SD-Subslice` (`+7` rules) + Colab `T4` Round-8 `SD-JPS` (`diff-dsl-jps-r8`, `130` threshold refinements -> `r8_cand`, `1,985` rules) pushed offline `Val2500 sum5` to `+16,562` (`champion=+2,943`), strict disjoint **`seed=305` gating** (`32b remote_brill + 64b BEN-21GF`) caught offline overfitting (`r8_cand` regressed to `sum96 = -156`, **REJECTED**), whereas **`after_t1` (`1,978` rules) won cleanly** (`Val2500 sum5 = +16,435`, `champion = +2,807`; `seed=305` `sum96 = -133 -> -127` after CPU head recalibration vs `c513e75`'s `-142`, **ADOPTED**).
+   - Recalibrated [`data/diff_dsl_jps.pt`](../data/diff_dsl_jps.pt) on CPU (`160` steps, `n_decisions=38,819`, `belief_mse=0.012591`, `val_mse=0.217082`, `dd_mse=0.042928`, `cliff_bce=0.337034`).
+   - On `seed=305`, the `BayesianSingleDummyBidder` feature sweep measured `S0` (baseline Stage A/B hybrid) `= -127` (`Brill=-46, BEN=-81`) vs `S1` (`+comp_constraints + opp_nn`) `= -135` (`-46 / -89`), `S2` (`+early_comp_search`) `= -137` (`-53 / -84`), and `S3` (`+opp_nn_rollout`) `= -137` (`-55 / -82`). Per strict `seed=305` gating, **`S0` defaults remain pinned (`False`)** while all 4 Round-8 Bayesian features stay implemented & unit-tested behind opt-in flags.
+
+### 5.1 Untouched Final Benchmark (`c513e75` `1,967` Rules -> `HEAD` `1,978` Rules, `56/56` Tests OK)
+
+| Evaluation Slice / Opponent | Sample / Split | `c513e75` (`1,967`) | `HEAD` (`1,978`) | Net Delta (`HEAD - c513e75`) |
+| :--- | :---: | :--- | :--- | :--- |
+| **Direct H2H `HEAD` vs `c513e75`** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `—` | **`+126`** (`t=+2.90`) / **`+126`** (`t=+2.65`) / `-3` (`t=-0.14`) | **`+126 IMP`** (`W/L/T=40/25/2435` on untouched `HeldOut2500`) |
+| **Direct H2H `HEAD` vs `a0cdff4`** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `Val +69, Held +8, S7 -19` | **`+195`** (`t=+3.62`) / **`+134`** (`t=+2.58`) / `-22` (`t=-0.88`) | **`+126 IMP`** vs `a0cdff4` on `HeldOut2500` |
+| **5-Opp Tensor Arena (`HeldOut2500`, `brill_distilled`)** | `2,500` | `+2,712 IMP` (`+1.0848`) | **`+2,733 IMP`** (`+1.0932`, `t=+10.92`) | **`+21 IMP`** |
+| **5-Opp Tensor Arena (`HeldOut2500`, `brill_distilled_shipdd`)** | `2,500` | `+2,648 IMP` (`+1.0592`) | **`+2,668 IMP`** (`+1.0672`, `t=+11.08`) | **`+20 IMP`** |
+| **5-Opp Tensor Arena (`HeldOut2500`, `brill_gpu_evolved`)** | `2,500` | `+1,731 IMP` (`+0.6924`) | **`+1,785 IMP`** (`+0.7140`, `t=+7.90`) | **`+54 IMP`** |
+| **5-Opp Tensor Arena (`HeldOut2500`, `champion_system`)** | `2,500` | `+2,754 IMP` (`+1.1016`, `t=+8.03`) | **`+2,857 IMP`** (`+1.1428 ± 0.1372`, `t=+8.33`) | **`+103 IMP`** |
+| **5-Opp Tensor Arena (`HeldOut2500`, `ben_21gf_distilled`)** | `2,500` | `+4,428 IMP` (`+1.7712`) | **`+4,505 IMP`** (`+1.8020`, `t=+16.80`) | **`+77 IMP`** |
+| **vs. PyTorch `BEN-21GF`** (`seed=7`: `det` / `hybrid` / `sd`) | `64` bds each | `+3` / `+25` / `+4` | **`+3`** / **`+32`** (`CONTESTED +57`) / **`+15`** | **`+0` / `+7` / `+11 IMP`** |
+| **vs. `remote_brill`** (`seed=7 / 42 / 99` deterministic) | `144` bds | `-49 / -91 / -75` (`-215`) | `-49 / -91 / -80` (`-220`) | `-5 IMP` (`seed=99`) |
+| **vs. `remote_brill`** (`seed=7 / 42 / 99` `--bayes-b hybrid`) | `144` bds | `-55 / -71 / -52` (`-178`) | **`-41 / -73 / -65` (`-179`, all 3 NS)** | **`+14 IMP`** on `seed=7` (`-1` total; all 3 NS) |
+
+

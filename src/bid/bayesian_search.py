@@ -13,6 +13,7 @@ Combines `DiffDSLNet` symbolic rule candidates with:
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import random
@@ -25,6 +26,7 @@ from bid.dds import DDSolver
 from bid.decision_net import DecisionNet
 from bid.diff_dsl_net import AtomTrace, BidExplanation, DiffDSLNet
 from bid.epbot_adapter import EPBotAdapter, hand_satisfies_rkcb
+from bid.opp_policy_nn import OpponentPolicyNet, extract_recent_calls
 from bid.single_dummy_nn import SingleDummyContractEvaluator
 from bid.eval_vs_dds import load_decision_net_dsl, parse_call
 from bid.features import BridgeFeatures
@@ -97,6 +99,10 @@ class BayesianSingleDummyBidder:
         epbot_adapter: Optional[EPBotAdapter] = None,
         eval_mode: str = "hybrid",
         sd_weights_path: Optional[str] = None,
+        use_comp_constraints: bool = False,
+        use_opp_nn: bool = False,
+        opp_nn_rollout: bool = False,
+        enable_early_comp_search: bool = False,
     ):
         if isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net
@@ -133,13 +139,30 @@ class BayesianSingleDummyBidder:
         self.opp_t_net: Optional[ga.TensorDecisionNet] = None
         self.opp_t_nets: List[ga.TensorDecisionNet] = []
         self._active_opp_t_net: Optional[ga.TensorDecisionNet] = None
+        self._opp_mode: Optional[str] = None
+        self._active_opp_style: int = 0
+        self.use_comp_constraints = bool(use_comp_constraints)
+        self.use_opp_nn = bool(use_opp_nn)
+        self.opp_nn_rollout = bool(opp_nn_rollout)
+        self.enable_early_comp_search = bool(enable_early_comp_search)
         self.set_opponent(opp_dsl_or_net)
+        repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.comp_constraints: Dict[str, Dict[str, Any]] = {}
+        if self.use_comp_constraints:
+            cand_cc = os.path.join(repo_dir, "system", "brill_comp_constraints.json")
+            if os.path.exists(cand_cc):
+                with open(cand_cc, "r") as fh:
+                    self.comp_constraints = json.load(fh)
+        self.opp_nn: Optional[OpponentPolicyNet] = None
+        if self.use_opp_nn and self._opp_mode in ("auto", "brill", "ben"):
+            cand_nn = os.path.join(repo_dir, "data", "opp_policy_prior.pt")
+            if os.path.exists(cand_nn):
+                self.opp_nn = OpponentPolicyNet.from_checkpoint(cand_nn, device=self.device)
         self.epbot = epbot_adapter or EPBotAdapter()
         if eval_mode not in ("hybrid", "sd", "dd"):
             raise ValueError(f"Unsupported eval_mode={eval_mode!r}; expected 'hybrid', 'sd', or 'dd'")
         self.eval_mode = eval_mode
         if sd_weights_path is None:
-            repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             cand_sd = os.path.join(repo_dir, "data", "ben_sd_lead.pt")
             if os.path.exists(cand_sd):
                 sd_weights_path = cand_sd
@@ -160,9 +183,11 @@ class BayesianSingleDummyBidder:
     def set_opponent(self, opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]]) -> None:
         """Configure opponent prior policy (or `'auto'` multi-opponent pool) for LHO/RHO replay & rollouts."""
         self.opp_t_nets = []
+        self._opp_mode = None
         if opp_dsl_or_net is None:
             self.opp_t_net = None
         elif isinstance(opp_dsl_or_net, str) and opp_dsl_or_net.lower() == "auto":
+            self._opp_mode = "auto"
             repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             for fname in ("brill_distilled.dsl", "ben_21gf_distilled.dsl"):
                 p = os.path.join(repo_dir, "system", fname)
@@ -179,16 +204,23 @@ class BayesianSingleDummyBidder:
             self.opp_t_nets = [t_o]
             self.opp_t_net = t_o
         else:
+            bname = os.path.basename(str(opp_dsl_or_net)).lower()
+            if "brill" in bname:
+                self._opp_mode = "brill"
+            elif "ben" in bname:
+                self._opp_mode = "ben"
             opp_net = load_decision_net_dsl(opp_dsl_or_net)
             t_o = ga.TensorDecisionNet(opp_net, device=self.device)
             self.opp_t_nets = [t_o]
             self.opp_t_net = t_o
         self._active_opp_t_net = self.opp_t_net
+        self._active_opp_style = 1 if self._opp_mode == "ben" else 0
 
     @staticmethod
     def _infer_seat_constraints(
         history: Sequence[Call],
         dealer: Seat,
+        comp_constraints: Optional[Dict[str, Any]] = None,
     ) -> Dict[Seat, Dict[str, Any]]:
         """Infer conservative HCP bounds and minimum suit lengths for each seat from `history`."""
         cons: Dict[Seat, Dict[str, Any]] = {
@@ -272,6 +304,22 @@ class BayesianSingleDummyBidder:
                 if st != Strain.NT:
                     opp_suits_by_side[side].add(st_idx)
 
+            if comp_constraints and call.type != CallType.PASS:
+                p_toks = [str(c) for c in history[:idx]]
+                while p_toks and p_toks[0] == "PASS":
+                    p_toks.pop(0)
+                if p_toks:
+                    entry = comp_constraints.get(f"{'-'.join(p_toks)}|{str(call)}")
+                    if entry is not None:
+                        cand_lo = max(sc["hcp_lo"], int(entry.get("hcp_lo", 0)) - 1)
+                        cand_hi = min(sc["hcp_hi"], int(entry.get("hcp_hi", 37)) + 1)
+                        if cand_lo <= cand_hi:
+                            sc["hcp_lo"] = cand_lo
+                            sc["hcp_hi"] = cand_hi
+                        e_mins = entry.get("min_len", (0, 0, 0, 0))
+                        for su_i in range(4):
+                            sc["min_len"][su_i] = max(sc["min_len"][su_i], int(e_mins[su_i]))
+
         return cons
 
     @staticmethod
@@ -353,7 +401,11 @@ class BayesianSingleDummyBidder:
             my_seat.partner,
             Seat((my_seat.value + 3) % 4),
         ]
-        cons = self._infer_seat_constraints(history, dealer)
+        cons = self._infer_seat_constraints(
+            history,
+            dealer,
+            comp_constraints=(self.comp_constraints if self.use_comp_constraints else None),
+        )
         rkcb_cons = self.epbot.extract_rkcb_constraints(history, my_seat, dealer)
 
         # Build prior expected HCP [3] & shape [3, 4] from symbolic constraints + calibrated 3-seat belief net
@@ -463,6 +515,13 @@ class BayesianSingleDummyBidder:
         opp_nonpass_score = [0.0 for _ in range(max(1, n_opp_models))]
         partner_turns = 0
         opp_turns = 0
+        use_nn = self.use_opp_nn and self.opp_nn is not None and self._opp_mode in ("auto", "brill", "ben")
+        nn_styles = ([0, 1] if self._opp_mode == "auto" else ([0] if self._opp_mode == "brill" else [1])) if use_nn else []
+        nn_hits_by_style: Dict[int, torch.Tensor] = {
+            s_id: torch.zeros(len(shortlist), dtype=torch.float32, device=self.device)
+            for s_id in nn_styles
+        }
+        nn_nonpass: Dict[int, float] = {s_id: 0.0 for s_id in nn_styles}
 
         for actual_call in history[:MAX_AUCTION_CALLS]:
             X_t, seat_t = env.build_features()
@@ -471,31 +530,44 @@ class BayesianSingleDummyBidder:
             act_code = ga.CALL_TO_IDX.get(str(actual_call), ga.IDX_PASS)
             if turn_s != my_seat.value:
                 is_partner_turn = turn_s == my_seat.partner.value
-                if is_partner_turn or n_opp_models == 0:
+                if is_partner_turn:
                     cand_mask, best_c = self.t_net.call_scores(X_t, lmask_t)
                     step_hit = torch.where(
                         best_c == act_code,
                         torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
                         (cand_mask[:, act_code] > 0.5).to(torch.float32) * 0.45,
                     )
-                    if is_partner_turn:
-                        partner_hits = partner_hits + step_hit
-                        partner_turns += 1
-                    else:
-                        opp_hits_list[0] = opp_hits_list[0] + step_hit
-                        opp_turns += 1
+                    partner_hits = partner_hits + step_hit
+                    partner_turns += 1
                 else:
-                    for m_i, opp_net_m in enumerate(cand_opp_nets):
-                        cand_mask, best_c = opp_net_m.call_scores(X_t, lmask_t)
+                    opp_turns += 1
+                    if n_opp_models == 0:
+                        cand_mask, best_c = self.t_net.call_scores(X_t, lmask_t)
                         step_hit = torch.where(
                             best_c == act_code,
                             torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
                             (cand_mask[:, act_code] > 0.5).to(torch.float32) * 0.45,
                         )
-                        opp_hits_list[m_i] = opp_hits_list[m_i] + step_hit
-                        if act_code != ga.IDX_PASS:
-                            opp_nonpass_score[m_i] += float(step_hit.mean().item())
-                    opp_turns += 1
+                        opp_hits_list[0] = opp_hits_list[0] + step_hit
+                    else:
+                        for m_i, opp_net_m in enumerate(cand_opp_nets):
+                            cand_mask, best_c = opp_net_m.call_scores(X_t, lmask_t)
+                            step_hit = torch.where(
+                                best_c == act_code,
+                                torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
+                                (cand_mask[:, act_code] > 0.5).to(torch.float32) * 0.45,
+                            )
+                            opp_hits_list[m_i] = opp_hits_list[m_i] + step_hit
+                            if act_code != ga.IDX_PASS:
+                                opp_nonpass_score[m_i] += float(step_hit.mean().item())
+                    if use_nn and self.opp_nn is not None:
+                        rc_t = extract_recent_calls(env, hist_len=self.opp_nn.hist_len)
+                        for s_id in nn_styles:
+                            nn_p, _ = self.opp_nn.predict_probs(X_t, lmask_t, rc_t, style_id=s_id)
+                            nn_step = nn_p[:, act_code].clamp(0.02, 1.0).sqrt()
+                            nn_hits_by_style[s_id] = nn_hits_by_style[s_id] + nn_step
+                            if act_code != ga.IDX_PASS:
+                                nn_nonpass[s_id] += float(nn_step.mean().item())
             step_c = torch.full((len(shortlist),), act_code, dtype=torch.long, device=self.device)
             env.step(step_c)
 
@@ -509,6 +581,13 @@ class BayesianSingleDummyBidder:
         else:
             self._active_opp_t_net = None
             opp_hits = opp_hits_list[0]
+
+        if use_nn and nn_styles and opp_turns > 0:
+            best_st = max(nn_styles, key=lambda s_id: (nn_nonpass[s_id], float(nn_hits_by_style[s_id].mean().item())))
+            self._active_opp_style = best_st
+            opp_hits = 0.5 * opp_hits + 0.5 * nn_hits_by_style[best_st]
+        else:
+            self._active_opp_style = 1 if self._opp_mode == "ben" else 0
 
         denom = max(1.0, float(2 * partner_turns + opp_turns))
         consistency = (2.0 * partner_hits + opp_hits) / denom
@@ -612,9 +691,21 @@ class BayesianSingleDummyBidder:
                     dd_slam_alert = True
 
         comp_search_lvl2 = opps_bid and last_lvl == 2 and (comb_fit >= 8 or hcp >= 12)
+        early_comp = (
+            self.enable_early_comp_search
+            and opps_bid
+            and last_lvl in (1, 2)
+            and (
+                hcp >= 10
+                or comb_fit >= 8
+                or (bool(feats.get("is_balancing", False)) and hcp >= 9)
+                or bool(feats.get("is_unusual_2nt_shape", False))
+            )
+        )
         if is_open or (
             last_lvl <= 2
             and not comp_search_lvl2
+            and not early_comp
             and not bool(feats.get("is_power_double_hand", False))
             and not nt_unstopped_alert
             and not dd_slam_alert
@@ -679,19 +770,38 @@ class BayesianSingleDummyBidder:
                 _add("3NT")
 
         if not is_open and opps_bid:
-            if hcp >= 12:
-                _add("X")
-            if hcp >= 10:
-                for su_str, su_key, opp_key in (
-                    ("S", "spade_len", "opp_bid_spades"),
-                    ("H", "heart_len", "opp_bid_hearts"),
-                    ("D", "diamond_len", "opp_bid_diamonds"),
-                    ("C", "club_len", "opp_bid_clubs"),
-                ):
-                    if int(feats[su_key]) >= 5 and not bool(feats[opp_key]):
+            unbid_maj4 = (
+                (int(feats["heart_len"]) >= 4 and not bool(feats["opp_bid_hearts"]))
+                or (int(feats["spade_len"]) >= 4 and not bool(feats["opp_bid_spades"]))
+            )
+            if Call(CallType.DOUBLE) in legal_set and (unbid_maj4 or hcp >= 16):
+                if hcp >= 12 or (self.enable_early_comp_search and hcp >= 10 and (bool(feats.get("is_balancing", False)) or last_lvl == 1)):
+                    _add("X")
+            if bool(feats.get("all_opp_suits_stopped", feats["has_stopper"])):
+                if (15 <= hcp <= 18) or (bool(feats.get("is_balancing", False)) and 11 <= hcp <= 14):
+                    _add("1NT")
+            if bool(feats.get("is_unusual_2nt_shape", False)) and hcp >= 8:
+                _add("2NT")
+            p_st_comp = str(feats.get("partner_last_bid_strain", "NONE"))
+            sup_len = int(feats.get("support_in_partner_suit", 0))
+            if p_st_comp in ("H", "S") and sup_len >= 3:
+                if hcp >= 6:
+                    _add(f"2{p_st_comp}")
+                if hcp >= 9 or (sup_len >= 4 and hcp >= 7):
+                    _add(f"3{p_st_comp}")
+
+            for su_str, su_key, opp_key, sh_pfx in (
+                ("S", "spade_len", "opp_bid_spades", "s"),
+                ("H", "heart_len", "opp_bid_hearts", "h"),
+                ("D", "diamond_len", "opp_bid_diamonds", "d"),
+                ("C", "club_len", "opp_bid_clubs", "c"),
+            ):
+                s_len = int(feats[su_key])
+                if not bool(feats[opp_key]):
+                    if s_len >= 5 and hcp >= 8:
                         _add(f"1{su_str}")
-                        if int(feats[su_key]) >= 6 or hcp >= 12:
-                            _add(f"2{su_str}")
+                    if (s_len >= 5 and hcp >= 10) or (s_len >= 6 and int(feats.get(f"{sh_pfx}_top3_honors", 0)) >= 2 and hcp >= 8):
+                        _add(f"2{su_str}")
 
             # Expanded competitive game / sacrifice / penalty candidates
             if last_lvl in (2, 3) and (
@@ -807,8 +917,16 @@ class BayesianSingleDummyBidder:
                     break
                 X_r, seat_r = env.build_features()
                 lmask_r = env.legal_mask(seat_r)
-                if opp_policy is not None and ((int(seat_r[0].item()) % 2) != (my_seat.value % 2)):
-                    _, next_calls = opp_policy.call_scores(X_r, lmask_r)
+                if (int(seat_r[0].item()) % 2) != (my_seat.value % 2):
+                    if self.use_opp_nn and self.opp_nn_rollout and self.opp_nn is not None:
+                        rc_r = extract_recent_calls(env, hist_len=self.opp_nn.hist_len)
+                        _, next_calls = self.opp_nn.predict_probs(
+                            X_r, lmask_r, rc_r, style_id=self._active_opp_style
+                        )
+                    elif opp_policy is not None:
+                        _, next_calls = opp_policy.call_scores(X_r, lmask_r)
+                    else:
+                        _, next_calls = self.t_net.call_scores(X_r, lmask_r)
                 else:
                     _, next_calls = self.t_net.call_scores(X_r, lmask_r)
                 env.step(next_calls)
@@ -869,7 +987,8 @@ class BayesianSingleDummyBidder:
                 mean_sd_imp = float((imp_v * weights).sum().item())
                 if mean_sd_imp > max_sd_edge:
                     max_sd_edge = mean_sd_imp
-            if max_sd_edge < 0.50:
+            stage_a_thresh = 0.65 if int(feats.get("last_bid_level", 0)) == 1 else 0.50
+            if max_sd_edge < stage_a_thresh:
                 base_exp.value_est_imps = 0.0
                 self.last_explanation = base_exp
                 return cands[0], base_exp
@@ -918,7 +1037,8 @@ class BayesianSingleDummyBidder:
 
             # BEN's prior-trust bonus disabled at 5/6/7-level contracts
             high_lvl = eval_cands[0].level >= 5 or eval_cands[m_i].level >= 5
-            prior_hurdle = 0.0 if high_lvl else (0.15 if opps_bid else 0.35)
+            last_lvl_f = int(feats.get("last_bid_level", 0))
+            prior_hurdle = 0.0 if high_lvl else (0.30 if (opps_bid and last_lvl_f == 1) else (0.15 if opps_bid else 0.35))
 
             if (
                 mean_imp >= (self.min_imp_margin + prior_hurdle)

@@ -63,6 +63,8 @@ def slice_bundle(bundle: ga.DealBundle, indices: torch.Tensor) -> ga.DealBundle:
         bundle.suit_stopper_q[indices],
         bundle.ace_counts[indices],
         bundle.suit_intermediates[indices],
+        bundle.sd_trick_probs[indices] if bundle.sd_trick_probs is not None else None,
+        bundle.eval_sd_weight,
     )
 
 

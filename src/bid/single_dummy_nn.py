@@ -278,3 +278,122 @@ class SingleDummyContractEvaluator(nn.Module):
         exp_ns = torch.where(decl_ns_t, exp_decl, -exp_decl)
         out[torch.tensor(act_indices, dtype=torch.long, device=dev)] = exp_ns
         return out
+
+    @torch.no_grad()
+    def precompute_bundle_sd_trick_probs(
+        self,
+        bundle: ga.DealBundle,
+        batch_contracts: int = 4096,
+    ) -> torch.Tensor:
+        """Vectorized offline precomputation of `(B, 4, 5, 14)` Single-Dummy trick probabilities
+        directly from tensor `DealBundle` fields (`hand_features`, `suit_lengths`, `suit_intermediates`).
+        """
+        dev = next(self.parameters()).device
+        B = bundle.num_boards
+        hf = bundle.hand_features.to(dev)
+        sl_cdhs = bundle.suit_lengths.to(dev)
+        inter_cdhs = bundle.suit_intermediates.to(dev)
+
+        # Reconstruct ben32: (B, 4, 32) in [S, H, D, C] order (cdhs indices 3, 2, 1, 0)
+        ben32 = torch.zeros((B, 4, 32), dtype=torch.float32, device=dev)
+        ben_prefixes = ("s", "h", "d", "c")
+        su_cdhs = (3, 2, 1, 0)
+        rank_suffixes = ("has_ace", "has_king", "has_queen", "has_jack", "has_ten")
+        for s_i, pfx in enumerate(ben_prefixes):
+            base = s_i * 8
+            for r_i, rsuf in enumerate(rank_suffixes):
+                col = ga.FEAT_TO_COL[f"{pfx}_{rsuf}"]
+                ben32[:, :, base + r_i] = (hf[:, :, col] > 0.5).to(torch.float32)
+
+        has_ten = torch.stack(
+            [(hf[:, :, ga.FEAT_TO_COL[f"{p}_has_ten"]] > 0.5) for p in ben_prefixes],
+            dim=-1,
+        ).to(torch.long)  # (B, 4, 4) in S,H,D,C
+        sl_shdc = sl_cdhs[:, :, su_cdhs].to(torch.float32)
+        c98 = (inter_cdhs[:, :, su_cdhs].to(torch.long) - has_ten).clamp(0, 2)
+        cum1 = torch.cumsum((c98 == 1).to(torch.long), dim=1)
+        has_9 = (c98 == 2) | ((c98 == 1) & (cum1 == 1))
+        has_8 = (c98 == 2) | ((c98 == 1) & (cum1 != 1))
+
+        for s_i in range(4):
+            base = s_i * 8
+            ben32[:, :, base + 5] = has_9[:, :, s_i].to(torch.float32)
+            ben32[:, :, base + 6] = has_8[:, :, s_i].to(torch.float32)
+            known_hi = ben32[:, :, base : base + 7].sum(dim=-1)
+            ben32[:, :, base + 7] = (sl_shdc[:, :, s_i] - known_hi).clamp(min=0.0)
+
+        hcp_all = hf[:, :, ga.FEAT_TO_COL["hcp"]]
+        vulns = bundle.vulns.to(dev)
+
+        # Enumerate all (b, decl, st) combinations
+        b_grid = torch.arange(B, device=dev).view(B, 1, 1).expand(B, 4, 5).reshape(-1)
+        d_grid = torch.arange(4, device=dev).view(1, 4, 1).expand(B, 4, 5).reshape(-1)
+        s_grid = torch.arange(5, device=dev).view(1, 1, 5).expand(B, 4, 5).reshape(-1)
+        N = int(b_grid.numel())
+        out_probs = torch.empty((N, 14), dtype=torch.float16, device="cpu")
+
+        ref_lvls_lut = torch.tensor([5.0, 5.0, 4.0, 4.0, 3.0], dtype=torch.float32, device=dev)
+        for st_i in range(0, N, batch_contracts):
+            en_i = min(N, st_i + batch_contracts)
+            m = en_i - st_i
+            bi = b_grid[st_i:en_i]
+            di = d_grid[st_i:en_i]
+            si = s_grid[st_i:en_i]
+            lead_s = (di + 1) % 4
+            st_nshdc = 4 - si
+
+            v_b = vulns[bi]
+            lead_ns = (lead_s % 2) == 0
+            decl_ns = (di % 2) == 0
+            v_lead = (
+                (v_b == Vulnerability.BOTH)
+                | ((v_b == Vulnerability.NS) & lead_ns)
+                | ((v_b == Vulnerability.EW) & (~lead_ns))
+            ).to(torch.float32)
+            v_decl = (
+                (v_b == Vulnerability.BOTH)
+                | ((v_b == Vulnerability.NS) & decl_ns)
+                | ((v_b == Vulnerability.EW) & (~decl_ns))
+            ).to(torch.float32)
+
+            h32_lead = ben32[bi, lead_s]  # (m, 32)
+            x_lead = torch.zeros((m, 42), dtype=torch.float32, device=dev)
+            b_lead = torch.zeros((m, 15), dtype=torch.float32, device=dev)
+            ar_m = torch.arange(m, device=dev)
+            x_lead[:, 0] = ref_lvls_lut[si]
+            x_lead[ar_m, 1 + st_nshdc] = 1.0
+            x_lead[:, 8] = v_lead
+            x_lead[:, 9] = v_decl
+            x_lead[:, 10:42] = h32_lead
+
+            rem_hcp = (40.0 - hcp_all[bi, lead_s]).clamp(min=0.0) / 3.0
+            b_lead[:, 0:3] = ((rem_hcp - 10.0) / 4.0).unsqueeze(-1)
+            rem_shp_shdc = (13.0 - sl_shdc[bi, lead_s]).clamp(min=0.0) / 3.0
+            shp_norm = (rem_shp_shdc - 3.25) / 1.75
+            for rel_i in range(3):
+                b_lead[:, 3 + rel_i * 4 : 7 + rel_i * 4] = shp_norm
+
+            is_nt = si == 4
+            lead_probs = torch.zeros((m, 32), dtype=torch.float32, device=dev)
+            if bool(is_nt.any().item()):
+                lead_probs[is_nt] = self.lead_nt(x_lead[is_nt], b_lead[is_nt])
+            suit_m = ~is_nt
+            if bool(suit_m.any().item()):
+                lead_probs[suit_m] = self.lead_suit(x_lead[suit_m], b_lead[suit_m])
+
+            legal_mask = h32_lead > 0.5
+            masked_lead = torch.where(legal_mask, lead_probs, torch.full_like(lead_probs, -1.0))
+            lead_cards = masked_lead.argmax(dim=1)
+
+            x_sd = torch.zeros((m, 165), dtype=torch.float32, device=dev)
+            x_sd[ar_m, lead_cards] = 1.0
+            x_sd[ar_m, 32 + st_nshdc] = 1.0
+            x_sd[:, 37:69] = h32_lead
+            x_sd[:, 69:101] = ben32[bi, (di + 2) % 4]
+            x_sd[:, 101:133] = ben32[bi, (di + 3) % 4]
+            x_sd[:, 133:165] = ben32[bi, di]
+
+            t_probs = self.sd_net(x_sd)
+            out_probs[st_i:en_i] = t_probs.to(torch.float16).cpu()
+
+        return out_probs.view(B, 4, 5, 14)

@@ -266,6 +266,24 @@ Following Round 6 (`a0cdff4`, `1,965` rules), a `144`-board `remote_brill` diagn
 - **PyTorch `BEN-21GF` (`64` bds, `seed=7`)**: Deterministic **`+3 IMP`**, `--bayes-b --bayes-mode hybrid --opp-prior auto` **`+25 IMP`** (`BEN -0.39 ± 0.76`, `t=-0.51`, `CONTESTED +50`), `--bayes-mode sd` **`+4 IMP`** (up from `-11` in `a0cdff4`).
 - **`remote_brill` (`144` bds, `seed=7, 42, 99`)**: Deterministic **`-215 IMP`** (`-49 / -91 / -75`, `+5 IMP` better than `a0cdff4`'s `-220`), and Track 3 `--bayes-b --bayes-mode hybrid --opp-prior auto` improved to **`-178 IMP`** (`-55 / -71 / -52`, **`+42 IMP` over `a0cdff4` det**, **`+72 IMP` over `242f3e8` Bayes**), flipping every single 48-board `remote_brill` seed to **`no significant difference (95%)`**. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) for the full `a0cdff4 / 242f3e8 / A2 / A1 / A3` ablation table.
 
+---
+
+## 11. Round 8: SD-Blended Arena, Depth-1..4 Competitive Brill Rules & Neural Opponent Prior
+
+1. **Precomputed Single-Dummy Bundle Blending ([`src/bid/single_dummy_nn.py`](../src/bid/single_dummy_nn.py), [`src/bid/tensor_arena.py`](../src/bid/tensor_arena.py), [`research/build_sd_bundle.py`](../research/build_sd_bundle.py))**:
+   - Precomputed `(B, 4, 5, 14)` `float16` trick distributions in `data/colab_bundle_r5_strat.pt` and `data/colab_bundle_500.pt`, wired `eval_sd_weight` blending into `BatchedAuctionEnv.terminal_ns_scores()` (`0`-IMP diff at `w=0.0`), and added `--sd-weight` + `--max-opp-val-drop` across [`research/subslice_distill.py`](../research/subslice_distill.py) and [`research/jps_search.py`](../research/jps_search.py).
+2. **Depth-1..4 Competitive Brill Harvesting & Sound Constraints ([`research/brill_to_dsl.py`](../research/brill_to_dsl.py), [`research/brill_comp_harvest.py`](../research/brill_comp_harvest.py), [`system/brill_comp_constraints.json`](../system/brill_comp_constraints.json))**:
+   - Harvested `220` depth-1..4 competitive auctions from Brill, distilled `1,034` range constraints, and added **`11` multi-opponent-vetted `BR_COMP_*` rules** (promoted candidate `after_t1`, bringing [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl) from `1,967` to **`1,978` rules** with `0`-mismatch parity). Meanwhile, `SD-Subslice` + Colab `T4` Round-8 `SD-JPS` (`r8_cand`, `1,985` rules) regressed on disjoint `seed=305` (`-156` vs `after_t1` `-133`) and was rejected at the selection gate.
+3. **Neural `OpponentPolicyNet` & Opt-In Early Competitive Search ([`src/bid/opp_policy_nn.py`](../src/bid/opp_policy_nn.py), [`research/train_opp_prior.py`](../research/train_opp_prior.py), [`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py))**:
+   - Trained a lightweight batched PyTorch prior (`158` features + `8` recent calls + `2` styles; Brill/BEN live top-1 `0.626`/`0.618`, top-3 `0.864`/`0.804`) and exposed `use_comp_constraints`, `use_opp_nn`, `opp_nn_rollout`, and `enable_early_comp_search` flags in [`BayesianSingleDummyBidder`](../src/bid/bayesian_search.py). Because `S0` (`-127`) outperformed `S1..S3` (`-135, -137, -137`) on `seed=305`, `S0` defaults remain `False` while all 4 capabilities remain available via explicit flags.
+
+### Observed Round-8 Summary (`1,978` Rules, `56/56` Unit Tests Passing)
+
+- **Direct H2H vs `c513e75` (`1,967`)**: **`+126 IMP`** on `Val2500` (`t=+2.90`), **`+126 IMP`** on untouched `HeldOut2500` (`+0.0504 ± 0.0190`, `t=+2.65`, `W/L/T=40/25/2435`), `-3 IMP` on `Seed7_500`.
+- **5-Opponent Tensor Arena (`HeldOut2500`, `w=0.0`)**: `brill_distilled` **`+2,733`** (`+21`), `brill_distilled_shipdd` **`+2,668`** (`+20`), `brill_gpu_evolved` **`+1,785`** (`+54`), `champion_system` **`+2,857`** (`+1.1428 ± 0.1372`, `t=+8.33`, **`+103`** over `c513e75`), `ben_21gf_distilled` **`+4,505`** (`+77`).
+- **External Engines**: **`+3` / `+32` (`hybrid`) / `+15` (`sd`) IMP** vs `64`-bd `BEN-21GF` (`seed=7`, `CONTESTED +57`), and **`-179 IMP`** (`hybrid`: `-41 / -73 / -65`, every 48-bd seed at `no significant difference (95%)`) vs `144`-bd `remote_brill`. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) Section 5.
+
+
 
 
 

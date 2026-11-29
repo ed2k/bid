@@ -484,7 +484,9 @@ class DealBundle:
                  suit_has_queen: torch.Tensor,
                  suit_stopper_q: torch.Tensor,
                  ace_counts: torch.Tensor,
-                 suit_intermediates: Optional[torch.Tensor] = None):
+                 suit_intermediates: Optional[torch.Tensor] = None,
+                 sd_trick_probs: Optional[torch.Tensor] = None,
+                 eval_sd_weight: float = 0.0):
         # hand_features: (B, 4, NUM_FEATURES) static baseline per seat (N=0, E=1, S=2, W=3)
         self.hand_features = hand_features
         self.dealers = dealers              # (B,) int64 in 0..3
@@ -500,6 +502,8 @@ class DealBundle:
             if suit_intermediates is not None
             else torch.zeros_like(suit_lengths)
         )  # (B, 4, 4) int64 count of T,9,8 per suit
+        self.sd_trick_probs = sd_trick_probs  # Optional (B, 4, 5, 14) float16 P(tricks=0..13)
+        self.eval_sd_weight = float(eval_sd_weight)
 
     @property
     def num_boards(self) -> int:
@@ -518,11 +522,13 @@ class DealBundle:
             self.suit_stopper_q.to(dev),
             self.ace_counts.to(dev),
             self.suit_intermediates.to(dev),
+            self.sd_trick_probs.to(dev) if self.sd_trick_probs is not None else None,
+            self.eval_sd_weight,
         )
 
     def save(self, path: str) -> None:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        torch.save({
+        payload: Dict[str, Any] = {
             "feature_keys": FEATURE_KEYS,
             "hand_features": self.hand_features.cpu(),
             "dealers": self.dealers.cpu(),
@@ -534,7 +540,10 @@ class DealBundle:
             "suit_stopper_q": self.suit_stopper_q.cpu(),
             "ace_counts": self.ace_counts.cpu(),
             "suit_intermediates": self.suit_intermediates.cpu(),
-        }, path)
+        }
+        if self.sd_trick_probs is not None:
+            payload["sd_trick_probs"] = self.sd_trick_probs.to(torch.float16).cpu()
+        torch.save(payload, path)
 
     @classmethod
     def load(cls, path: str, device: Union[str, torch.device] = "cpu") -> "DealBundle":
@@ -578,6 +587,8 @@ class DealBundle:
             d["suit_lengths"], d["suit_has_king"], d["suit_has_queen"],
             d["suit_stopper_q"], d["ace_counts"],
             d.get("suit_intermediates"),
+            d.get("sd_trick_probs"),
+            0.0,
         ).to(device)
 
     @classmethod
@@ -1309,7 +1320,16 @@ class BatchedAuctionEnv:
             | ((v == Vulnerability.EW) & (~decl_is_ns))
         ).to(torch.long)
 
-        raw_score = self.score_lut[c_idx, self.doubled.clamp(0, 2), is_vul, tricks]
+        dbl_clamped = self.doubled.clamp(0, 2)
+        dd_raw = self.score_lut[c_idx, dbl_clamped, is_vul, tricks]
+        if self.bundle.sd_trick_probs is not None and self.bundle.eval_sd_weight > 0.0:
+            w_sd = float(self.bundle.eval_sd_weight)
+            probs = self.bundle.sd_trick_probs[b_idx, declarer, st].to(torch.float32)
+            lut_all = self.score_lut[c_idx, dbl_clamped, is_vul].to(torch.float32)
+            sd_raw = (probs * lut_all).sum(dim=-1)
+            raw_score = (1.0 - w_sd) * dd_raw.to(torch.float32) + w_sd * sd_raw
+        else:
+            raw_score = dd_raw
         ns_score = torch.where(
             ~has_contract,
             torch.zeros_like(raw_score),

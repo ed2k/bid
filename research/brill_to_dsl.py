@@ -142,6 +142,12 @@ BOOLS: Dict[str, Any] = {
     # that `not ruleof21` — Brill's "No opening bid" pass and the weak-two
     # denies — can be negated; a conjunction could not be.
     "ruleof21": ("rule_of_21", "==", True),
+    "ruleof15": ("rule_of_15", "==", True),
+    "favorable": ("is_favorable_vuln", "==", True),
+    "unfavorable": ("is_unfavorable_vuln", "==", True),
+    "vulnerable": ("is_vulnerable", "==", True),
+    "balancing": ("is_balancing", "==", True),
+    "competitive": ("is_competitive", "==", True),
     # Brill's `Xlongest` = "suit X is the longest". It used to be dropped: the
     # DSL compares a feature against a CONSTANT, so the natural
     # X_len >= longest_suit_len cannot be written (the RHS would be read as
@@ -220,7 +226,7 @@ def push_neg(node, neg: bool = False):
 
 # ------------------------------------------------------------- translation
 
-def translate_call(node: Call_):
+def translate_call(node: Call_, allow_approx: bool = False):
     """Boolean-valued Brill function call -> condition, or SKIP/TRUE/FALSE."""
     fn = node.name
     a = node.args[0] if node.args else None
@@ -263,6 +269,14 @@ def translate_call(node: Call_):
     # AKQJ -> 6+, AKQT -> 7+, AKQ -> 8+, AKJ -> 9+.
     if fn == "realsolid" and suit:
         return (f"{SHORT[suit]}_realsolid", "==", True)
+
+    if allow_approx and fn == "rebiddable" and suit:
+        return ALT([
+            [(f"{LONG[suit]}_len", ">=", 6)],
+            [(f"{LONG[suit]}_len", "==", 5), (f"{SHORT[suit]}_top3_honors", ">=", 2)],
+        ])
+    if allow_approx and fn == "trump" and suit:
+        return (f"{LONG[suit]}_len", ">=", 4)
 
     if fn == "suitpoints" and suit:
         return (f"{LONG[suit]}_hcp", ">=", None)            # filled by caller
@@ -334,7 +348,7 @@ def translate_literal(lit, allow_approx: bool):
 
     # --- boolean-valued call
     if isinstance(lit, Call_):
-        return translate_call(lit)
+        return translate_call(lit, allow_approx=allow_approx)
 
     if isinstance(lit, Lit):
         if lit.value is True:
@@ -361,6 +375,58 @@ def norm_call(s: str) -> str:
     return m.group(1) + ("NT" if m.group(2) == "N" else m.group(2))
 
 
+def auction_context_exact(auction: str) -> List[Tuple[str, str, Any]]:
+    """Exact context conditions for canonical non-leading-pass Brill sequences of length 1..4."""
+    clean = auction.rstrip("-*")
+    if clean in ("", "P", "PASS", "—"):
+        return [
+            ("is_opening", "==", True),
+            ("partner_last_call", "==", "NONE"),
+            ("my_last_call", "==", "NONE"),
+        ]
+    parts = [norm_call(p) for p in clean.split("-") if p.strip()]
+    while parts and parts[0] == "PASS":
+        parts.pop(0)
+    n = len(parts)
+    if n == 0 or n > 4:
+        return []
+
+    def _is_bid(tok: str) -> bool:
+        return tok not in ("PASS", "X", "XX", "NONE")
+
+    opp_bids = [parts[i] for i in range(n) if (n - i) % 2 == 1 and _is_bid(parts[i])]
+    my_side_bids = [parts[i] for i in range(n) if (n - i) % 2 == 0 and _is_bid(parts[i])]
+    trailing_passes = 0
+    for tok in reversed(parts):
+        if tok == "PASS":
+            trailing_passes += 1
+        else:
+            break
+
+    conds: List[Tuple[str, str, Any]] = [
+        ("is_opening", "==", False),
+        ("opening_bid", "==", parts[0]),
+        ("opp_bid_count", "==", len(opp_bids)),
+        ("my_side_bid_count", "==", len(my_side_bids)),
+        ("competition_level", "==", sum(1 for tok in parts if tok != "PASS")),
+        ("passes_since_last_bid", "==", trailing_passes),
+        ("opp_last_call", "==", opp_bids[-1] if opp_bids else "NONE"),
+    ]
+    if n == 1:
+        conds.append(("partner_last_call", "in", ["NONE", "PASS"]))
+        conds.append(("my_last_call", "in", ["NONE", "PASS"]))
+        conds.append(("my_first_call", "in", ["NONE", "PASS"]))
+    elif n in (2, 3):
+        conds.append(("partner_last_call", "==", parts[-2]))
+        conds.append(("my_last_call", "in", ["NONE", "PASS"]))
+        conds.append(("my_first_call", "in", ["NONE", "PASS"]))
+    else:  # n == 4
+        conds.append(("partner_last_call", "==", parts[-2]))
+        conds.append(("my_last_call", "==", parts[-4]))
+        conds.append(("my_first_call", "==", parts[-4]))
+    return conds
+
+
 def auction_context(auction: str) -> List[Tuple[str, str, Any]]:
     """Context conditions for a Brill position.
 
@@ -371,17 +437,6 @@ def auction_context(auction: str) -> List[Tuple[str, str, Any]]:
         1H-P      partner opened 1H, RHO passed, we respond
         1H-1S     partner opened 1H, RHO overcalled 1S, we act
     """
-    # In every captured position WE have not acted yet and, except at depth 2
-    # where partner has opened, neither has partner.  Saying so keeps the
-    # shallow positions from leaking into deeper ones: without it the `2H`
-    # rule (2nd seat, partner silent) also fired in the `P-2H` position
-    # (partner passed first), which Brill scores differently — that produced
-    # 380 priority-shadowing warnings in the linter.
-    # "*" is how system/brill.md headings spell the empty auction; "P" is how
-    # the position used to reach us (the service ignores leading passes, so the
-    # old capture carried a duplicate 'P' heading). Both are the opening seat.
-    # Missing "*" here used to be masked: the duplicate 'P' heading supplied the
-    # real opening rules while "*" silently produced dead 'opp_last_call == *'.
     if auction.rstrip("-*") == "" or auction in ("P", "", "—"):
         return [("is_opening", "==", True),
                 ("partner_last_call", "==", "NONE"),
@@ -412,7 +467,10 @@ def auction_context(auction: str) -> List[Tuple[str, str, Any]]:
             conds.append(("passes_since_last_bid", "==", 0))
         return conds
 
-    return []          # deeper than we captured; no context
+    if len(parts) in (3, 4):
+        return auction_context_exact(auction)
+
+    return []
 
 
 # ----------------------------------------------------------------- emit

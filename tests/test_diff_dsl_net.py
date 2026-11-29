@@ -553,6 +553,139 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         finally:
             ssd._sparse_rule_delta_sum = orig_delta
 
+    def test_round8_sd_bundle_brill_comp_early_bayes_and_opp_nn(self):
+        import json
+        import brill_to_dsl
+        from bid.bayesian_search import BayesianSingleDummyBidder
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.models import Call, CallType, Seat, Strain
+        from bid.opp_policy_nn import OpponentPolicyNet, extract_recent_calls
+        from bid.single_dummy_nn import SingleDummyContractEvaluator
+
+        # 1. SD-bundle trick probability precomputation, slicing & score blending
+        sd_pt = os.path.join(REPO_ROOT, "data", "ben_sd_lead.pt")
+        self.assertTrue(os.path.exists(sd_pt))
+        sd_eval = SingleDummyContractEvaluator.from_checkpoint(sd_pt, device="cpu")
+        sd_probs = sd_eval.precompute_bundle_sd_trick_probs(self.bundle)
+        self.assertEqual(tuple(sd_probs.shape), (self.bundle.num_boards, 4, 5, 14))
+        self.assertEqual(sd_probs.dtype, torch.float16)
+        self.assertTrue(bool(torch.isfinite(sd_probs).all().item()))
+        row_sums = sd_probs.to(torch.float32).sum(dim=-1)
+        self.assertTrue(bool(((row_sums >= 0.99) & (row_sums <= 1.01)).all().item()))
+
+        b0 = jps.slice_bundle(self.bundle, torch.arange(8))
+        b1 = jps.slice_bundle(self.bundle, torch.arange(8))
+        b0.sd_trick_probs = sd_probs[:8]
+        b0.eval_sd_weight = 0.0
+        b1.sd_trick_probs = sd_probs[:8]
+        b1.eval_sd_weight = 0.5
+        b_sub = jps.slice_bundle(b1, torch.arange(4))
+        self.assertIsNotNone(b_sub.sd_trick_probs)
+        self.assertEqual(tuple(b_sub.sd_trick_probs.shape), (4, 4, 5, 14))
+        self.assertAlmostEqual(float(b_sub.eval_sd_weight), 0.5, places=6)
+
+        env0 = ga.BatchedAuctionEnv(b0)
+        env1 = ga.BatchedAuctionEnv(b1)
+        for cid in (ga.CALL_TO_IDX["1NT"], ga.CALL_TO_IDX["PASS"], ga.CALL_TO_IDX["PASS"], ga.CALL_TO_IDX["PASS"]):
+            act = torch.full((8,), cid, dtype=torch.long)
+            env0.step(act)
+            env1.step(act)
+        self.assertTrue(bool(env0.done.all().item()))
+        self.assertGreater(float((env0.terminal_ns_scores() - env1.terminal_ns_scores()).abs().max().item()), 1.0)
+
+        # 2. Exact depth-1..4 Brill auction context & sound competitive constraints
+        ctx3 = brill_to_dsl.auction_context_exact("1C-1D-1H")
+        self.assertIn(("opening_bid", "==", "1C"), ctx3)
+        self.assertIn(("partner_last_call", "==", "1D"), ctx3)
+        self.assertIn(("opp_last_call", "==", "1H"), ctx3)
+        ctx4 = brill_to_dsl.auction_context_exact("1C-P-1H-1S")
+        self.assertIn(("my_last_call", "==", "1C"), ctx4)
+
+        comp_path = os.path.join(REPO_ROOT, "system", "brill_comp_constraints.json")
+        self.assertTrue(os.path.exists(comp_path))
+        with open(comp_path, "r") as f:
+            comp_c = json.load(f)
+        self.assertGreaterEqual(len(comp_c), 1000)
+
+        hist_1nt_oc = [
+            Call(CallType.BID, 1, Strain.CLUBS),
+            Call(CallType.BID, 1, Strain.DIAMONDS),
+            Call(CallType.BID, 1, Strain.HEARTS),
+            Call(CallType.BID, 1, Strain.NT),
+        ]
+        cons_none = BayesianSingleDummyBidder._infer_seat_constraints(hist_1nt_oc, Seat.NORTH, comp_constraints=None)
+        cons_with = BayesianSingleDummyBidder._infer_seat_constraints(hist_1nt_oc, Seat.NORTH, comp_constraints=comp_c)
+        self.assertGreater(cons_with[Seat.WEST]["hcp_lo"], cons_none[Seat.WEST]["hcp_lo"])
+        self.assertLess(cons_with[Seat.WEST]["hcp_hi"], cons_none[Seat.WEST]["hcp_hi"])
+
+        # 3. Batched PyTorch OpponentPolicyNet prior
+        opp_pt = os.path.join(REPO_ROOT, "data", "opp_policy_prior.pt")
+        self.assertTrue(os.path.exists(opp_pt))
+        opp_nn = OpponentPolicyNet.from_checkpoint(opp_pt, device="cpu")
+        env_nn = ga.BatchedAuctionEnv(b0)
+        env_nn.step(torch.full((8,), ga.CALL_TO_IDX["1D"], dtype=torch.long))
+        X_nn, seat_nn = env_nn.build_features()
+        lmask_nn = env_nn.legal_mask(seat_nn)
+        rc_nn = extract_recent_calls(env_nn, hist_len=8)
+        probs_nn, best_nn = opp_nn.predict_probs(X_nn, lmask_nn, rc_nn, style_id=0)
+        self.assertEqual(tuple(probs_nn.shape), (8, 38))
+        self.assertEqual(tuple(best_nn.shape), (8,))
+        self.assertTrue(bool(torch.isfinite(probs_nn).all().item()))
+        self.assertTrue(bool(((probs_nn.sum(dim=-1) - 1.0).abs() < 1e-4).all().item()))
+        self.assertLess(float(probs_nn[~lmask_nn].max().item()), 1e-6)
+
+        # 4. Early-round competitive Bayesian search (opt-in) & S0 pinned defaults + DSL invariants
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        bayes_def = BayesianSingleDummyBidder(jps_dsl, num_worlds=12, pool_size=48, opp_dsl_or_net=None, eval_mode="dd")
+        self.assertFalse(bayes_def.use_comp_constraints)
+        self.assertFalse(bayes_def.use_opp_nn)
+        self.assertFalse(bayes_def.opp_nn_rollout)
+        self.assertFalse(bayes_def.enable_early_comp_search)
+
+        bayes_r8 = BayesianSingleDummyBidder(
+            jps_dsl,
+            num_worlds=12,
+            pool_size=48,
+            opp_dsl_or_net="auto",
+            eval_mode="hybrid",
+            use_comp_constraints=True,
+            use_opp_nn=True,
+            enable_early_comp_search=True,
+        )
+        self.assertIsNotNone(bayes_r8.opp_nn)
+        self.assertGreaterEqual(len(bayes_r8.comp_constraints), 1000)
+        early_hist = [Call(CallType.BID, 1, Strain.DIAMONDS), Call(CallType.BID, 1, Strain.SPADES)]
+        c_r8, exp_r8 = bayes_r8.decide_with_explanation(
+            self.deals[0].hands[Seat.SOUTH],
+            early_hist,
+            Seat.SOUTH,
+            Seat.NORTH,
+            self.deals[0].vuln,
+        )
+        self.assertIsInstance(exp_r8, BidExplanation)
+        self.assertTrue(exp_r8.to_cot_str().endswith(f"-> BID {c_r8}"))
+
+        final_net = load_decision_net_dsl(jps_dsl)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.priority >= 900]), 61)
+        self.assertEqual(len([r for r in final_net.rules if r.rule_id.startswith("T1_") and str(r.call) == "X"]), 0)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.rule_id.startswith("BR_COMP_")]), 10)
+
+        t_final = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        d_final = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+        env_p = ga.BatchedAuctionEnv(self.bundle)
+        mismatches_final = 0
+        for _ in range(20):
+            if bool(env_p.done.all().item()):
+                break
+            Xp, sp = env_p.build_features()
+            lmp = env_p.legal_mask(sp)
+            _, tc_p = t_final.call_scores(Xp, lmp)
+            _, dc_p = d_final.call_scores(Xp, lmp, soft=False)
+            act_p = ~env_p.done
+            mismatches_final += int((tc_p[act_p] != dc_p[act_p]).sum().item())
+            env_p.step(dc_p)
+        self.assertEqual(mismatches_final, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -524,6 +524,7 @@ def search_threshold_shifts_on_diff_net(
     min_train_t: float = 1.4,
     lambda_shrink: float = 15.0,
     gpu_scale: bool = False,
+    max_opp_val_drop: float = 20.0,
 ) -> List[Dict[str, Any]]:
     """Evaluate threshold shifts on tunable `atom_val` parameters in `DiffDSLNet`,
     prioritized by STE gradient importance, using fast primary-opponent screening
@@ -547,6 +548,7 @@ def search_threshold_shifts_on_diff_net(
     tr_prim_base = _eval_single_opp(tr_bundle, base_t_net, primary_opp)
     tr_multi_base: Optional[torch.Tensor] = None
     val_multi_base: Optional[torch.Tensor] = None
+    val_opp_base: Optional[List[float]] = None
 
     accepted_shifts: List[Dict[str, Any]] = []
     max_atoms_scan = 110 if gpu_scale else 28
@@ -606,20 +608,22 @@ def search_threshold_shifts_on_diff_net(
             if tr_multi_base is None:
                 base_now = diff_net.to_tensor_decision_net()
                 tr_multi_base = _eval_multi_opp(tr_bundle, base_now)
-                val_multi_base = _eval_multi_opp(val_bundle, base_now)
+                val_multi_base, val_opp_base = _eval_multi_opp_with_totals(val_bundle, base_now, opp_nets)
 
             gain_sum, t_val, n_changed = best_stats
             diff_net.set_atom_threshold(u_i, best_cand_val)
             cand_t_net = diff_net.to_tensor_decision_net()
             tr_multi_cand = _eval_multi_opp(tr_bundle, cand_t_net)
             tr_multi_gain = float((tr_multi_cand - tr_multi_base).sum().item())
-            val_multi_cand = _eval_multi_opp(val_bundle, cand_t_net)
+            val_multi_cand, val_opp_cand = _eval_multi_opp_with_totals(val_bundle, cand_t_net, opp_nets)
             val_gain = float((val_multi_cand - val_multi_base).sum().item())
+            min_opp_delta = min(c - b for c, b in zip(val_opp_cand, val_opp_base))
 
-            if tr_multi_gain >= min_train_gain * 0.5 and val_gain > 0.0:
+            if tr_multi_gain >= min_train_gain * 0.5 and val_gain > 0.0 and min_opp_delta >= -max_opp_val_drop:
                 tr_prim_base = best_prim_imps
                 tr_multi_base = tr_multi_cand
                 val_multi_base = val_multi_cand
+                val_opp_base = val_opp_cand
                 r_names = [diff_net.rule_ids[r] for r in affected_rules[:3]]
                 accepted_shifts.append({
                     "type": "atom_threshold_shift",
@@ -803,17 +807,34 @@ def _rollback_diff_net_split(diff_net: DiffDSLNet, orig_num_rules: int, orig_num
         diff_net.rule_atom_logits = torch.nn.Parameter(diff_net.rule_atom_mat.clone())
 
 
-def _eval_multi_opp_imps(
+def _eval_multi_opp_with_totals(
     bundle: ga.DealBundle,
     net: ga.TensorDecisionNet,
     opp_nets: Sequence[ga.TensorDecisionNet],
-) -> torch.Tensor:
+) -> Tuple[torch.Tensor, List[float]]:
     accs = []
     for opp in opp_nets:
         _, s1_o = ga.play_boards_batched(bundle, net, opp)
         _, s2_o = ga.play_boards_batched(bundle, opp, net)
         accs.append(ga.points_to_imps_tensor(s1_o - s2_o).to(torch.float32))
-    return torch.stack(accs, dim=0).mean(dim=0)
+    return torch.stack(accs, dim=0).mean(dim=0), [float(a.sum().item()) for a in accs]
+
+
+def _eval_per_opp_totals(
+    bundle: ga.DealBundle,
+    net: ga.TensorDecisionNet,
+    opp_nets: Sequence[ga.TensorDecisionNet],
+) -> List[float]:
+    """Return total IMPs per opponent for enforcing per-opponent non-regression."""
+    return _eval_multi_opp_with_totals(bundle, net, opp_nets)[1]
+
+
+def _eval_multi_opp_imps(
+    bundle: ga.DealBundle,
+    net: ga.TensorDecisionNet,
+    opp_nets: Sequence[ga.TensorDecisionNet],
+) -> torch.Tensor:
+    return _eval_multi_opp_with_totals(bundle, net, opp_nets)[0]
 
 
 _BEAM2_SECOND_PREDICATES: List[Tuple[str, str, float]] = [
@@ -850,6 +871,7 @@ def search_jps_partner_belief_splits_on_diff_net(
     gpu_scale: bool = False,
     gen_idx: int = 1,
     beam_out: Optional[List[Tuple[float, int, str, str, float, int, torch.Tensor]]] = None,
+    max_opp_val_drop: float = 20.0,
 ) -> List[Dict[str, Any]]:
     """Stage 3: Mega-batched JPS Partner-Belief, Stopper, Control & `SuitC` Condition Splits
     directly on `DiffDSLNet`.
@@ -1041,7 +1063,7 @@ def search_jps_partner_belief_splits_on_diff_net(
                 best_per_rule[r_i] = (shrunk, feat_k, op_s, val_f, new_c, new_rid, gain, t_val, n_ch)
 
     tr_multi_base = _eval_multi_opp_imps(tr_bundle, cand_t, opp_nets)
-    val_multi_base = _eval_multi_opp_imps(val_bundle, cand_t, opp_nets)
+    val_multi_base, val_opp_base = _eval_multi_opp_with_totals(val_bundle, cand_t, opp_nets)
     accepted_splits: List[Dict[str, Any]] = []
 
     ranked_splits = sorted(best_per_rule.items(), key=lambda kv: kv[1][0], reverse=True)
@@ -1054,12 +1076,14 @@ def search_jps_partner_belief_splits_on_diff_net(
         cand_now = diff_net.to_tensor_decision_net()
         tr_m_cand = _eval_multi_opp_imps(tr_bundle, cand_now, opp_nets)
         tr_m_gain = float((tr_m_cand - tr_multi_base).sum().item())
-        val_m_cand = _eval_multi_opp_imps(val_bundle, cand_now, opp_nets)
+        val_m_cand, val_opp_cand = _eval_multi_opp_with_totals(val_bundle, cand_now, opp_nets)
         val_m_gain = float((val_m_cand - val_multi_base).sum().item())
+        min_opp_delta = min(c - b for c, b in zip(val_opp_cand, val_opp_base))
 
-        if tr_m_gain >= min_train_gain * 0.5 and val_m_gain > 0.0:
+        if tr_m_gain >= min_train_gain * 0.5 and val_m_gain > 0.0 and min_opp_delta >= -max_opp_val_drop:
             tr_multi_base = tr_m_cand
             val_multi_base = val_m_cand
+            val_opp_base = val_opp_cand
             existing_rids.add(new_rid)
             accepted_splits.append({
                 "type": "jps_partner_belief_split",
@@ -1098,6 +1122,7 @@ def search_jps_beam2_splits_on_diff_net(
     gen_idx: int = 1,
     beam_seed: Optional[List[Tuple[float, int, str, str, float, int, torch.Tensor]]] = None,
     beam_width: int = 36,
+    max_opp_val_drop: float = 20.0,
 ) -> List[Dict[str, Any]]:
     """Stage 3b: Depth-2 conjunction splits `(cond1 & cond2) -> new_c` via beam expansion."""
     dev = tr_bundle.hand_features.device
@@ -1274,7 +1299,7 @@ def search_jps_beam2_splits_on_diff_net(
                 best_per_rule[r_i] = (shrunk, f1, op1, v1, f2, op2, v2, nc, nrid, gain, t_val, n_ch)
 
     tr_multi_base = _eval_multi_opp_imps(tr_bundle, cand_t, opp_nets)
-    val_multi_base = _eval_multi_opp_imps(val_bundle, cand_t, opp_nets)
+    val_multi_base, val_opp_base = _eval_multi_opp_with_totals(val_bundle, cand_t, opp_nets)
     accepted_beam2: List[Dict[str, Any]] = []
 
     ranked = sorted(best_per_rule.items(), key=lambda kv: kv[1][0], reverse=True)
@@ -1289,12 +1314,14 @@ def search_jps_beam2_splits_on_diff_net(
         cand_now = diff_net.to_tensor_decision_net()
         tr_m_cand = _eval_multi_opp_imps(tr_bundle, cand_now, opp_nets)
         tr_m_gain = float((tr_m_cand - tr_multi_base).sum().item())
-        val_m_cand = _eval_multi_opp_imps(val_bundle, cand_now, opp_nets)
+        val_m_cand, val_opp_cand = _eval_multi_opp_with_totals(val_bundle, cand_now, opp_nets)
         val_m_gain = float((val_m_cand - val_multi_base).sum().item())
+        min_opp_delta = min(c - b for c, b in zip(val_opp_cand, val_opp_base))
 
-        if tr_m_gain >= eff_min_g * 0.5 and val_m_gain > 0.0:
+        if tr_m_gain >= eff_min_g * 0.5 and val_m_gain > 0.0 and min_opp_delta >= -max_opp_val_drop:
             tr_multi_base = tr_m_cand
             val_multi_base = val_m_cand
+            val_opp_base = val_opp_cand
             existing_rids.add(new_rid)
             cond_s = f"{f1} {op1} {v1:g} AND {f2} {op2} {v2:g}"
             accepted_beam2.append({
@@ -1332,6 +1359,7 @@ def run_jps_coupled_search_on_diff_net(
     lambda_shrink: float = 15.0,
     max_batch_rows: int = 8192,
     gpu_scale: bool = False,
+    max_opp_val_drop: float = 20.0,
 ) -> List[Dict[str, Any]]:
     """Run Depth-2 Coupled `(Opener r_1 -> c_1, Responder r_2 -> c_2)` JPS Search
     with `alterReach` partner rule discovery and Empirical Bayes reach shrinkage.
@@ -1509,17 +1537,10 @@ def run_jps_coupled_search_on_diff_net(
 
     proposals.sort(reverse=True)
 
-    # Validate top coupled proposals across ALL opponents on Train and Validation
-    def _eval_multi_opp(bundle: ga.DealBundle, net: ga.TensorDecisionNet) -> torch.Tensor:
-        imps_list = []
-        for opp in opp_nets:
-            _, s1_m = ga.play_boards_batched(bundle, net, opp)
-            _, s2_m = ga.play_boards_batched(bundle, opp, net)
-            imps_list.append(ga.points_to_imps_tensor(s1_m - s2_m).to(torch.float32))
-        return torch.stack(imps_list, dim=0).mean(dim=0)
-
-    tr_multi_base = _eval_multi_opp(tr_bundle, diff_net.to_tensor_decision_net())
-    val_multi_base = _eval_multi_opp(val_bundle, diff_net.to_tensor_decision_net())
+    tr_multi_base = _eval_multi_opp_imps(tr_bundle, diff_net.to_tensor_decision_net(), opp_nets)
+    val_multi_base, val_opp_base = _eval_multi_opp_with_totals(
+        val_bundle, diff_net.to_tensor_decision_net(), opp_nets
+    )
 
     accepted_jps: List[Dict[str, Any]] = []
     modified_rules = set()
@@ -1537,14 +1558,16 @@ def run_jps_coupled_search_on_diff_net(
         diff_net.set_rule_call(r2, c2)
         cand_t = diff_net.to_tensor_decision_net()
 
-        tr_cand = _eval_multi_opp(tr_bundle, cand_t)
+        tr_cand = _eval_multi_opp_imps(tr_bundle, cand_t, opp_nets)
         tr_multi_gain = float((tr_cand - tr_multi_base).sum().item())
-        val_cand = _eval_multi_opp(val_bundle, cand_t)
+        val_cand, val_opp_cand = _eval_multi_opp_with_totals(val_bundle, cand_t, opp_nets)
         val_multi_gain = float((val_cand - val_multi_base).sum().item())
+        min_opp_delta = min(c - b for c, b in zip(val_opp_cand, val_opp_base))
 
-        if tr_multi_gain >= min_train_gain * 0.5 and val_multi_gain > 0.0:
+        if tr_multi_gain >= min_train_gain * 0.5 and val_multi_gain > 0.0 and min_opp_delta >= -max_opp_val_drop:
             tr_multi_base = tr_cand
             val_multi_base = val_cand
+            val_opp_base = val_opp_cand
             modified_rules.add(r1)
             modified_rules.add(r2)
             c1_s = "ABLATE" if c1 < 0 else ga.CALL_NAMES[c1]
@@ -1595,13 +1618,15 @@ def main() -> int:
     ap.add_argument("--skip-coupled", action="store_true", help="Skip Stage 1 coupled search for fast Stage 0+2+3 refinement")
     ap.add_argument("--no-beam2", action="store_true", help="Disable Stage 3b depth-2 beam conjunction splits")
     ap.add_argument("--extra-opp", action="append", default=[], help="Additional .dsl opponent paths to include in opp_nets")
+    ap.add_argument("--sd-weight", type=float, default=0.0, help="Single-Dummy blend weight on Train & Val bundles (0.0=pure DD)")
+    ap.add_argument("--max-opp-val-drop", type=float, default=20.0, help="Reject JPS edits that drop any single Val opponent by more than this IMP total")
     ap.add_argument("--device", default="")
     args = ap.parse_args()
 
     dev = ga.pick_device(args.device or None)
     gpu_scale = bool(args.gpu_scale)
     t0 = time.perf_counter()
-    print(f"Loading bundle {args.bundle} on [{dev}] (gpu_scale={gpu_scale}, generations={args.generations})...")
+    print(f"Loading bundle {args.bundle} on [{dev}] (gpu_scale={gpu_scale}, generations={args.generations}, sd_weight={args.sd_weight})...")
     full_bundle = ga.DealBundle.load(args.bundle, device=dev)
     N = full_bundle.num_boards
     n_tr = min(args.train_boards, N // 2)
@@ -1611,6 +1636,9 @@ def main() -> int:
     tr_bundle = slice_bundle(full_bundle, torch.arange(0, n_tr, device=dev))
     val_bundle = slice_bundle(full_bundle, torch.arange(n_tr, n_tr + n_val, device=dev))
     te_bundle = slice_bundle(full_bundle, torch.arange(n_tr + n_val, n_tr + n_val + n_te, device=dev))
+    tr_bundle.eval_sd_weight = float(args.sd_weight)
+    val_bundle.eval_sd_weight = float(args.sd_weight)
+    te_bundle.eval_sd_weight = 0.0
     print(f"Splits: Train={tr_bundle.num_boards}, Val={val_bundle.num_boards}, Test={te_bundle.num_boards}")
 
     diff_net = DiffDSLNet.from_dsl(args.dsl, device=dev)
@@ -1665,6 +1693,7 @@ def main() -> int:
                 min_train_t=args.min_train_t,
                 lambda_shrink=args.lambda_shrink,
                 gpu_scale=gpu_scale,
+                max_opp_val_drop=args.max_opp_val_drop,
             )
 
         print(f"\n[Gen {gen} - Stage 2] STE Gradient-Guided Threshold Search over DiffDSLNet.atom_val...")
@@ -1677,6 +1706,7 @@ def main() -> int:
             min_train_t=args.min_train_t,
             lambda_shrink=args.lambda_shrink,
             gpu_scale=gpu_scale,
+            max_opp_val_drop=args.max_opp_val_drop,
         )
 
         print(f"\n[Gen {gen} - Stage 3] JPS Partner-Belief & Fit Condition Splits on DiffDSLNet...")
@@ -1692,6 +1722,7 @@ def main() -> int:
             gpu_scale=gpu_scale,
             gen_idx=gen,
             beam_out=(None if args.no_beam2 else beam_seed),
+            max_opp_val_drop=args.max_opp_val_drop,
         )
 
         if args.no_beam2:
@@ -1709,6 +1740,7 @@ def main() -> int:
                 gpu_scale=gpu_scale,
                 gen_idx=gen,
                 beam_seed=beam_seed,
+                max_opp_val_drop=args.max_opp_val_drop,
             )
 
         n_gen_edits = len(jps_edits) + len(thresh_edits) + len(split_edits) + len(beam2_edits)

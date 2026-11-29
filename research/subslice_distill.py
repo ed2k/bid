@@ -869,6 +869,7 @@ def main() -> int:
     ap.add_argument("--min-train-gain", type=float, default=6.0)
     ap.add_argument("--allow-x", action="store_true")
     ap.add_argument("--max-opp-val-drop", type=float, default=2.0)
+    ap.add_argument("--sd-weight", type=float, default=0.5)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -878,6 +879,8 @@ def main() -> int:
     full = ga.DealBundle.load(args.bundle, device=dev)
     tr_b = jps.slice_bundle(full, torch.arange(0, 5000, device=dev))
     val_b = jps.slice_bundle(full, torch.arange(5000, 7500, device=dev))
+    tr_b.eval_sd_weight = float(args.sd_weight)
+    val_b.eval_sd_weight = float(args.sd_weight)
 
     base_py = load_decision_net_dsl(args.dsl)
     cand_t = ga.TensorDecisionNet(base_py, device=dev)
