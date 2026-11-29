@@ -283,6 +283,21 @@ Following Round 6 (`a0cdff4`, `1,965` rules), a `144`-board `remote_brill` diagn
 - **5-Opponent Tensor Arena (`HeldOut2500`, `w=0.0`)**: `brill_distilled` **`+2,733`** (`+21`), `brill_distilled_shipdd` **`+2,668`** (`+20`), `brill_gpu_evolved` **`+1,785`** (`+54`), `champion_system` **`+2,857`** (`+1.1428 ± 0.1372`, `t=+8.33`, **`+103`** over `c513e75`), `ben_21gf_distilled` **`+4,505`** (`+77`).
 - **External Engines — no measurable change vs `c513e75`**: `+3` / `+32` (`hybrid`) / `+15` (`sd`) IMP vs `64`-bd `BEN-21GF` (`seed=7`; was `+3 / +25 / +4`, deltas within noise), and `-220` det / `-179` Bayes `hybrid` (`-41 / -73 / -65`) vs `144`-bd `remote_brill` (was `-215` / `-178`). The offline gain does not yet transfer to live engines. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) Sections 5.1–5.2.
 
+---
+
+## 12. Round 9: Support-After-Interference Scaffolds & Cue-Bid/Jordan Parity
+
+1. **Cue-Bid & Jordan `2NT` Trump Resolution ([`src/bid/features.py`](../src/bid/features.py), [`src/bid/tensor_arena.py`](../src/bid/tensor_arena.py))**:
+   - Resolved `effective_trump`, `seq_partner_hcp_min >= 10`, and `combined_fit_len_est` for `is_partner_opp_cue` and `is_jordan_2nt` while preserving exact `158`-feature parity and untouched `conv_state` indices.
+2. **Strain-Split Sub-Slices, Systematic Brill Harvest & Support Scaffolds ([`research/subslice_distill.py`](../research/subslice_distill.py), [`research/brill_comp_harvest.py`](../research/brill_comp_harvest.py), [`research/graft_conventions.py`](../research/graft_conventions.py), [`research/support_interference_track.py`](../research/support_interference_track.py))**:
+   - Harvested systematic depth-1..3 interference/reopening prefixes (`1,230` sound entries in [`system/brill_comp_constraints.json`](../system/brill_comp_constraints.json)), pruned `82` Round-9 scaffold candidates on `Val2500` down to `58` kept `R9_*` rules (`r9_scaffolds`, **`2,036` rules**), and gated candidates on `seed=305` (`r9_scaffolds` won at `Brill2x = -209, All4 = -450`, rejecting overfit `r9_subslice` and `r9_full`). Recalibrated [`data/diff_dsl_jps.pt`](../data/diff_dsl_jps.pt) on CPU (`39,007` decisions).
+
+### Observed Round-9 Summary (`2,036` Rules, `57/57` Unit Tests Passing)
+
+- **Offline Tensor Arena (`HeldOut2500`, `w=0.0`)**: **`+148 IMP`** (`+0.0592 ± 0.0296`, `t=+2.00`, `W/L/T=98/74/2328`) direct H2H vs `d7d5eec` (`1,978`), `+242 IMP` (`t=+2.83`) vs `c513e75`; `+37 / +51 / +8` IMP vs the 3 Brill `.dsl` opponents (`-79` vs `champion_system`, `-138` vs `ben_21gf_distilled`).
+- **Unseen Paired External Tests (`seed=101, 202, 303` `remote_brill`, `144` bds; `seed=101` `BEN-21GF`, `64` bds)**: paired `HEAD - d7d5eec` was `+24 IMP` (`t=+1.01`, `6/3/135`) det and `+12 IMP` (`t=+0.42`, `2/4/138`) `hybrid` vs `remote_brill`, and `+27` (`t=+1.49`) det / `+11` (`t=+1.37`) `hybrid` vs `BEN-21GF` — consistently positive on deterministic play across unseen seeds, but individually within sampling noise. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) Sections 6.1–6.2.
+
+
 
 
 

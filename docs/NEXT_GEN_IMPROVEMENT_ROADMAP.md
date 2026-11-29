@@ -161,4 +161,41 @@ Following `c513e75` (`1,967` rules), we executed four Round-8 tracks aimed at al
 - **`seed=305` gains are selection-biased.** `seed=305` was used to choose `after_t1` and the `S0..S3` defaults, so its `-142 -> -127` improvement is not independent evidence.
 - **What Round 8 did deliver:** reusable infrastructure (SD-blended arena, `1,034` Brill competitive constraints, `OpponentPolicyNet`, opt-in Bayes flags) and a working selection gate that correctly rejected the offline-overfit `r8_cand` (`Val2500 +16,562` but `seed=305 -156`). None of the four opt-in Bayes features (`S1..S3`) helped on `seed=305`.
 
+---
+
+## 6. Round 9: Support After Interference, Cue-Bid/Jordan Trump Resolution & Paired Live Evaluation
+
+Diagnostic replay of the `144`-board `remote_brill` (`seed=7, 42, 99`) deterministic match (`-220 IMP`) attributed **`-107 IMP` (`25` boards)** to selling out / getting outbid in competitive auctions where responder, advancer, weak-two responder, or reopening opener passed with support (`46` of `1,326` turns hit `FALLTHROUGH_PASS` with `0` matching rules, `19` holding `support >= 3` and `hcp >= 6`).
+
+We implemented four coordinated fixes while holding out unseen test seeds `101, 202, 303`:
+
+1. **Cue-Bid & Jordan `2NT` Trump Resolution ([`src/bid/features.py`](../src/bid/features.py), [`src/bid/tensor_arena.py`](../src/bid/tensor_arena.py))**:
+   - Added `is_partner_opp_cue` and `is_jordan_2nt` handling in `effective_trump`, `seq_partner_hcp_min` (`>= 10`), and `combined_fit_len_est` while keeping `len(FEATURE_KEYS) == 158` and the `conv_state` enum unchanged (`0` parity mismatches across all 158 features).
+2. **Strain-Split Sub-Slices & Systematic Brill Prefixes ([`research/subslice_distill.py`](../research/subslice_distill.py), [`research/brill_comp_harvest.py`](../research/brill_comp_harvest.py))**:
+   - Added per-strain sub-bucketing (`_STRAIN_SPLIT_SLICES`) inside `mine_subslice_candidate_rules` without changing the 16 canonical masks, and added `build_systematic_interference_prefixes()` (`317` total prefixes harvested into `1,230` sound constraint entries in [`system/brill_comp_constraints.json`](../system/brill_comp_constraints.json)).
+3. **Strain-Symmetric Support & Reopening Scaffolds + Selection Gating ([`research/graft_conventions.py`](../research/graft_conventions.py), [`research/support_interference_track.py`](../research/support_interference_track.py))**:
+   - Constructed `4` rule families (`F1_resp_vs_interference`, `F2_advancer_support`, `F3_weak2_preempt_raises`, `F4_opener_reopen_and_fit_compete`; `82` candidate rules) and pruned `24` standalone losers via `Val2500` leave-one-out (`r9_scaffolds`, `2,036` rules, `58` `R9_*` rules). (`+F4` alone gained `+124` Val DD sum6.)
+   - Strain-split distillation (`+9` rules -> `r9_subslice`, `2,045` rules, `Val2500 DD sum6 = +16,950`) and expanded Brill harvest (`+13` rules -> `r9_full`, `2,058` rules, `Val2500 DD sum6 = +17,675`) both **regressed on disjoint `seed=305`** (`Brill2x = -227`, `All4 = -476` / `-490` vs `d7d5eec`'s `-217` / `-456`) and were **REJECTED**.
+   - **`r9_scaffolds` (`2,036` rules) won the `seed=305` gate** (`Brill2x = -209`, `All4 = -450` vs `-217`, `-456`) and was adopted into [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl) with CPU-recalibrated [`data/diff_dsl_jps.pt`](../data/diff_dsl_jps.pt) (`160` steps, `n_decisions=39,007`, `belief_mse=0.012522`, `val_mse=0.169594`, `dd_mse=0.043496`, `cliff_bce=0.335711`).
+
+### 6.1 Final Verification (`d7d5eec` `1,978` Rules -> `HEAD` `2,036` Rules, `57/57` Tests OK)
+
+| Split / Opponent | Sample | `d7d5eec` (`1,978`) | `HEAD` (`2,036`) | Paired Delta (`HEAD - d7d5eec`) / Verdict |
+| :--- | :---: | :--- | :--- | :--- |
+| **UNSEEN `remote_brill` (`seed=101 / 202 / 303`, det)** | `144` bds | `-48 / -54 / -102` (`-204`) | `-20 / -45 / -115` (`-180`) | **`+24 IMP`** (`+0.167 ± 0.164/bd`, `t=+1.01`, `W/L/T=6/3/135`) — positive trend, NS |
+| **UNSEEN `remote_brill` (`seed=101 / 202 / 303`, `--bayes-b hybrid`)** | `144` bds | `-49 / -58 / -98` (`-205`) | `-23 / -58 / -112` (`-193`) | **`+12 IMP`** (`+0.083 ± 0.196/bd`, `t=+0.42`, `W/L/T=2/4/138`) — flat / noise |
+| **UNSEEN `BEN-21GF` (`seed=101`: det / `--bayes-b hybrid`)** | `64` bds | `-97` / `-133` | `-70` / `-122` | **`+27`** (`t=+1.49`, `4/1/59`) / **`+11`** (`t=+1.37`, `2/0/62`) — positive trend, NS |
+| **`BEN-21GF` (`seed=7`: det / `--bayes-b hybrid`)** | `64` bds | `+3` / `+32` | `-6` / `-8` | `-9` / `-40` (unpaired `t=-0.13 / -0.16`; Seed7 variance) |
+| *Diagnostic `remote_brill` (`seed=7 / 42 / 99`, det)* *(non-independent)* | `144` bds | `-49 / -91 / -80` (`-220`) | `-49 / -50 / -83` (`-182`) | `+38` on diagnostic set (`seed=42 CONT` `-63 -> +12`; `FT 46 -> 44`) |
+| *Diagnostic `remote_brill` (`seed=7 / 42 / 99`, `--bayes-b hybrid`)* *(non-independent)* | `144` bds | `-41 / -73 / -65` (`-179`) | `-65 / -60 / -65` (`-190`) | `-11` (all 3 matches `no significant difference (95%)`) |
+| **Offline H2H `HEAD` vs `d7d5eec`** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `—` | **`+209`** (`t=+2.47`) / **`+148`** (`t=+2.00`) / `-22` (`t=-0.56`) | Significant offline win on untouched `HeldOut2500` (`W/L/T=98/74/2328`) |
+| **5-Opp Tensor Arena (`HeldOut2500`, `w=0.0`)** | `2,500` | `+2,733 / +2,668 / +1,785 / +2,857 / +4,505` | `+2,770 / +2,719 / +1,793 / +2,778 / +4,367` | `+37 / +51 / +8` vs Brill DSLs; `-79` vs `champion`, `-138` vs `ben_distilled` |
+
+### 6.2 Honest Assessment of Round 9
+
+- **Offline H2H & Brill-derived `.dsl` opponents improved cleanly**: `HEAD` beats `d7d5eec` by `+148 IMP` (`t=+2.00`) on untouched `HeldOut2500` and gains `+37 / +51 / +8` against the three Brill `.dsl` opponents (trading `-79` vs `champion_system` and `-138` vs `ben_21gf_distilled`).
+- **On untouched live engines (`seed=101, 202, 303` `remote_brill` + `seed=101` `BEN-21GF`), every paired delta leaned positive (`+24`, `+12`, `+27`, `+11`) but stayed below `95%` statistical significance (`t = +0.42` to `+1.49`)**: only `4–6%` of live boards differed (`6/3/135` det and `2/4/138` hybrid vs `remote_brill`), because conservative `Val2500` pruning dropped `24` aggressive advancer/weak-two rules (`-188` to `-723` in offline self-play) and `seed=305` gating rightly rejected the `Val2500`-overfit ID3/Brill additions.
+- **`BayesianSingleDummyBidder` (`hybrid`) did not retain the deterministic gains**: Stage A/B filtering occasionally overrode new competitive `R9_*` rules or shifted calibrated `val` heads (`seed=7` `BEN` `+32 -> -8`, `diag` `-179 -> -190`), indicating that closing the remaining live gap vs `remote_brill` (`~-180` IMP/144 bds) requires stronger opponent-calibrated live rollouts rather than more offline-DD rules alone.
+
+
 

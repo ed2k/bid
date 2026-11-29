@@ -65,6 +65,53 @@ def canonicalize_prefix_tokens(call_strs: Sequence[str]) -> str:
     return "-".join(toks)
 
 
+def build_systematic_interference_prefixes() -> List[str]:
+    """Enumerate canonical depth-1..3 competitive/support/preempt/reopening prefixes."""
+    bid_pos = {b: i for i, b in enumerate(ga.BIDS_35)}
+    pfxs: List[str] = []
+    one_maj_min = ("1C", "1D", "1H", "1S")
+    weak2 = ("2D", "2H", "2S")
+    overcalls = ("1D", "1H", "1S", "1NT", "2C", "2D", "2H", "2S", "2NT", "3C", "3D")
+    adv_follow = ("1D", "1H", "1S", "2C", "2D")
+    reopen_oc = ("1D", "1H", "1S", "1NT", "2C", "2D", "2H", "2S")
+
+    for op in one_maj_min + weak2:
+        pfxs.append(op)
+    for op in one_maj_min:
+        pfxs.append(f"{op}-X")
+        for oc in overcalls:
+            if bid_pos[oc] > bid_pos[op]:
+                pfxs.append(f"{op}-{oc}")
+        pfxs.append(f"{op}-X-PASS")
+        for oc in ("1D", "1H", "1S", "1NT", "2C", "2D", "2H", "2S"):
+            if bid_pos[oc] > bid_pos[op]:
+                pfxs.append(f"{op}-{oc}-PASS")
+        for oc in adv_follow:
+            if bid_pos[oc] > bid_pos[op]:
+                pfxs.append(f"{op}-{oc}-X")
+                for rsp in ("1H", "1S", "2C", "2D", "2H", "2S"):
+                    if bid_pos[rsp] > bid_pos[oc]:
+                        pfxs.append(f"{op}-{oc}-{rsp}")
+        for oc in reopen_oc:
+            if bid_pos[oc] > bid_pos[op]:
+                pfxs.append(f"{op}-{oc}-PASS-PASS")
+    for w2 in weak2:
+        pfxs.append(f"{w2}-PASS")
+        pfxs.append(f"{w2}-X")
+        for oc in ("2H", "2S", "2NT", "3C", "3D"):
+            if bid_pos[oc] > bid_pos[w2]:
+                pfxs.append(f"{w2}-{oc}")
+
+    seen: Set[str] = set()
+    uniq: List[str] = []
+    for p in pfxs:
+        cp = canonicalize_prefix_tokens(p.split("-"))
+        if cp and cp not in seen and 1 <= len(cp.split("-")) <= 4:
+            seen.add(cp)
+            uniq.append(cp)
+    return uniq
+
+
 def collect_top_competitive_prefixes(
     tr_bundle: ga.DealBundle,
     cand_t: ga.TensorDecisionNet,
@@ -424,8 +471,10 @@ def main() -> int:
     top_pfxs = collect_top_competitive_prefixes(
         tr_b, cand_t, [opp_bd, opp_champ, opp_ben], max_prefixes=args.max_prefixes
     )
-    print(f"Collected {len(top_pfxs)} competitive depth-1..4 prefixes (top5: {top_pfxs[:5]})", flush=True)
-    responses = fetch_brill_responses([p for p, _ in top_pfxs], args.cache_json)
+    sys_pfxs = build_systematic_interference_prefixes()
+    merged_pfxs = list(dict.fromkeys([p for p, _ in top_pfxs] + sys_pfxs))
+    print(f"Collected {len(top_pfxs)} self-play + {len(sys_pfxs)} systematic -> {len(merged_pfxs)} unique prefixes", flush=True)
+    responses = fetch_brill_responses(merged_pfxs, args.cache_json)
     build_sound_constraint_table(responses, args.out_constraints)
 
     existing_ids = {r.rule_id for r in base_py.rules}

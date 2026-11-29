@@ -650,7 +650,21 @@ class BridgeFeatures:
         )
         features["conv_state"] = conv_state
 
-        # Effective trump strain (resolves Jacoby 2NT, Transfers, and 4NT before formal raise)
+        # Effective trump strain (resolves Jacoby 2NT, Transfers, Cue-Bids, and 4NT before formal raise)
+        _str_to_strain = {"C": Strain.CLUBS, "D": Strain.DIAMONDS, "H": Strain.HEARTS, "S": Strain.SPADES}
+        p_suit_is_opp_cue = (p_last_suit_str in _str_to_strain) and (_str_to_strain[p_last_suit_str] in opp_suits)
+        my_suit_is_real = (my_last_suit_str in _str_to_strain) and (_str_to_strain[my_last_suit_str] not in opp_suits)
+        is_partner_opp_cue = opps_bid and p_suit_is_opp_cue and my_suit_is_real
+        is_jordan_2nt = (
+            opps_bid
+            and i_am_opener
+            and my_first_str in ("1H", "1S")
+            and my_last_str == my_first_str
+            and p_first_str == "2NT"
+            and p_last_str == "2NT"
+            and int(features["opp_bid_count"]) == 0
+        )
+
         if features["agreed_trump"] != "NONE":
             eff_trump_str = features["agreed_trump"]
         elif conv_state == 4:
@@ -660,6 +674,8 @@ class BridgeFeatures:
                 eff_trump_str = "H" if p_first_str == "1H" else "S"
         elif conv_state == 3:
             eff_trump_str = "H" if p_last_str == "2D" else "S"
+        elif is_partner_opp_cue:
+            eff_trump_str = my_last_suit_str
         elif p_last_suit_str != "NONE":
             eff_trump_str = p_last_suit_str
         elif my_last_suit_str != "NONE":
@@ -716,6 +732,8 @@ class BridgeFeatures:
                 seq_plo = max(seq_plo, 8)
             elif p_last_str in ("2C", "2D", "2H", "2S"):
                 seq_plo = max(seq_plo, 10)
+        if is_jordan_2nt or is_partner_opp_cue:
+            seq_plo = max(seq_plo, 10)
         features["seq_partner_hcp_min"] = seq_plo
 
         # Partner promised keycards from RKCB 0314 response
@@ -742,6 +760,10 @@ class BridgeFeatures:
                 p_len_est = 4 if i_am_opener else 5
             elif conv_state == 3:
                 p_len_est = 5
+            elif is_jordan_2nt:
+                p_len_est = 4
+            elif is_partner_opp_cue:
+                p_len_est = 3
             elif p_last_suit_str == eff_trump_str:
                 if eff_trump_str in ("H", "S"):
                     if my_last_suit_str == eff_trump_str and p_first_str not in ("1H", "1S", "2H", "2S", "3H", "3S", "4H", "4S"):

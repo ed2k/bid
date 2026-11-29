@@ -1,4 +1,4 @@
-# Exported from DiffDSLNet (brill_jps_diff) — 1978 active rules
+# Exported from DiffDSLNet (brill_jps_diff) — 2036 active rules
 
 RULE BD_open_uncont_P0:
   PRIORITY: 10
@@ -29197,3 +29197,708 @@ RULE BR_COMP_1D_2H_2S_PASS_3S_4_1_0:
   CONDITION: competition_level == 3
   CONDITION: my_side_bid_count == 2
   CONDITION: my_first_call == '1D'
+
+RULE R9_RESP_COMP_2H_L1:
+  PRIORITY: 828
+  CALL: 2H
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: hcp <= 10
+  CONDITION: last_bid_level == 1
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 7
+  CONDITION: losing_trick_count <= 9
+
+RULE R9_RESP_COMP_2H_L2:
+  PRIORITY: 828
+  CALL: 2H
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: last_bid_level == 2
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: hcp <= 10
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 7
+  CONDITION: losing_trick_count <= 9
+
+RULE R9_OPEN_JUMP_4H_STRONG:
+  PRIORITY: 832
+  CALL: 4H
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2H'
+  CONDITION: hcp >= 16
+  CONDITION: last_bid_level <= 3
+  CONDITION: combined_fit_len_est >= 8
+
+RULE R9_OPEN_JUMP_4H_SHAPELY:
+  PRIORITY: 832
+  CALL: 4H
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2H'
+  CONDITION: losing_trick_count <= 5
+  CONDITION: hcp >= 14
+  CONDITION: last_bid_level <= 3
+  CONDITION: combined_fit_len_est >= 8
+
+RULE R9_OPEN_COMP_3H_9FIT:
+  PRIORITY: 829
+  CALL: 3H
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2H'
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: last_bid_level == 3
+  CONDITION: combined_fit_len_est >= 9
+
+RULE R9_RESP_PRE_3H_L3:
+  PRIORITY: 831
+  CALL: 3H
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: losing_trick_count <= 8
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: hcp <= 10
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: last_bid_level == 3
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 7
+
+RULE R9_RESP_GAME_4H_BAL4:
+  PRIORITY: 834
+  CALL: 4H
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: losing_trick_count <= 7
+  CONDITION: partner_opened == True
+  CONDITION: hcp >= 11
+  CONDITION: last_bid_level <= 3
+
+RULE R9_RESP_GAME_4H_SHORT:
+  PRIORITY: 834
+  CALL: 4H
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: losing_trick_count <= 7
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 3
+  CONDITION: total_points >= 11
+  CONDITION: shortest_suit_len <= 1
+
+RULE R9_RESP_GAME_4H_FIVE:
+  PRIORITY: 834
+  CALL: 4H
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: losing_trick_count <= 7
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 8
+  CONDITION: last_bid_level <= 4
+  CONDITION: support_in_partner_suit >= 5
+
+RULE R9_JORDAN_2NT_OVER_1H_X:
+  PRIORITY: 836
+  CALL: 2NT
+  CONDITION: hcp <= 15.0
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1H'
+  CONDITION: last_bid_level == 1
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: hcp >= 10
+  CONDITION: partner_opened == True
+  CONDITION: opp_bid_count == 0
+
+RULE R9_JORDAN_OPEN_RKCB_H:
+  PRIORITY: 840
+  CALL: 4NT
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: rkcb_keycards >= 2
+  CONDITION: losing_trick_count <= 5
+  CONDITION: last_bid_level <= 4
+  CONDITION: opp_bid_count <= 1
+  CONDITION: hcp >= 17
+
+RULE R9_JORDAN_OPEN_4H_HCP:
+  PRIORITY: 839
+  CALL: 4H
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: hcp >= 14
+  CONDITION: last_bid_level <= 3
+  CONDITION: opp_bid_count <= 1
+
+RULE R9_JORDAN_OPEN_4H_LTC:
+  PRIORITY: 839
+  CALL: 4H
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: last_bid_level <= 4
+  CONDITION: opp_bid_count <= 1
+
+RULE R9_JORDAN_OPEN_3H_MIN:
+  PRIORITY: 838
+  CALL: 3H
+  CONDITION: my_first_call == '1H'
+  CONDITION: my_last_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: last_bid_level == 2
+  CONDITION: opp_bid_count <= 1
+
+RULE R9_RESP_COMP_2S_L1:
+  PRIORITY: 828
+  CALL: 2S
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: hcp <= 10
+  CONDITION: last_bid_level == 1
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 7
+  CONDITION: losing_trick_count <= 9
+
+RULE R9_RESP_COMP_2S_L2:
+  PRIORITY: 828
+  CALL: 2S
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: last_bid_level == 2
+  CONDITION: hcp <= 10
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 7
+  CONDITION: losing_trick_count <= 9
+
+RULE R9_OPEN_JUMP_4S_STRONG:
+  PRIORITY: 832
+  CALL: 4S
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2S'
+  CONDITION: hcp >= 16
+  CONDITION: last_bid_level <= 3
+  CONDITION: combined_fit_len_est >= 8
+
+RULE R9_OPEN_JUMP_4S_SHAPELY:
+  PRIORITY: 832
+  CALL: 4S
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2S'
+  CONDITION: losing_trick_count <= 5
+  CONDITION: hcp >= 14
+  CONDITION: last_bid_level <= 3
+  CONDITION: combined_fit_len_est >= 8
+
+RULE R9_OPEN_COMP_3S_9FIT:
+  PRIORITY: 829
+  CALL: 3S
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2S'
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 3
+  CONDITION: combined_fit_len_est >= 9
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+
+RULE R9_RESP_PRE_3S_L12:
+  PRIORITY: 831
+  CALL: 3S
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: losing_trick_count <= 8
+  CONDITION: hcp <= 10
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 2
+  CONDITION: total_points >= 7
+
+RULE R9_RESP_PRE_3S_L3:
+  PRIORITY: 831
+  CALL: 3S
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: losing_trick_count <= 8
+  CONDITION: hcp <= 10
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: last_bid_level == 3
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 7
+
+RULE R9_RESP_GAME_4S_BAL4:
+  PRIORITY: 834
+  CALL: 4S
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: losing_trick_count <= 7
+  CONDITION: partner_opened == True
+  CONDITION: hcp >= 11
+  CONDITION: last_bid_level <= 3
+
+RULE R9_RESP_GAME_4S_FIVE:
+  PRIORITY: 834
+  CALL: 4S
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: losing_trick_count <= 7
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 8
+  CONDITION: last_bid_level <= 4
+  CONDITION: support_in_partner_suit >= 5
+
+RULE R9_JORDAN_2NT_OVER_1S_X:
+  PRIORITY: 836
+  CALL: 2NT
+  CONDITION: hcp <= 15.0
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '1S'
+  CONDITION: last_bid_level == 1
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: hcp >= 10
+  CONDITION: partner_opened == True
+  CONDITION: opp_bid_count == 0
+
+RULE R9_JORDAN_OPEN_RKCB_S:
+  PRIORITY: 840
+  CALL: 4NT
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: rkcb_keycards >= 2
+  CONDITION: losing_trick_count <= 5
+  CONDITION: last_bid_level <= 4
+  CONDITION: opp_bid_count <= 1
+  CONDITION: hcp >= 17
+
+RULE R9_JORDAN_OPEN_4S_HCP:
+  PRIORITY: 839
+  CALL: 4S
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: hcp >= 14
+  CONDITION: last_bid_level <= 3
+  CONDITION: opp_bid_count <= 1
+
+RULE R9_JORDAN_OPEN_4S_LTC:
+  PRIORITY: 839
+  CALL: 4S
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: last_bid_level <= 4
+  CONDITION: opp_bid_count <= 1
+
+RULE R9_JORDAN_OPEN_3S_MIN:
+  PRIORITY: 838
+  CALL: 3S
+  CONDITION: my_first_call == '1S'
+  CONDITION: my_last_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == '2NT'
+  CONDITION: last_bid_level == 2
+  CONDITION: opp_bid_count <= 1
+
+RULE R9_RESP_COMP_2D_L1:
+  PRIORITY: 826
+  CALL: 2D
+  CONDITION: partner_last_call == '1D'
+  CONDITION: opponents_bid == True
+  CONDITION: spade_len <= 3
+  CONDITION: last_bid_level == 1
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: heart_len <= 3
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: partner_opened == True
+  CONDITION: total_points >= 8
+  CONDITION: total_points <= 11
+
+RULE R9_RESP_COMP_3C_L2:
+  PRIORITY: 826
+  CALL: 3C
+  CONDITION: partner_last_call == '1C'
+  CONDITION: opponents_bid == True
+  CONDITION: last_bid_level == 2
+  CONDITION: spade_len <= 3
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: heart_len <= 3
+  CONDITION: partner_opened == True
+  CONDITION: support_in_partner_suit >= 5
+  CONDITION: total_points <= 11
+  CONDITION: total_points >= 9
+
+RULE R9_RESP_COMP_3D_L2:
+  PRIORITY: 826
+  CALL: 3D
+  CONDITION: partner_last_call == '1D'
+  CONDITION: last_bid_strain == 'C'
+  CONDITION: opponents_bid == True
+  CONDITION: last_bid_level == 2
+  CONDITION: spade_len <= 3
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: heart_len <= 3
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: partner_opened == True
+  CONDITION: total_points <= 11
+  CONDITION: total_points >= 9
+
+RULE R9_ADV_1H_L3_3H:
+  PRIORITY: 846
+  CALL: 3H
+  CONDITION: partner_last_call == '1H'
+  CONDITION: conv_state == 10
+  CONDITION: losing_trick_count <= 8
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: last_bid_level == 3
+  CONDITION: total_points >= 9
+
+RULE R9_OC_ACCEPT_4H_AFTER_3H:
+  PRIORITY: 848
+  CALL: 4H
+  CONDITION: partner_last_call == '3H'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 3
+  CONDITION: hcp >= 13
+  CONDITION: my_last_call in ['1H', '2H']
+
+RULE R9_ADV_2H_GAME_4H_SHP:
+  PRIORITY: 850
+  CALL: 4H
+  CONDITION: partner_last_call == '2H'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: conv_state == 10
+  CONDITION: losing_trick_count <= 7
+  CONDITION: last_bid_level <= 3
+  CONDITION: total_points >= 12
+
+RULE R9_OC2_ACCEPT_4H_AFTER_3H:
+  PRIORITY: 848
+  CALL: 4H
+  CONDITION: my_last_call == '2H'
+  CONDITION: partner_last_call == '3H'
+  CONDITION: opponents_bid == True
+  CONDITION: hcp >= 14
+  CONDITION: last_bid_level == 3
+
+RULE R9_ADV_1S_RAISE_2S_L1:
+  PRIORITY: 844
+  CALL: 2S
+  CONDITION: partner_last_call == '1S'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: conv_state == 10
+  CONDITION: hcp <= 10
+  CONDITION: last_bid_level == 1
+  CONDITION: total_points >= 7
+  CONDITION: losing_trick_count <= 9
+
+RULE R9_ADV_1S_L3_3S:
+  PRIORITY: 846
+  CALL: 3S
+  CONDITION: partner_last_call == '1S'
+  CONDITION: conv_state == 10
+  CONDITION: losing_trick_count <= 8
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: last_bid_level == 3
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: total_points >= 9
+
+RULE R9_OC_ACCEPT_4S_AFTER_3S:
+  PRIORITY: 848
+  CALL: 4S
+  CONDITION: partner_last_call == '3S'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 3
+  CONDITION: hcp >= 13
+  CONDITION: my_last_call in ['1S', '2S']
+
+RULE R9_ADV_2S_GAME_4S_SHP:
+  PRIORITY: 850
+  CALL: 4S
+  CONDITION: partner_last_call == '2S'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: conv_state == 10
+  CONDITION: losing_trick_count <= 7
+  CONDITION: last_bid_level <= 3
+  CONDITION: total_points >= 12
+
+RULE R9_OC2_ACCEPT_4S_AFTER_3S:
+  PRIORITY: 848
+  CALL: 4S
+  CONDITION: my_last_call == '2S'
+  CONDITION: partner_last_call == '3S'
+  CONDITION: opponents_bid == True
+  CONDITION: hcp >= 14
+  CONDITION: last_bid_level == 3
+
+RULE R9_ADV_1D_RAISE_2D:
+  PRIORITY: 841
+  CALL: 2D
+  CONDITION: partner_last_call == '1D'
+  CONDITION: hcp <= 11.0
+  CONDITION: conv_state == 10
+  CONDITION: last_bid_level == 1
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: total_points >= 8
+
+RULE R9_ADV_2C_RAISE_3C:
+  PRIORITY: 841
+  CALL: 3C
+  CONDITION: hcp <= 11.0
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: conv_state == 10
+  CONDITION: last_bid_level == 2
+  CONDITION: total_points >= 8
+  CONDITION: partner_last_call == '2C'
+
+RULE R9_W2_GAME_4H_HCP:
+  PRIORITY: 856
+  CALL: 4H
+  CONDITION: partner_first_call == '2H'
+  CONDITION: partner_last_call == '2H'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: losing_trick_count <= 6
+  CONDITION: hcp >= 14
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 3
+
+RULE R9_W2_GAME_4H_SAC:
+  PRIORITY: 856
+  CALL: 4H
+  CONDITION: partner_first_call == '2H'
+  CONDITION: partner_last_call == '2H'
+  CONDITION: losing_trick_count <= 8
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 3
+  CONDITION: total_points >= 7
+  CONDITION: shortest_suit_len <= 1
+
+RULE R9_W2_RKCB_2S:
+  PRIORITY: 858
+  CALL: 4NT
+  CONDITION: partner_first_call == '2S'
+  CONDITION: partner_last_call == '2S'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: rkcb_keycards >= 3
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 4
+  CONDITION: hcp >= 17
+  CONDITION: losing_trick_count <= 4
+
+RULE R9_W2_GAME_4S_HCP:
+  PRIORITY: 856
+  CALL: 4S
+  CONDITION: partner_first_call == '2S'
+  CONDITION: partner_last_call == '2S'
+  CONDITION: support_in_partner_suit >= 3
+  CONDITION: losing_trick_count <= 6
+  CONDITION: hcp >= 14
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 3
+
+RULE R9_W2_GAME_4S_SAC:
+  PRIORITY: 856
+  CALL: 4S
+  CONDITION: partner_first_call == '2S'
+  CONDITION: partner_last_call == '2S'
+  CONDITION: losing_trick_count <= 8
+  CONDITION: my_last_call in ['NONE', 'PASS']
+  CONDITION: support_in_partner_suit >= 4
+  CONDITION: partner_opened == True
+  CONDITION: last_bid_level <= 3
+  CONDITION: total_points >= 7
+  CONDITION: shortest_suit_len <= 1
+
+RULE R9_BAL_OPEN_3H_6PLUS:
+  PRIORITY: 863
+  CALL: 3H
+  CONDITION: my_first_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: hcp >= 16
+  CONDITION: last_bid_level == 2
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: heart_len >= 6
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: losing_trick_count <= 4
+  CONDITION: is_balancing == True
+
+RULE R9_BAL_OPEN_3S_6PLUS:
+  PRIORITY: 863
+  CALL: 3S
+  CONDITION: my_first_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: hcp >= 16
+  CONDITION: last_bid_level == 2
+  CONDITION: spade_len >= 6
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: losing_trick_count <= 4
+  CONDITION: is_balancing == True
+
+RULE R9_BAL_OPEN_2H_6PLUS:
+  PRIORITY: 862
+  CALL: 2H
+  CONDITION: my_first_call == '1H'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 2
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: heart_len >= 6
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: hcp >= 12
+  CONDITION: my_side_bid_count == 1
+  CONDITION: is_balancing == True
+
+RULE R9_BAL_OPEN_2S_6PLUS:
+  PRIORITY: 862
+  CALL: 2S
+  CONDITION: my_first_call == '1S'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 2
+  CONDITION: spade_len >= 6
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: hcp >= 12
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: is_balancing == True
+
+RULE R9_BAL_OPEN_2D_55:
+  PRIORITY: 862
+  CALL: 2D
+  CONDITION: my_first_call == '1H'
+  CONDITION: last_bid_strain == 'C'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 5
+  CONDITION: last_bid_level == 2
+  CONDITION: hcp >= 14
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: is_balancing == True
+  CONDITION: diamond_len >= 5
+
+RULE R9_BAL_OPEN_2H_55:
+  PRIORITY: 862
+  CALL: 2H
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 5
+  CONDITION: last_bid_level == 2
+  CONDITION: last_bid_strain in ['C', 'D']
+  CONDITION: hcp >= 14
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: heart_len >= 5
+  CONDITION: my_side_bid_count == 1
+  CONDITION: is_balancing == True
+  CONDITION: my_first_call in ['1C', '1D']
+
+RULE R9_BAL_OPEN_2S_55:
+  PRIORITY: 862
+  CALL: 2S
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 5
+  CONDITION: last_bid_level == 2
+  CONDITION: hcp >= 14
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: spade_len >= 5
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: my_side_bid_count == 1
+  CONDITION: is_balancing == True
+  CONDITION: my_first_call in ['1C', '1D', '1H']
+
+RULE R9_COMP_FIT9_3D:
+  PRIORITY: 860
+  CALL: 3D
+  CONDITION: last_bid_strain == 'C'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 7
+  CONDITION: last_bid_level == 3
+  CONDITION: combined_fit_len_est >= 9
+  CONDITION: hcp >= 11
+  CONDITION: agreed_trump == 'D'
+
+RULE R9_COMP_FIT9_3S:
+  PRIORITY: 860
+  CALL: 3S
+  CONDITION: agreed_trump == 'S'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 7
+  CONDITION: last_bid_level == 3
+  CONDITION: combined_fit_len_est >= 9
+  CONDITION: last_bid_strain in ['C', 'D', 'H']
+  CONDITION: hcp >= 11
+
+RULE R9_COMP_FIT9_4H:
+  PRIORITY: 861
+  CALL: 4H
+  CONDITION: last_bid_strain != 'H'
+  CONDITION: agreed_trump == 'H'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 3
+  CONDITION: combined_fit_len_est >= 9
+  CONDITION: hcp >= 13
+
+RULE R9_COMP_FIT9_4S:
+  PRIORITY: 861
+  CALL: 4S
+  CONDITION: last_bid_strain != 'S'
+  CONDITION: agreed_trump == 'S'
+  CONDITION: opponents_bid == True
+  CONDITION: losing_trick_count <= 6
+  CONDITION: last_bid_level == 3
+  CONDITION: combined_fit_len_est >= 9
+  CONDITION: hcp >= 13

@@ -963,6 +963,19 @@ class BatchedAuctionEnv:
         X[:, FEAT_TO_COL["conv_state"]] = conv_state.to(torch.float32)
 
         # Effective trump (-1=NONE, 0=C, 1=D, 2=H, 3=S)
+        p_suit_is_opp_cue = (p_last_st >= 0) & in_opp_suits.gather(1, p_last_st.clamp(0, 3).unsqueeze(1)).squeeze(1)
+        my_suit_is_real = (my_last_st >= 0) & (~in_opp_suits.gather(1, my_last_st.clamp(0, 3).unsqueeze(1)).squeeze(1))
+        is_partner_opp_cue = opps_bid & p_suit_is_opp_cue & my_suit_is_real
+        is_jordan_2nt = (
+            opps_bid
+            & i_am_opener
+            & ((my_first == 3) | (my_first == 4))
+            & (my_last == my_first)
+            & (p_first == 10)
+            & (p_last == 10)
+            & (opp_b_cnt == 0)
+        )
+
         jac_trump = torch.where(
             i_am_opener,
             torch.where(my_first == 3, torch.full_like(agreed, 2), torch.full_like(agreed, 3)),
@@ -978,7 +991,11 @@ class BatchedAuctionEnv:
                 torch.where(
                     conv_state == 3,
                     xfer_trump,
-                    torch.where(p_last_st >= 0, p_last_st, my_last_st),
+                    torch.where(
+                        is_partner_opp_cue,
+                        my_last_st,
+                        torch.where(p_last_st >= 0, p_last_st, my_last_st),
+                    ),
                 ),
             ),
         )
@@ -1032,6 +1049,7 @@ class BatchedAuctionEnv:
         is_adv_2 = (conv_state == 10) & (p_last >= 6) & (p_last <= 9)
         seq_plo = torch.where(is_adv_1, torch.clamp(seq_plo, min=8), seq_plo)
         seq_plo = torch.where(is_adv_2, torch.clamp(seq_plo, min=10), seq_plo)
+        seq_plo = torch.where(is_jordan_2nt | is_partner_opp_cue, torch.clamp(seq_plo, min=10), seq_plo)
 
         X[:, FEAT_TO_COL["seq_partner_hcp_min"]] = seq_plo.to(torch.float32)
         X[:, FEAT_TO_COL["seq_combined_hcp_min"]] = hcp + seq_plo.to(torch.float32)
@@ -1073,7 +1091,15 @@ class BatchedAuctionEnv:
             torch.where(
                 conv_state == 3,
                 torch.full_like(eff_len, 5),
-                torch.where(p_last_st == eff_trump, p_len_suit, torch.full_like(eff_len, 2)),
+                torch.where(
+                    is_jordan_2nt,
+                    torch.full_like(eff_len, 4),
+                    torch.where(
+                        is_partner_opp_cue,
+                        torch.full_like(eff_len, 3),
+                        torch.where(p_last_st == eff_trump, p_len_suit, torch.full_like(eff_len, 2)),
+                    ),
+                ),
             ),
         )
         comb_fit_len = torch.where(has_eff & (eff_len >= 0), eff_len + p_len_est, torch.zeros_like(eff_len))

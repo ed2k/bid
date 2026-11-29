@@ -495,11 +495,23 @@ def _collect_leaf_paths_and_indices(
     return leaves
 
 
+_STRAIN_SPLIT_SLICES = {
+    "S06_advancer_over_overcall",
+    "S08_resp_vs_interference",
+    "S09_comp_rebid_lvl1_2",
+    "S10_comp_game_lvl3",
+    "S13_uncont_resp_1m",
+    "S14_uncont_resp_1M",
+    "S16_uncont_resp_rebid_game",
+}
+_CODE_TO_STRAIN: Dict[int, str] = {0: "C", 1: "D", 2: "H", 3: "S", 4: "NT"}
+
+
 def mine_subslice_candidate_rules(
     tr_bundle: ga.DealBundle,
     cand_net: ga.TensorDecisionNet,
     sparring_nets: Sequence[ga.TensorDecisionNet],
-    max_per_slice: int = 1600,
+    max_per_slice: int = 2400,
     max_depth: int = 4,
     min_samples_split: int = 24,
     min_leaf_rows: int = 14,
@@ -517,102 +529,118 @@ def mine_subslice_candidate_rules(
         common_probe_names = ("PASS", "1NT", "2C", "2D", "2H", "2S", "2NT", "3C", "3D", "3H", "3S", "3NT", "4H", "4S", "5C", "5D")
     common_probe_idx = [ga.CALL_TO_IDX[n] for n in common_probe_names]
 
+    p_st_col = ga.FEAT_TO_COL["partner_last_bid_strain"]
     for sl_name in _SUBSLICE_NAMES:
-        states = captured[sl_name]
-        if len(states) < 40:
-            continue
-        cur_counts = Counter(st["cur_c"] for st in states)
-        lm_sum = torch.stack([st["lmask"] for st in states], dim=0).sum(dim=0)
-        legal_cands = [
-            c for c in range(38)
-            if int(lm_sum[c].item()) >= max(10, int(0.05 * len(states)))
-            and (allow_doubles or c not in (ga.IDX_X, ga.IDX_XX))
-        ]
-        # Score top plausible legal calls (current observed calls + common game/partscore/X/PASS + highest frequency)
-        freq_sorted = sorted(
-            legal_cands,
-            key=lambda c: (c in cur_counts or c in common_probe_idx, cur_counts.get(c, 0), int(lm_sum[c].item())),
-            reverse=True,
-        )
-        probe_calls = freq_sorted[:10]
-        if ga.IDX_PASS in legal_cands and ga.IDX_PASS not in probe_calls:
-            probe_calls.append(ga.IDX_PASS)
-        if not probe_calls:
-            continue
+        raw_states = captured[sl_name]
+        if sl_name in _STRAIN_SPLIT_SLICES:
+            by_strain: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+            for st in raw_states:
+                st_code = int(round(float(st["x_row"][p_st_col].item())))
+                st_str = _CODE_TO_STRAIN.get(st_code)
+                if st_str is not None:
+                    by_strain[st_str].append(st)
+            sub_groups = [
+                (f"{sl_name}_{st_str}", sub_s, [RuleCondition("partner_last_bid_strain", "==", st_str)])
+                for st_str in ("C", "D", "H", "S", "NT")
+                if len((sub_s := by_strain.get(st_str, []))) >= 25
+            ]
+        else:
+            sub_groups = [(sl_name, raw_states, [])] if len(raw_states) >= 40 else []
 
-        base_pts, q_pts, legal_mat = _rollout_from_turn_groups(
-            tr_bundle, states, cand_net, sparring_nets, probe_calls
-        )
-        # delta_imps[i, j] = signed IMPs of switching row i from cur_c -> probe_calls[j]
-        delta_pts = q_pts - base_pts.unsqueeze(1)
-        delta_imps = ga.points_to_imps_tensor(delta_pts.reshape(-1)).reshape(len(states), len(probe_calls)).to(torch.float32)
-        delta_imps = torch.where(legal_mat, delta_imps, torch.full_like(delta_imps, -1e4))
-
-        rows = [tensor_row_to_feat_obj(st["x_row"]) for st in states]
-        labels: List[Call] = []
-        best_gains, best_col = delta_imps.max(dim=1)
-        for i, st in enumerate(states):
-            c_idx = probe_calls[int(best_col[i].item())] if float(best_gains[i].item()) >= label_imp_thresh else st["cur_c"]
-            labels.append(parse_call(ga.CALL_NAMES[c_idx]))
-
-        tree = ID3DecisionTree(max_depth=max_depth, min_samples_split=min_samples_split)
-        tree.fit(rows, labels, candidate_features=list(NUMERIC_ID3_KEYS))
-        leaves = _collect_leaf_paths_and_indices(tree.root, rows)
-
-        guard_conds = [RuleCondition(k, op, val) for k, op, val in SUBSLICE_GUARDS[sl_name]]
-        leaf_k = 0
-        for path_conds, pred_call, idxs in leaves:
-            if pred_call is None or len(idxs) < min_leaf_rows:
-                continue
-            pred_c = ga.CALL_TO_IDX.get(str(pred_call))
-            if pred_c is None or pred_c not in probe_calls:
-                continue
-            p_col = probe_calls.index(pred_c)
-            leaf_cur = [states[i]["cur_c"] for i in idxs]
-            mode_cur = Counter(leaf_cur).most_common(1)[0][0]
-            if pred_c == mode_cur:
-                continue
-
-            idx_t = torch.tensor(idxs, dtype=torch.long)
-            leg_sub = legal_mat[idx_t, p_col]
-            if int(leg_sub.sum().item()) < min_leaf_rows:
-                continue
-            gains = delta_imps[idx_t, p_col][leg_sub]
-            n_changed = int(sum(1 for i, is_l in zip(idxs, leg_sub.tolist()) if is_l and states[i]["cur_c"] != pred_c))
-            if n_changed < 5:
-                continue
-
-            mean_g = float(gains.mean().item())
-            sd_g = float(gains.std(unbiased=True).item()) if int(gains.numel()) > 1 else 0.0
-            se_g = sd_g / math.sqrt(float(gains.numel()))
-            t_stat = (mean_g / se_g) if se_g > 1e-6 else 0.0
-            if mean_g < min_leaf_gain or t_stat < min_leaf_t:
-                continue
-
-            shrunk = float(gains.sum().item()) * (n_changed / (n_changed + 12.0)) / max(1, tr_bundle.num_boards)
-            leaf_k += 1
-            rid = f"T1_{sl_name}_P{leaf_k}_{ga.CALL_NAMES[pred_c]}"
-            conds = [RuleCondition(c.key, c.op, c.value) for c in guard_conds] + list(path_conds)
-            rule = DecisionNetRule(
-                rule_id=rid,
-                call=pred_call,
-                conditions=conds,
-                priority=450,
-                is_negative=False,
-                description=f"Track 1 subslice ({sl_name}) counterfactual ID3 leaf",
+        base_guards = [RuleCondition(k, op, val) for k, op, val in SUBSLICE_GUARDS[sl_name]]
+        for bucket_name, states, extra_conds in sub_groups:
+            cur_counts = Counter(st["cur_c"] for st in states)
+            lm_sum = torch.stack([st["lmask"] for st in states], dim=0).sum(dim=0)
+            legal_cands = [
+                c for c in range(38)
+                if int(lm_sum[c].item()) >= max(10, int(0.05 * len(states)))
+                and (allow_doubles or c not in (ga.IDX_X, ga.IDX_XX))
+            ]
+            # Score top plausible legal calls (current observed calls + common game/partscore/X/PASS + highest frequency)
+            freq_sorted = sorted(
+                legal_cands,
+                key=lambda c: (c in cur_counts or c in common_probe_idx, cur_counts.get(c, 0), int(lm_sum[c].item())),
+                reverse=True,
             )
-            meta = {
-                "slice": sl_name,
-                "n_leaf": len(idxs),
-                "n_changed": n_changed,
-                "mean_gain": mean_g,
-                "t_stat": t_stat,
-                "shrunk": shrunk,
-                "sum_gain": float(gains.sum().item()),
-            }
-            proposals.append((shrunk, rule, meta))
+            probe_calls = freq_sorted[:10]
+            if ga.IDX_PASS in legal_cands and ga.IDX_PASS not in probe_calls:
+                probe_calls.append(ga.IDX_PASS)
+            if not probe_calls:
+                continue
 
-        print(f"  [Track 1] {sl_name:<26}: {len(states):4d} states -> {leaf_k} leaf candidates", flush=True)
+            base_pts, q_pts, legal_mat = _rollout_from_turn_groups(
+                tr_bundle, states, cand_net, sparring_nets, probe_calls
+            )
+            # delta_imps[i, j] = signed IMPs of switching row i from cur_c -> probe_calls[j]
+            delta_pts = q_pts - base_pts.unsqueeze(1)
+            delta_imps = ga.points_to_imps_tensor(delta_pts.reshape(-1)).reshape(len(states), len(probe_calls)).to(torch.float32)
+            delta_imps = torch.where(legal_mat, delta_imps, torch.full_like(delta_imps, -1e4))
+
+            rows = [tensor_row_to_feat_obj(st["x_row"]) for st in states]
+            labels: List[Call] = []
+            best_gains, best_col = delta_imps.max(dim=1)
+            for i, st in enumerate(states):
+                c_idx = probe_calls[int(best_col[i].item())] if float(best_gains[i].item()) >= label_imp_thresh else st["cur_c"]
+                labels.append(parse_call(ga.CALL_NAMES[c_idx]))
+
+            tree = ID3DecisionTree(max_depth=max_depth, min_samples_split=min_samples_split)
+            tree.fit(rows, labels, candidate_features=list(NUMERIC_ID3_KEYS))
+            leaves = _collect_leaf_paths_and_indices(tree.root, rows)
+
+            guard_conds = list(extra_conds) + [RuleCondition(c.key, c.op, c.value) for c in base_guards]
+            leaf_k = 0
+            for path_conds, pred_call, idxs in leaves:
+                if pred_call is None or len(idxs) < min_leaf_rows:
+                    continue
+                pred_c = ga.CALL_TO_IDX.get(str(pred_call))
+                if pred_c is None or pred_c not in probe_calls:
+                    continue
+                p_col = probe_calls.index(pred_c)
+                leaf_cur = [states[i]["cur_c"] for i in idxs]
+                mode_cur = Counter(leaf_cur).most_common(1)[0][0]
+                if pred_c == mode_cur:
+                    continue
+
+                idx_t = torch.tensor(idxs, dtype=torch.long)
+                leg_sub = legal_mat[idx_t, p_col]
+                if int(leg_sub.sum().item()) < min_leaf_rows:
+                    continue
+                gains = delta_imps[idx_t, p_col][leg_sub]
+                n_changed = int(sum(1 for i, is_l in zip(idxs, leg_sub.tolist()) if is_l and states[i]["cur_c"] != pred_c))
+                if n_changed < 5:
+                    continue
+
+                mean_g = float(gains.mean().item())
+                sd_g = float(gains.std(unbiased=True).item()) if int(gains.numel()) > 1 else 0.0
+                se_g = sd_g / math.sqrt(float(gains.numel()))
+                t_stat = (mean_g / se_g) if se_g > 1e-6 else 0.0
+                if mean_g < min_leaf_gain or t_stat < min_leaf_t:
+                    continue
+
+                shrunk = float(gains.sum().item()) * (n_changed / (n_changed + 12.0)) / max(1, tr_bundle.num_boards)
+                leaf_k += 1
+                rid = f"T1_{bucket_name}_P{leaf_k}_{ga.CALL_NAMES[pred_c]}"
+                conds = [RuleCondition(c.key, c.op, c.value) for c in guard_conds] + list(path_conds)
+                rule = DecisionNetRule(
+                    rule_id=rid,
+                    call=pred_call,
+                    conditions=conds,
+                    priority=450,
+                    is_negative=False,
+                    description=f"Track 1 subslice ({bucket_name}) counterfactual ID3 leaf",
+                )
+                meta = {
+                    "slice": bucket_name,
+                    "n_leaf": len(idxs),
+                    "n_changed": n_changed,
+                    "mean_gain": mean_g,
+                    "t_stat": t_stat,
+                    "shrunk": shrunk,
+                    "sum_gain": float(gains.sum().item()),
+                }
+                proposals.append((shrunk, rule, meta))
+
+            print(f"  [Track 1] {bucket_name:<30}: {len(states):4d} states -> {leaf_k} leaf candidates", flush=True)
 
     proposals.sort(key=lambda x: x[0], reverse=True)
     return proposals
@@ -865,7 +893,7 @@ def main() -> int:
     ap.add_argument("--bundle", default="data/colab_bundle_r5_strat.pt")
     ap.add_argument("--dsl", default="system/brill_jps_diff.dsl")
     ap.add_argument("--out-dsl", default="system/brill_jps_diff.dsl")
-    ap.add_argument("--max-per-slice", type=int, default=1600)
+    ap.add_argument("--max-per-slice", type=int, default=2400)
     ap.add_argument("--min-train-gain", type=float, default=6.0)
     ap.add_argument("--allow-x", action="store_true")
     ap.add_argument("--max-opp-val-drop", type=float, default=2.0)

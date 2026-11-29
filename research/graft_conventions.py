@@ -5,7 +5,7 @@ and Competitive Advancer/Veto rules onto a `.dsl` system and verify via `DiffDSL
 import argparse
 import os
 import sys
-from typing import List
+from typing import Dict, List
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.join(REPO, "src") not in sys.path:
@@ -894,6 +894,435 @@ def build_round6_scaffolds(include_2c: bool = False) -> List[DecisionNetRule]:
             )
         )
     return rules
+
+
+def build_round9_support_scaffolds() -> Dict[str, List[DecisionNetRule]]:
+    """Round 9 modular strain-symmetric support-after-interference & reopening scaffolds."""
+    from bid import tensor_arena as ga
+
+    family_specs: Dict[str, List[tuple]] = {
+        "F1_resp_vs_interference": [],
+        "F2_advancer_support": [],
+        "F3_weak2_preempt_raises": [],
+        "F4_opener_reopen_and_fit_compete": [],
+    }
+
+    # --- F1: Responder support over interference + opener continuations ---
+    f1 = family_specs["F1_resp_vs_interference"]
+    for maj, min_opp_strains in (("H", ["C", "D"]), ("S", ["C", "D", "H"])):
+        p1 = f"1{maj}"
+        c2 = f"2{maj}"
+        c3 = f"3{maj}"
+        c4 = f"4{maj}"
+        # Competitive 2M over 1-level interference (1M - X / 1M - 1S) or cheaper 2-level overcall
+        f1.append((
+            f"R9_RESP_COMP_{c2}_L1", c2, 828, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "==", 1),
+                ("support_in_partner_suit", ">=", 3), ("total_points", ">=", 7),
+                ("hcp", "<=", 10), ("losing_trick_count", "<=", 9),
+            ],
+        ))
+        f1.append((
+            f"R9_RESP_COMP_{c2}_L2", c2, 828, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "==", 2), ("last_bid_strain", "in", list(min_opp_strains)),
+                ("support_in_partner_suit", ">=", 3), ("total_points", ">=", 7),
+                ("hcp", "<=", 10), ("losing_trick_count", "<=", 9),
+            ],
+        ))
+        # Paired opener game jumps after competitive 2M raise
+        f1.append((
+            f"R9_OPEN_JUMP_{c4}_STRONG", c4, 832, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", c2),
+                ("last_bid_level", "<=", 3), ("combined_fit_len_est", ">=", 8),
+                ("hcp", ">=", 16),
+            ],
+        ))
+        f1.append((
+            f"R9_OPEN_JUMP_{c4}_SHAPELY", c4, 832, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", c2),
+                ("last_bid_level", "<=", 3), ("combined_fit_len_est", ">=", 8),
+                ("hcp", ">=", 14), ("losing_trick_count", "<=", 5),
+            ],
+        ))
+        # Opener 9-card Law-of-Total-Tricks 3M compete over 3m
+        f1.append((
+            f"R9_OPEN_COMP_{c3}_9FIT", c3, 829, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", c2),
+                ("last_bid_level", "==", 3), ("last_bid_strain", "in", list(min_opp_strains)),
+                ("combined_fit_len_est", ">=", 9), ("losing_trick_count", "<=", 6),
+            ],
+        ))
+        # Responder 4+ card mixed/preemptive 3M raise
+        f1.append((
+            f"R9_RESP_PRE_{c3}_L12", c3, 831, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 2),
+                ("support_in_partner_suit", ">=", 4), ("total_points", ">=", 7),
+                ("hcp", "<=", 10), ("losing_trick_count", "<=", 8),
+            ],
+        ))
+        f1.append((
+            f"R9_RESP_PRE_{c3}_L3", c3, 831, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "==", 3), ("last_bid_strain", "in", list(min_opp_strains)),
+                ("support_in_partner_suit", ">=", 4), ("total_points", ">=", 7),
+                ("hcp", "<=", 10), ("losing_trick_count", "<=", 8),
+            ],
+        ))
+        # Responder limit/game/shapely 4M jump
+        f1.append((
+            f"R9_RESP_GAME_{c4}_BAL4", c4, 834, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 3),
+                ("support_in_partner_suit", ">=", 4), ("hcp", ">=", 11),
+                ("losing_trick_count", "<=", 7),
+            ],
+        ))
+        f1.append((
+            f"R9_RESP_GAME_{c4}_SHORT", c4, 834, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 3),
+                ("support_in_partner_suit", ">=", 4), ("total_points", ">=", 11),
+                ("losing_trick_count", "<=", 7), ("shortest_suit_len", "<=", 1),
+            ],
+        ))
+        f1.append((
+            f"R9_RESP_GAME_{c4}_FIVE", c4, 834, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 4), ("last_bid_strain", "in", list(min_opp_strains)),
+                ("support_in_partner_suit", ">=", 5), ("total_points", ">=", 8),
+                ("losing_trick_count", "<=", 7),
+            ],
+        ))
+        # Jordan 2NT over Takeout X + exhaustive opener continuations (never pass 2NT)
+        f1.append((
+            f"R9_JORDAN_2NT_OVER_{p1}_X", "2NT", 836, False,
+            [
+                ("opponents_bid", "==", True), ("partner_opened", "==", True),
+                ("partner_last_call", "==", p1), ("opp_bid_count", "==", 0),
+                ("last_bid_level", "==", 1), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("support_in_partner_suit", ">=", 4), ("hcp", ">=", 10), ("hcp", "<=", 15),
+            ],
+        ))
+        f1.append((
+            f"R9_JORDAN_OPEN_RKCB_{maj}", "4NT", 840, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", "2NT"),
+                ("opp_bid_count", "<=", 1), ("last_bid_level", "<=", 4),
+                ("hcp", ">=", 17), ("losing_trick_count", "<=", 5), ("rkcb_keycards", ">=", 2),
+            ],
+        ))
+        f1.append((
+            f"R9_JORDAN_OPEN_{c4}_HCP", c4, 839, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", "2NT"),
+                ("opp_bid_count", "<=", 1), ("last_bid_level", "<=", 3),
+                ("hcp", ">=", 14),
+            ],
+        ))
+        f1.append((
+            f"R9_JORDAN_OPEN_{c4}_LTC", c4, 839, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", "2NT"),
+                ("opp_bid_count", "<=", 1), ("last_bid_level", "<=", 4),
+                ("last_bid_strain", "in", list(min_opp_strains)),
+                ("losing_trick_count", "<=", 6),
+            ],
+        ))
+        f1.append((
+            f"R9_JORDAN_OPEN_{c3}_MIN", c3, 838, False,
+            [
+                ("opponents_bid", "==", True), ("my_first_call", "==", p1),
+                ("my_last_call", "==", p1), ("partner_last_call", "==", "2NT"),
+                ("opp_bid_count", "<=", 1), ("last_bid_level", "==", 2),
+            ],
+        ))
+
+    # Minor competitive raises (no 4+ major)
+    f1.extend([
+        ("R9_RESP_COMP_2D_L1", "2D", 826, False, [
+            ("opponents_bid", "==", True), ("partner_opened", "==", True),
+            ("partner_last_call", "==", "1D"), ("my_last_call", "in", ["NONE", "PASS"]),
+            ("last_bid_level", "==", 1), ("support_in_partner_suit", ">=", 4),
+            ("total_points", ">=", 8), ("total_points", "<=", 11),
+            ("spade_len", "<=", 3), ("heart_len", "<=", 3),
+        ]),
+        ("R9_RESP_COMP_3C_L2", "3C", 826, False, [
+            ("opponents_bid", "==", True), ("partner_opened", "==", True),
+            ("partner_last_call", "==", "1C"), ("my_last_call", "in", ["NONE", "PASS"]),
+            ("last_bid_level", "==", 2), ("support_in_partner_suit", ">=", 5),
+            ("total_points", ">=", 9), ("total_points", "<=", 11),
+            ("spade_len", "<=", 3), ("heart_len", "<=", 3),
+        ]),
+        ("R9_RESP_COMP_3D_L2", "3D", 826, False, [
+            ("opponents_bid", "==", True), ("partner_opened", "==", True),
+            ("partner_last_call", "==", "1D"), ("my_last_call", "in", ["NONE", "PASS"]),
+            ("last_bid_level", "==", 2), ("last_bid_strain", "==", "C"),
+            ("support_in_partner_suit", ">=", 4), ("total_points", ">=", 9),
+            ("total_points", "<=", 11), ("spade_len", "<=", 3), ("heart_len", "<=", 3),
+        ]),
+    ])
+
+    # --- F2: Advancer support over partner's overcall (closes conv_state == 10 FALLTHROUGH_PASS) ---
+    f2 = family_specs["F2_advancer_support"]
+    for maj, min_opp_strains in (("H", ["C", "D"]), ("S", ["C", "D", "H"])):
+        p1, p2, c3, c4 = f"1{maj}", f"2{maj}", f"3{maj}", f"4{maj}"
+        f2.extend([
+            (f"R9_ADV_1{maj}_RAISE_{p2}_L1", p2, 844, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p1),
+                ("last_bid_level", "==", 1), ("support_in_partner_suit", ">=", 3),
+                ("total_points", ">=", 7), ("hcp", "<=", 10), ("losing_trick_count", "<=", 9),
+            ]),
+            (f"R9_ADV_1{maj}_INV_{c3}_HCP", c3, 846, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p1),
+                ("last_bid_level", "<=", 2), ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 11), ("hcp", "<=", 13), ("losing_trick_count", "<=", 7),
+            ]),
+            (f"R9_ADV_1{maj}_MIXED_{c3}_TP", c3, 846, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p1),
+                ("last_bid_level", "<=", 2), ("support_in_partner_suit", ">=", 4),
+                ("total_points", ">=", 9), ("total_points", "<=", 11), ("losing_trick_count", "<=", 8),
+            ]),
+            (f"R9_ADV_1{maj}_L3_{c3}", c3, 846, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p1),
+                ("last_bid_level", "==", 3), ("last_bid_strain", "in", list(min_opp_strains)),
+                ("support_in_partner_suit", ">=", 4), ("total_points", ">=", 9),
+                ("losing_trick_count", "<=", 8),
+            ]),
+            (f"R9_ADV_1{maj}_GAME_{c4}_4TR", c4, 850, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p1),
+                ("last_bid_level", "<=", 3), ("support_in_partner_suit", ">=", 4),
+                ("total_points", ">=", 12), ("losing_trick_count", "<=", 7),
+            ]),
+            (f"R9_ADV_1{maj}_GAME_{c4}_13HCP", c4, 850, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p1),
+                ("last_bid_level", "<=", 3), ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 13), ("losing_trick_count", "<=", 7),
+            ]),
+            (f"R9_OC_ACCEPT_{c4}_AFTER_{c3}", c4, 848, False, [
+                ("opponents_bid", "==", True), ("my_last_call", "in", [p1, p2]),
+                ("partner_last_call", "==", c3), ("last_bid_level", "==", 3),
+                ("hcp", ">=", 13), ("losing_trick_count", "<=", 6),
+            ]),
+            # Over partner's 2-level major overcall
+            (f"R9_ADV_2{maj}_GAME_{c4}_HCP", c4, 850, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p2),
+                ("last_bid_level", "<=", 3), ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 11),
+            ]),
+            (f"R9_ADV_2{maj}_GAME_{c4}_SHP", c4, 850, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p2),
+                ("last_bid_level", "<=", 3), ("support_in_partner_suit", ">=", 3),
+                ("total_points", ">=", 12), ("losing_trick_count", "<=", 7),
+            ]),
+            (f"R9_ADV_2{maj}_RAISE_{c3}", c3, 846, False, [
+                ("conv_state", "==", 10), ("partner_last_call", "==", p2),
+                ("last_bid_level", "==", 2), ("support_in_partner_suit", ">=", 3),
+                ("total_points", ">=", 8), ("hcp", "<=", 10), ("losing_trick_count", "<=", 8),
+            ]),
+            (f"R9_OC2_ACCEPT_{c4}_AFTER_{c3}", c4, 848, False, [
+                ("opponents_bid", "==", True), ("my_last_call", "==", p2),
+                ("partner_last_call", "==", c3), ("last_bid_level", "==", 3),
+                ("hcp", ">=", 14),
+            ]),
+        ])
+
+    # Non-fit minor raises & NT advances in conv_state == 10
+    f2.extend([
+        ("R9_ADV_1D_RAISE_2D", "2D", 841, False, [
+            ("conv_state", "==", 10), ("partner_last_call", "==", "1D"),
+            ("last_bid_level", "==", 1), ("support_in_partner_suit", ">=", 4),
+            ("total_points", ">=", 8), ("hcp", "<=", 11),
+        ]),
+        ("R9_ADV_2C_RAISE_3C", "3C", 841, False, [
+            ("conv_state", "==", 10), ("partner_last_call", "==", "2C"),
+            ("last_bid_level", "==", 2), ("support_in_partner_suit", ">=", 3),
+            ("total_points", ">=", 8), ("hcp", "<=", 11),
+        ]),
+        ("R9_ADV_2D_RAISE_3D", "3D", 841, False, [
+            ("conv_state", "==", 10), ("partner_last_call", "==", "2D"),
+            ("last_bid_level", "==", 2), ("support_in_partner_suit", ">=", 3),
+            ("total_points", ">=", 8), ("hcp", "<=", 11),
+        ]),
+        ("R9_ADV_NT_1NT", "1NT", 841, False, [
+            ("conv_state", "==", 10), ("last_bid_level", "==", 1),
+            ("support_in_partner_suit", "<=", 2), ("has_stopper", "==", True),
+            ("hcp", ">=", 9), ("hcp", "<=", 12),
+        ]),
+        ("R9_ADV_NT_2NT", "2NT", 842, False, [
+            ("conv_state", "==", 10), ("last_bid_level", "<=", 2),
+            ("support_in_partner_suit", "<=", 2), ("has_stopper", "==", True),
+            ("hcp", ">=", 13), ("hcp", "<=", 14),
+        ]),
+        ("R9_ADV_NT_3NT", "3NT", 843, False, [
+            ("conv_state", "==", 10), ("last_bid_level", "<=", 3),
+            ("support_in_partner_suit", "<=", 2), ("has_stopper", "==", True),
+            ("hcp", ">=", 15),
+        ]),
+    ])
+
+    # --- F3: Weak-two preempt & constructive raises ---
+    f3 = family_specs["F3_weak2_preempt_raises"]
+    for w_maj, min_opp_strains in (("H", ["C", "D"]), ("S", ["C", "D", "H"])):
+        p2, c3, c4 = f"2{w_maj}", f"3{w_maj}", f"4{w_maj}"
+        f3.extend([
+            (f"R9_W2_RKCB_{p2}", "4NT", 858, False, [
+                ("partner_opened", "==", True), ("partner_first_call", "==", p2),
+                ("partner_last_call", "==", p2), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 4), ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 17), ("losing_trick_count", "<=", 4), ("rkcb_keycards", ">=", 3),
+            ]),
+            (f"R9_W2_GAME_{c4}_HCP", c4, 856, False, [
+                ("partner_opened", "==", True), ("partner_first_call", "==", p2),
+                ("partner_last_call", "==", p2), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 3), ("support_in_partner_suit", ">=", 3),
+                ("hcp", ">=", 14), ("losing_trick_count", "<=", 6),
+            ]),
+            (f"R9_W2_GAME_{c4}_SAC", c4, 856, False, [
+                ("partner_opened", "==", True), ("partner_first_call", "==", p2),
+                ("partner_last_call", "==", p2), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "<=", 3), ("support_in_partner_suit", ">=", 4),
+                ("total_points", ">=", 7), ("losing_trick_count", "<=", 8),
+                ("shortest_suit_len", "<=", 1),
+            ]),
+            (f"R9_W2_RAISE_{c3}", c3, 854, False, [
+                ("partner_opened", "==", True), ("partner_first_call", "==", p2),
+                ("partner_last_call", "==", p2), ("my_last_call", "in", ["NONE", "PASS"]),
+                ("last_bid_level", "==", 2), ("last_bid_strain", "in", list(min_opp_strains) + [w_maj]),
+                ("support_in_partner_suit", ">=", 3), ("hcp", ">=", 5), ("hcp", "<=", 12),
+            ]),
+        ])
+    f3.append(("R9_W2_RAISE_3D", "3D", 854, False, [
+        ("partner_opened", "==", True), ("partner_first_call", "==", "2D"),
+        ("partner_last_call", "==", "2D"), ("my_last_call", "in", ["NONE", "PASS"]),
+        ("last_bid_level", "==", 2), ("last_bid_strain", "in", ["C", "D"]),
+        ("support_in_partner_suit", ">=", 4), ("hcp", ">=", 6), ("hcp", "<=", 11),
+        ("spade_len", "<=", 3), ("heart_len", "<=", 3),
+    ]))
+
+    # --- F4: Opener reopening over 1x-(2x)-P-P and 9+ card fit competition at level 3 ---
+    f4 = family_specs["F4_opener_reopen_and_fit_compete"]
+    f4.extend([
+        ("R9_BAL_OPEN_3H_6PLUS", "3H", 863, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "==", "1H"), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "in", ["C", "D"]), ("heart_len", ">=", 6),
+            ("hcp", ">=", 16), ("losing_trick_count", "<=", 4),
+        ]),
+        ("R9_BAL_OPEN_3S_6PLUS", "3S", 863, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "==", "1S"), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "in", ["C", "D", "H"]), ("spade_len", ">=", 6),
+            ("hcp", ">=", 16), ("losing_trick_count", "<=", 4),
+        ]),
+        ("R9_BAL_OPEN_2H_6PLUS", "2H", 862, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "==", "1H"), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "in", ["C", "D"]), ("heart_len", ">=", 6),
+            ("hcp", ">=", 12), ("losing_trick_count", "<=", 6),
+        ]),
+        ("R9_BAL_OPEN_2S_6PLUS", "2S", 862, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "==", "1S"), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "in", ["C", "D", "H"]), ("spade_len", ">=", 6),
+            ("hcp", ">=", 12), ("losing_trick_count", "<=", 6),
+        ]),
+        ("R9_BAL_OPEN_2D_55", "2D", 862, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "==", "1H"), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "==", "C"), ("diamond_len", ">=", 5),
+            ("hcp", ">=", 14), ("losing_trick_count", "<=", 5),
+        ]),
+        ("R9_BAL_OPEN_2H_55", "2H", 862, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "in", ["1C", "1D"]), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "in", ["C", "D"]), ("heart_len", ">=", 5),
+            ("hcp", ">=", 14), ("losing_trick_count", "<=", 5),
+        ]),
+        ("R9_BAL_OPEN_2S_55", "2S", 862, False, [
+            ("is_balancing", "==", True), ("opponents_bid", "==", True),
+            ("my_side_bid_count", "==", 1), ("partner_last_call", "in", ["NONE", "PASS"]),
+            ("my_first_call", "in", ["1C", "1D", "1H"]), ("last_bid_level", "==", 2),
+            ("last_bid_strain", "in", ["C", "D", "H"]), ("spade_len", ">=", 5),
+            ("hcp", ">=", 14), ("losing_trick_count", "<=", 5),
+        ]),
+        ("R9_COMP_FIT9_3D", "3D", 860, False, [
+            ("opponents_bid", "==", True), ("agreed_trump", "==", "D"),
+            ("last_bid_level", "==", 3), ("last_bid_strain", "==", "C"),
+            ("combined_fit_len_est", ">=", 9), ("losing_trick_count", "<=", 7), ("hcp", ">=", 11),
+        ]),
+        ("R9_COMP_FIT9_3H", "3H", 860, False, [
+            ("opponents_bid", "==", True), ("agreed_trump", "==", "H"),
+            ("last_bid_level", "==", 3), ("last_bid_strain", "in", ["C", "D"]),
+            ("combined_fit_len_est", ">=", 9), ("losing_trick_count", "<=", 7), ("hcp", ">=", 11),
+        ]),
+        ("R9_COMP_FIT9_3S", "3S", 860, False, [
+            ("opponents_bid", "==", True), ("agreed_trump", "==", "S"),
+            ("last_bid_level", "==", 3), ("last_bid_strain", "in", ["C", "D", "H"]),
+            ("combined_fit_len_est", ">=", 9), ("losing_trick_count", "<=", 7), ("hcp", ">=", 11),
+        ]),
+        ("R9_COMP_FIT9_4H", "4H", 861, False, [
+            ("opponents_bid", "==", True), ("agreed_trump", "==", "H"),
+            ("last_bid_level", "==", 3), ("last_bid_strain", "!=", "H"),
+            ("combined_fit_len_est", ">=", 9), ("losing_trick_count", "<=", 6), ("hcp", ">=", 13),
+        ]),
+        ("R9_COMP_FIT9_4S", "4S", 861, False, [
+            ("opponents_bid", "==", True), ("agreed_trump", "==", "S"),
+            ("last_bid_level", "==", 3), ("last_bid_strain", "!=", "S"),
+            ("combined_fit_len_est", ">=", 9), ("losing_trick_count", "<=", 6), ("hcp", ">=", 13),
+        ]),
+    ])
+
+    out: Dict[str, List[DecisionNetRule]] = {}
+    for fname, specs in family_specs.items():
+        frules: List[DecisionNetRule] = []
+        for rid, call_s, prio, is_neg, conds in specs:
+            for k, _, _ in conds:
+                if k not in ga.FEAT_TO_COL:
+                    raise KeyError(f"Unknown feature key {k!r} in rule {rid}")
+            rc = [RuleCondition(k, op, val) for k, op, val in conds]
+            frules.append(
+                DecisionNetRule(
+                    rule_id=rid,
+                    call=parse_call(call_s),
+                    conditions=rc,
+                    priority=prio,
+                    is_negative=is_neg,
+                )
+            )
+        out[fname] = frules
+    return out
 
 
 def graft_rules_onto_dsl(in_dsl: str, out_dsl: str) -> DecisionNet:

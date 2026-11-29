@@ -686,6 +686,107 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
             env_p.step(dc_p)
         self.assertEqual(mismatches_final, 0)
 
+    def test_round9_support_interference_parity_and_scaffolds(self):
+        import json
+        import subslice_distill as ssd
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.features import BridgeFeatures
+        from bid.models import Call, CallType, Hand, Seat, Strain
+
+        # 1. CPU == GPU 158-feature parity on cue-bid & Jordan 2NT auctions + effective_trump fix
+        b_par = ga.DealBundle.from_deals(self.deals[:2], compute_dd=False, device="cpu")
+        seqs = [
+            (["1H", "2C", "3C", "PASS"], "H"),
+            (["1D", "1S", "PASS", "2D", "PASS"], "S"),
+            (["1H", "X", "2NT", "PASS"], "H"),
+        ]
+        from bid.brill.convert import parse_call
+        tok_map = {"PASS": ga.IDX_PASS, "X": ga.CALL_TO_IDX["X"]}
+        for seq, expected_trump in seqs:
+            hist = [parse_call(t) for t in seq]
+            env = ga.BatchedAuctionEnv(b_par)
+            for tok in seq:
+                cid = tok_map.get(tok, ga.CALL_TO_IDX.get(tok))
+                env.step(torch.full((2,), cid, dtype=torch.long))
+            X, _ = env.build_features()
+            for bi in range(2):
+                d = self.deals[bi]
+                s_py = Seat((d.dealer.value + len(hist)) % 4)
+                feats = BridgeFeatures.extract_all(d.hands[s_py], hist, s_py, d.dealer, d.vuln)
+                self.assertEqual(feats["effective_trump"], expected_trump)
+                self.assertGreaterEqual(feats["seq_partner_hcp_min"], 10)
+                self.assertGreaterEqual(feats["combined_fit_len_est"], 3)
+                for fk, col in ga.FEAT_TO_COL.items():
+                    self.assertAlmostEqual(
+                        float(ga.encode_feature_value(fk, feats[fk])),
+                        float(X[bi, col].item()),
+                        places=4,
+                        msg=f"Feature {fk} mismatch on {seq}",
+                    )
+
+        # 2. Sub-slice partition preserves 16 disjoint masks & strain-split support
+        self.assertEqual(len(ssd.SUBSLICE_GUARDS), 16)
+        self.assertIn("S06_advancer_over_overcall", ssd._STRAIN_SPLIT_SLICES)
+        self.assertIn("S08_resp_vs_interference", ssd._STRAIN_SPLIT_SLICES)
+        env_m = ga.BatchedAuctionEnv(self.bundle)
+        env_m.passes_since_last_np = torch.zeros(env_m.B, dtype=torch.long)
+        x_m, _ = env_m.build_features()
+        masks_m = ssd.build_subslice_masks(x_m)
+        self.assertEqual(len(masks_m), 16)
+        stacked_m = torch.stack([masks_m[k].to(torch.long) for k in sorted(masks_m.keys())], dim=0)
+        self.assertEqual(int((stacked_m.sum(dim=0) > 1).sum().item()), 0)
+
+        # 3. Adopted system/brill_jps_diff.dsl bids competitive raises (not PASS) + invariants + 0 parity diff
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        d_final = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+        t_final = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        final_net = load_decision_net_dsl(jps_dsl)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.priority >= 900]), 61)
+        self.assertEqual(len([r for r in final_net.rules if r.rule_id.startswith("T1_") and str(r.call) == "X"]), 0)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.rule_id.startswith("BR_COMP_")]), 10)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.rule_id.startswith("R9_")]), 40)
+
+        with open(os.path.join(REPO_ROOT, "system", "brill_comp_constraints.json"), "r") as fh:
+            self.assertGreaterEqual(len(json.load(fh)), 1200)
+
+        # Responder competitive 2H over 1H-(2C) with 6 HCP / 7 TP, 3 hearts (was BD PASS)
+        resp_h = Hand.from_string("S432 HQJ8 DK9843 C54")
+        exp_resp = d_final.explain_hand(
+            resp_h,
+            [Call(CallType.BID, 1, Strain.HEARTS), Call(CallType.BID, 2, Strain.CLUBS)],
+            Seat.SOUTH,
+            Seat.NORTH,
+            0,
+        )
+        self.assertEqual(exp_resp.call_str, "2H")
+        self.assertTrue(exp_resp.rule_id.startswith("R9_"))
+
+        # Advancer competitive 2S over (1D)-1S-(PASS) with 10 HCP, 3 spades (was FALLTHROUGH_PASS)
+        adv_h = Hand.from_string("SKQ8 H543 DKQ843 C42")
+        exp_adv = d_final.explain_hand(
+            adv_h,
+            [Call(CallType.BID, 1, Strain.DIAMONDS), Call(CallType.BID, 1, Strain.SPADES), Call(CallType.PASS)],
+            Seat.WEST,
+            Seat.NORTH,
+            0,
+        )
+        self.assertEqual(exp_adv.call_str, "2S")
+        self.assertTrue(exp_adv.rule_id.startswith("R9_"))
+
+        env_p = ga.BatchedAuctionEnv(self.bundle)
+        mismatches_final = 0
+        for _ in range(20):
+            if bool(env_p.done.all().item()):
+                break
+            Xp, sp = env_p.build_features()
+            lmp = env_p.legal_mask(sp)
+            _, tc_p = t_final.call_scores(Xp, lmp)
+            _, dc_p = d_final.call_scores(Xp, lmp, soft=False)
+            act_p = ~env_p.done
+            mismatches_final += int((tc_p[act_p] != dc_p[act_p]).sum().item())
+            env_p.step(dc_p)
+        self.assertEqual(mismatches_final, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
