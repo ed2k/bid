@@ -149,7 +149,7 @@ def play_match(a: Any, b: Any, deals: List[Any], arena: BiddingArena,
         imp = to_imps(net)
         imps.append(imp)
         nets.append(int(round(net)))
-        is_cont = contested(h1, deal.dealer)
+        is_cont = contested(h1, deal.dealer) or contested(h2, deal.dealer)
         (cont if is_cont else uncont).append(imp)
         # Per-board records, so two runs on the same --seed can be DIFFERENCED
         # board by board. That paired test is far tighter than comparing two
@@ -253,6 +253,8 @@ def main():
                     help="wrap B in Program 4 BayesianSingleDummyBidder")
     ap.add_argument("--bayes-mode", choices=["hybrid", "sd", "dd"], default="hybrid",
                     help="rollout leaf evaluator for --bayes-b (hybrid=50%% SD + 50%% DD, sd=neural SD only, dd=DDS only)")
+    ap.add_argument("--opp-prior", choices=["auto", "brill", "ben", "self"], default="auto",
+                    help="opponent policy prior for --bayes-b world weighting & rollouts")
     ap.add_argument("--pidm", action="store_true",
                     help="enable stochastic RBMBMC lookahead on local multi-rule intersections (default: deterministic priority winner matching GPU)")
     args = ap.parse_args()
@@ -274,12 +276,16 @@ def main():
     if args.bayes_b:
         from bid.bayesian_search import BayesianSingleDummyBidder
         from bid.decision_net import DecisionNet
-        opp_model = a if isinstance(a, DecisionNet) else (
-            os.path.join(SYSTEM_DIR, "brill.dsl") if args.remote_a and os.path.exists(os.path.join(SYSTEM_DIR, "brill.dsl")) else None
-        )
+        if args.opp_prior == "auto":
+            opp_model = a if isinstance(a, DecisionNet) else "auto"
+        elif args.opp_prior == "brill":
+            opp_model = os.path.join(SYSTEM_DIR, "brill_distilled.dsl") if os.path.exists(os.path.join(SYSTEM_DIR, "brill_distilled.dsl")) else None
+        elif args.opp_prior == "ben":
+            opp_model = os.path.join(SYSTEM_DIR, "ben_21gf_distilled.dsl") if os.path.exists(os.path.join(SYSTEM_DIR, "ben_21gf_distilled.dsl")) else None
+        else:
+            opp_model = None
         b = BayesianSingleDummyBidder(
             args.b if os.path.exists(args.b) else b,
-            num_worlds=8,
             opp_dsl_or_net=opp_model,
             eval_mode=args.bayes_mode,
         )

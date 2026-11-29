@@ -644,6 +644,20 @@ def search_threshold_shifts_on_diff_net(
     return accepted_shifts
 
 
+def _eval_packed_split_cond(
+    X: torch.Tensor,
+    b_arange: torch.Tensor,
+    feat_col: torch.Tensor,
+    op_code: torch.Tensor,
+    val: torch.Tensor,
+) -> torch.Tensor:
+    f_vals = X[b_arange, feat_col]
+    cond_ge = (op_code == ga.OP_GE) & (f_vals >= val - 1e-5)
+    cond_le = (op_code == ga.OP_LE) & (f_vals <= val + 1e-5)
+    cond_eq = (op_code == ga.OP_EQ) & ((f_vals - val).abs() < 1e-4)
+    return cond_ge | cond_le | cond_eq
+
+
 def run_packed_split_probe_batch(
     base_bundle: ga.DealBundle,
     cand_net: ga.TensorDecisionNet,
@@ -655,15 +669,19 @@ def run_packed_split_probe_batch(
     sp_val: torch.Tensor,
     sp_new_c: torch.Tensor,
     sp_score: torch.Tensor,
+    sp_feat_col2: Optional[torch.Tensor] = None,
+    sp_op_code2: Optional[torch.Tensor] = None,
+    sp_val2: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Run Table 1 and Table 2 on a packed mega-batch of candidate rule splits
-    `(parent_r + (feat op val) -> new_c at prio + 1)` simultaneously.
+    `(parent_r + cond1 [& cond2] -> new_c)` simultaneously.
     """
     sub = slice_bundle(base_bundle, board_idx)
     B_tot = sub.num_boards
     dev = sub.hand_features.device
     R = cand_net.num_rules
     b_arange = torch.arange(B_tot, device=dev)
+    has_cond2 = sp_feat_col2 is not None and sp_op_code2 is not None and sp_val2 is not None
 
     def _select_with_split(X: torch.Tensor, lmask: torch.Tensor) -> torch.Tensor:
         matched = cand_net.match_rules(X)  # (B_tot, R)
@@ -678,12 +696,9 @@ def run_packed_split_probe_batch(
         pos_matched = matched & (~cand_net.rule_neg[None, :])
         valid_pos = pos_matched & (~rule_vetoed) & rule_legal
 
-        # Evaluate extra split condition on each packed board row
-        f_vals = X[b_arange, sp_feat_col]
-        cond_ge = (sp_op_code == ga.OP_GE) & (f_vals >= sp_val - 1e-5)
-        cond_le = (sp_op_code == ga.OP_LE) & (f_vals <= sp_val + 1e-5)
-        cond_eq = (sp_op_code == ga.OP_EQ) & ((f_vals - sp_val).abs() < 1e-4)
-        cond_sat = cond_ge | cond_le | cond_eq
+        cond_sat = _eval_packed_split_cond(X, b_arange, sp_feat_col, sp_op_code, sp_val)
+        if has_cond2:
+            cond_sat = cond_sat & _eval_packed_split_cond(X, b_arange, sp_feat_col2, sp_op_code2, sp_val2)
 
         child_valid = (
             pos_matched[b_arange, sp_parent_r]
@@ -692,8 +707,6 @@ def run_packed_split_probe_batch(
             & lmask[b_arange, sp_new_c]
         )
 
-        # When child_valid is True, the split child rule is valid and has higher priority (+1.0)
-        # than sp_parent_r, so it dominates sp_parent_r on that turn.
         valid_pos[b_arange, sp_parent_r] = valid_pos[b_arange, sp_parent_r] | child_valid
 
         NEG_INF = -1e9
@@ -731,6 +744,101 @@ def run_packed_split_probe_batch(
     return _run_table(cand_is_ns=True), _run_table(cand_is_ns=False)
 
 
+def run_packed_beam2_split_probe_batch(
+    base_bundle: ga.DealBundle,
+    cand_net: ga.TensorDecisionNet,
+    opp_net: ga.TensorDecisionNet,
+    board_idx: torch.Tensor,
+    sp_parent_r: torch.Tensor,
+    sp_feat_col1: torch.Tensor,
+    sp_op_code1: torch.Tensor,
+    sp_val1: torch.Tensor,
+    sp_feat_col2: torch.Tensor,
+    sp_op_code2: torch.Tensor,
+    sp_val2: torch.Tensor,
+    sp_new_c: torch.Tensor,
+    sp_score: torch.Tensor,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Convenience wrapper for packed 2-predicate conjunction probes `(cond1 & cond2)`."""
+    return run_packed_split_probe_batch(
+        base_bundle,
+        cand_net,
+        opp_net,
+        board_idx,
+        sp_parent_r,
+        sp_feat_col1,
+        sp_op_code1,
+        sp_val1,
+        sp_new_c,
+        sp_score,
+        sp_feat_col2=sp_feat_col2,
+        sp_op_code2=sp_op_code2,
+        sp_val2=sp_val2,
+    )
+
+
+def _rollback_diff_net_split(diff_net: DiffDSLNet, orig_num_rules: int, orig_num_atoms: int) -> None:
+    """Revert the most recent appended split rule and any newly allocated atoms."""
+    diff_net.num_rules = orig_num_rules
+    diff_net.rule_ids.pop()
+    diff_net._orig_conditions.pop()
+    diff_net.rule_atom_mat = diff_net.rule_atom_mat[:orig_num_rules]
+    diff_net.rule_atom_logits = torch.nn.Parameter(diff_net.rule_atom_mat.clone())
+    diff_net.rule_n_atoms = diff_net.rule_n_atoms[:orig_num_rules]
+    diff_net.rule_neg = diff_net.rule_neg[:orig_num_rules]
+    diff_net.rule_disabled = diff_net.rule_disabled[:orig_num_rules]
+    diff_net.neg_rule_call_mat = diff_net.neg_rule_call_mat[:orig_num_rules]
+    diff_net.rule_prio_param = torch.nn.Parameter(diff_net.rule_prio_param.data[:orig_num_rules])
+    diff_net.rule_call_logits = torch.nn.Parameter(diff_net.rule_call_logits.data[:orig_num_rules])
+    if diff_net.num_atoms > orig_num_atoms:
+        diff_net.num_atoms = orig_num_atoms
+        diff_net.atom_feat = diff_net.atom_feat[:orig_num_atoms]
+        diff_net.atom_op = diff_net.atom_op[:orig_num_atoms]
+        diff_net.atom_val = torch.nn.Parameter(diff_net.atom_val.data[:orig_num_atoms])
+        diff_net.atom_in_mask = diff_net.atom_in_mask[:orig_num_atoms]
+        diff_net.atom_in_lut = diff_net.atom_in_lut[:orig_num_atoms]
+        diff_net.u_arange = torch.arange(orig_num_atoms, dtype=torch.long, device=diff_net.device)
+        diff_net.atom_tunable_mask = diff_net.atom_tunable_mask[:orig_num_atoms]
+        diff_net.rule_atom_mat = diff_net.rule_atom_mat[:, :orig_num_atoms]
+        diff_net.rule_atom_logits = torch.nn.Parameter(diff_net.rule_atom_mat.clone())
+
+
+def _eval_multi_opp_imps(
+    bundle: ga.DealBundle,
+    net: ga.TensorDecisionNet,
+    opp_nets: Sequence[ga.TensorDecisionNet],
+) -> torch.Tensor:
+    accs = []
+    for opp in opp_nets:
+        _, s1_o = ga.play_boards_batched(bundle, net, opp)
+        _, s2_o = ga.play_boards_batched(bundle, opp, net)
+        accs.append(ga.points_to_imps_tensor(s1_o - s2_o).to(torch.float32))
+    return torch.stack(accs, dim=0).mean(dim=0)
+
+
+_BEAM2_SECOND_PREDICATES: List[Tuple[str, str, float]] = [
+    ("losing_trick_count", "<=", 6.0),
+    ("losing_trick_count", "<=", 7.0),
+    ("losing_trick_count", ">=", 8.0),
+    ("combined_hcp_min", ">=", 24.0),
+    ("combined_hcp_min", "<=", 21.0),
+    ("seq_combined_hcp_min", ">=", 25.0),
+    ("seq_combined_hcp_min", "<=", 20.0),
+    ("combined_fit_len_est", ">=", 8.0),
+    ("combined_fit_len_est", ">=", 9.0),
+    ("support_in_partner_suit", ">=", 3.0),
+    ("controls", ">=", 4.0),
+    ("first_round_controls", ">=", 2.0),
+    ("opp_suit_stoppers", ">=", 1.0),
+    ("unstopped_opp_suits", ">=", 1.0),
+    ("all_opp_suits_stopped", "==", 1.0),
+    ("is_vulnerable", "==", 1.0),
+    ("is_favorable_vuln", "==", 1.0),
+    ("short_suit_wasted_hcp", "==", 0.0),
+    ("rkcb_keycards", ">=", 2.0),
+]
+
+
 def search_jps_partner_belief_splits_on_diff_net(
     tr_bundle: ga.DealBundle,
     val_bundle: ga.DealBundle,
@@ -741,6 +849,7 @@ def search_jps_partner_belief_splits_on_diff_net(
     lambda_shrink: float = 15.0,
     gpu_scale: bool = False,
     gen_idx: int = 1,
+    beam_out: Optional[List[Tuple[float, int, str, str, float, int, torch.Tensor]]] = None,
 ) -> List[Dict[str, Any]]:
     """Stage 3: Mega-batched JPS Partner-Belief, Stopper, Control & `SuitC` Condition Splits
     directly on `DiffDSLNet`.
@@ -751,6 +860,7 @@ def search_jps_partner_belief_splits_on_diff_net(
     s1, s2, tr_active, _ = record_jps_coupling_and_baseline(tr_bundle, cand_t, primary_opp)
     tr_prim_base = ga.points_to_imps_tensor(s1 - s2).to(torch.float32)
 
+    eff_min_active = 14 if tr_bundle.num_boards >= 100 else max(2, tr_bundle.num_boards // 8)
     max_rules_scan = 55 if gpu_scale else 25
     rule_counts = tr_active.sum(dim=0)
     top_rules = sorted(
@@ -760,7 +870,7 @@ def search_jps_partner_belief_splits_on_diff_net(
             if (
                 not bool(cand_t.rule_neg[r].item())
                 and float(cand_t.rule_prio[r].item()) < 900.0
-                and int(rule_counts[r].item()) >= 14
+                and int(rule_counts[r].item()) >= eff_min_active
             )
         ],
         reverse=True,
@@ -904,14 +1014,18 @@ def search_jps_partner_belief_splits_on_diff_net(
             print(f"    [Stage 3 progress] {idx}/{num_tasks} split tasks...")
         imps_out = ga.points_to_imps_tensor(s1_out - s2_out).to(torch.float32)
         diff_out = imps_out - tr_prim_base[b_cat]
+        beam_min_g = 3.0 if tr_bundle.num_boards >= 100 else 0.05
+        beam_min_b = 10 if tr_bundle.num_boards >= 100 else 2
 
         for r_i, feat_k, op_s, val_f, new_c, new_rid, st, en in slices:
             d_vec = diff_out[st:en]
             gain = float(d_vec.sum().item())
-            if gain < min_train_gain:
-                continue
             changed_mask = d_vec.abs() > 1e-4
             n_ch = int(changed_mask.sum().item())
+            if beam_out is not None and gain >= beam_min_g and (en - st) >= beam_min_b and n_ch >= 1:
+                beam_out.append((gain, r_i, feat_k, op_s, val_f, new_c, b_cat[st:en]))
+            if gain < min_train_gain:
+                continue
             if n_ch < 3:
                 continue
             act_d = d_vec[changed_mask]
@@ -926,16 +1040,8 @@ def search_jps_partner_belief_splits_on_diff_net(
             if prev is None or shrunk > prev[0]:
                 best_per_rule[r_i] = (shrunk, feat_k, op_s, val_f, new_c, new_rid, gain, t_val, n_ch)
 
-    def _eval_single_opp(bundle: ga.DealBundle, net: ga.TensorDecisionNet, opp: ga.TensorDecisionNet) -> torch.Tensor:
-        _, s1_o = ga.play_boards_batched(bundle, net, opp)
-        _, s2_o = ga.play_boards_batched(bundle, opp, net)
-        return ga.points_to_imps_tensor(s1_o - s2_o).to(torch.float32)
-
-    def _eval_multi_opp(bundle: ga.DealBundle, net: ga.TensorDecisionNet) -> torch.Tensor:
-        return torch.stack([_eval_single_opp(bundle, net, opp) for opp in opp_nets], dim=0).mean(dim=0)
-
-    tr_multi_base = _eval_multi_opp(tr_bundle, cand_t)
-    val_multi_base = _eval_multi_opp(val_bundle, cand_t)
+    tr_multi_base = _eval_multi_opp_imps(tr_bundle, cand_t, opp_nets)
+    val_multi_base = _eval_multi_opp_imps(val_bundle, cand_t, opp_nets)
     accepted_splits: List[Dict[str, Any]] = []
 
     ranked_splits = sorted(best_per_rule.items(), key=lambda kv: kv[1][0], reverse=True)
@@ -946,9 +1052,9 @@ def search_jps_partner_belief_splits_on_diff_net(
         orig_num_atoms = diff_net.num_atoms
         diff_net.clone_and_split_rule(r_i, new_rid, feat_k, op_s, val_f, new_c, prio_bump=1.0)
         cand_now = diff_net.to_tensor_decision_net()
-        tr_m_cand = _eval_multi_opp(tr_bundle, cand_now)
+        tr_m_cand = _eval_multi_opp_imps(tr_bundle, cand_now, opp_nets)
         tr_m_gain = float((tr_m_cand - tr_multi_base).sum().item())
-        val_m_cand = _eval_multi_opp(val_bundle, cand_now)
+        val_m_cand = _eval_multi_opp_imps(val_bundle, cand_now, opp_nets)
         val_m_gain = float((val_m_cand - val_multi_base).sum().item())
 
         if tr_m_gain >= min_train_gain * 0.5 and val_m_gain > 0.0:
@@ -975,30 +1081,245 @@ def search_jps_partner_belief_splits_on_diff_net(
                 f"val {val_m_gain:+.1f} IMP"
             )
         else:
-            diff_net.num_rules = orig_num_rules
-            diff_net.rule_ids.pop()
-            diff_net._orig_conditions.pop()
-            diff_net.rule_atom_mat = diff_net.rule_atom_mat[:orig_num_rules]
-            diff_net.rule_atom_logits = torch.nn.Parameter(diff_net.rule_atom_mat.clone())
-            diff_net.rule_n_atoms = diff_net.rule_n_atoms[:orig_num_rules]
-            diff_net.rule_neg = diff_net.rule_neg[:orig_num_rules]
-            diff_net.rule_disabled = diff_net.rule_disabled[:orig_num_rules]
-            diff_net.neg_rule_call_mat = diff_net.neg_rule_call_mat[:orig_num_rules]
-            diff_net.rule_prio_param = torch.nn.Parameter(diff_net.rule_prio_param.data[:orig_num_rules])
-            diff_net.rule_call_logits = torch.nn.Parameter(diff_net.rule_call_logits.data[:orig_num_rules])
-            if diff_net.num_atoms > orig_num_atoms:
-                diff_net.num_atoms = orig_num_atoms
-                diff_net.atom_feat = diff_net.atom_feat[:orig_num_atoms]
-                diff_net.atom_op = diff_net.atom_op[:orig_num_atoms]
-                diff_net.atom_val = torch.nn.Parameter(diff_net.atom_val.data[:orig_num_atoms])
-                diff_net.atom_in_mask = diff_net.atom_in_mask[:orig_num_atoms]
-                diff_net.atom_in_lut = diff_net.atom_in_lut[:orig_num_atoms]
-                diff_net.u_arange = torch.arange(orig_num_atoms, dtype=torch.long, device=diff_net.device)
-                diff_net.atom_tunable_mask = diff_net.atom_tunable_mask[:orig_num_atoms]
-                diff_net.rule_atom_mat = diff_net.rule_atom_mat[:, :orig_num_atoms]
-                diff_net.rule_atom_logits = torch.nn.Parameter(diff_net.rule_atom_mat.clone())
+            _rollback_diff_net_split(diff_net, orig_num_rules, orig_num_atoms)
 
     return accepted_splits
+
+
+def search_jps_beam2_splits_on_diff_net(
+    tr_bundle: ga.DealBundle,
+    val_bundle: ga.DealBundle,
+    diff_net: DiffDSLNet,
+    opp_nets: Sequence[ga.TensorDecisionNet],
+    min_train_gain: float = 12.0,
+    min_train_t: float = 1.4,
+    lambda_shrink: float = 15.0,
+    gpu_scale: bool = False,
+    gen_idx: int = 1,
+    beam_seed: Optional[List[Tuple[float, int, str, str, float, int, torch.Tensor]]] = None,
+    beam_width: int = 36,
+) -> List[Dict[str, Any]]:
+    """Stage 3b: Depth-2 conjunction splits `(cond1 & cond2) -> new_c` via beam expansion."""
+    dev = tr_bundle.hand_features.device
+    cand_t = diff_net.to_tensor_decision_net()
+    primary_opp = opp_nets[0]
+    s1, s2, tr_active, _ = record_jps_coupling_and_baseline(tr_bundle, cand_t, primary_opp)
+    tr_prim_base = ga.points_to_imps_tensor(s1 - s2).to(torch.float32)
+
+    op_str_to_code = {">=": ga.OP_GE, "<=": ga.OP_LE, "==": ga.OP_EQ}
+    lex_ranks = ga.CALL_LEX_RANK
+    max_batch_rows = 32768 if gpu_scale else 16384
+
+    if beam_seed is None:
+        beam_seed = []
+        eff_min_active = 14 if tr_bundle.num_boards >= 100 else max(2, tr_bundle.num_boards // 8)
+        eff_min_ch_b = 10 if tr_bundle.num_boards >= 100 else 2
+        beam_min_g = 3.0 if tr_bundle.num_boards >= 100 else 0.05
+        rule_counts = tr_active.sum(dim=0)
+        top_r = sorted(
+            [
+                (int(rule_counts[r].item()), r)
+                for r in range(cand_t.num_rules)
+                if (
+                    not bool(cand_t.rule_neg[r].item())
+                    and float(cand_t.rule_prio[r].item()) < 900.0
+                    and int(rule_counts[r].item()) >= eff_min_active
+                )
+            ],
+            reverse=True,
+        )[:30]
+        base_preds = _BEAM2_SECOND_PREDICATES[:12]
+        screen_tasks = []
+        for _cnt, r_i in top_r:
+            active_b = torch.where(tr_active[:, r_i])[0]
+            if int(active_b.numel()) < eff_min_ch_b:
+                continue
+            old_c = int(diff_net.rule_call[r_i].item())
+            for feat_k, op_s, val_f in base_preds:
+                if feat_k not in ga.FEAT_TO_COL:
+                    continue
+                for new_c in candidate_calls_for_rule(old_c, allow_doubles=False)[:6]:
+                    if new_c >= 0:
+                        screen_tasks.append((r_i, feat_k, op_s, val_f, new_c, active_b))
+        idx_s = 0
+        while idx_s < len(screen_tasks):
+            b_l, pr_l, fc_l, op_l, v_l, nc_l, sc_l, sl_s = [], [], [], [], [], [], [], []
+            cur_r = 0
+            while idx_s < len(screen_tasks):
+                r_i, fk, op_s, vf, nc, ab = screen_tasks[idx_s]
+                m = int(ab.numel())
+                if cur_r > 0 and cur_r + m > max_batch_rows:
+                    break
+                sc_v = (float(cand_t.rule_prio[r_i].item()) + 1.0) * 64.0 - float(lex_ranks[nc])
+                b_l.append(ab)
+                pr_l.append(torch.full((m,), r_i, dtype=torch.long, device=dev))
+                fc_l.append(torch.full((m,), ga.FEAT_TO_COL[fk], dtype=torch.long, device=dev))
+                op_l.append(torch.full((m,), op_str_to_code[op_s], dtype=torch.uint8, device=dev))
+                v_l.append(torch.full((m,), vf, dtype=torch.float32, device=dev))
+                nc_l.append(torch.full((m,), nc, dtype=torch.long, device=dev))
+                sc_l.append(torch.full((m,), sc_v, dtype=torch.float32, device=dev))
+                sl_s.append((r_i, fk, op_s, vf, nc, ab, cur_r, cur_r + m))
+                cur_r += m
+                idx_s += 1
+            s1_o, s2_o = run_packed_split_probe_batch(
+                tr_bundle, cand_t, primary_opp, torch.cat(b_l),
+                torch.cat(pr_l), torch.cat(fc_l), torch.cat(op_l), torch.cat(v_l), torch.cat(nc_l), torch.cat(sc_l),
+            )
+            imps_o = ga.points_to_imps_tensor(s1_o - s2_o).to(torch.float32) - tr_prim_base[torch.cat(b_l)]
+            for r_i, fk, op_s, vf, nc, ab, st, en in sl_s:
+                g = float(imps_o[st:en].sum().item())
+                if g >= beam_min_g:
+                    beam_seed.append((g, r_i, fk, op_s, vf, nc, ab))
+
+    # Deduplicate and keep top-K beam seeds
+    seen_beam = set()
+    selected_beam: List[Tuple[float, int, str, str, float, int, torch.Tensor]] = []
+    for item in sorted(beam_seed, key=lambda x: x[0], reverse=True):
+        _, r_i, f1, op1, v1, nc, _ab = item
+        if r_i >= cand_t.num_rules or float(cand_t.rule_prio[r_i].item()) >= 900.0:
+            continue
+        b_key = (r_i, f1, op1, round(float(v1), 3), nc)
+        if b_key in seen_beam:
+            continue
+        seen_beam.add(b_key)
+        selected_beam.append(item)
+        if len(selected_beam) >= beam_width:
+            break
+
+    existing_rids = set(diff_net.rule_ids)
+    beam2_tasks = []
+    for _, r_i, f1, op1, v1, new_c, active_b in selected_beam:
+        parent_id = diff_net.rule_ids[r_i]
+        base_pid = parent_id.split("_JPS_")[0] if (len(parent_id) > 44 and "_JPS_" in parent_id) else parent_id
+        added_f2 = 0
+        for f2, op2, v2 in _BEAM2_SECOND_PREDICATES:
+            if f2 == f1 or f2 not in ga.FEAT_TO_COL or added_f2 >= 18:
+                continue
+            added_f2 += 1
+            new_rid = f"{base_pid}_JPS_G{gen_idx}_B2_{f1}_{int(v1)}_{f2}_{int(v2)}_{ga.CALL_NAMES[new_c]}"
+            if new_rid in existing_rids:
+                new_rid = f"{base_pid}_JPS_G{gen_idx}_B2_{r_i}_{f1}_{int(v1)}_{f2}_{int(v2)}_{ga.CALL_NAMES[new_c]}"
+            if new_rid in existing_rids:
+                continue
+            beam2_tasks.append((r_i, f1, op1, v1, f2, op2, v2, new_c, new_rid, active_b))
+
+    print(f"  [JPS Stage 3b Beam2] Expanding {len(selected_beam)} beam seeds -> {len(beam2_tasks)} conjunction tasks...")
+    if not beam2_tasks:
+        return []
+
+    best_per_rule: Dict[int, Tuple[float, str, str, float, str, str, float, int, str, float, float, int]] = {}
+    idx = 0
+    batch_num = 0
+    num_tasks = len(beam2_tasks)
+    eff_min_ch = 3 if tr_bundle.num_boards >= 100 else 1
+    eff_min_g = min_train_gain if tr_bundle.num_boards >= 100 else 0.1
+    eff_min_t = min_train_t if tr_bundle.num_boards >= 100 else 0.5
+
+    while idx < num_tasks:
+        b_l, pr_l, fc1_l, op1_l, v1_l, fc2_l, op2_l, v2_l, nc_l, sc_l = [], [], [], [], [], [], [], [], [], []
+        slices = []
+        cur_rows = 0
+        while idx < num_tasks:
+            r_i, f1, op1, v1, f2, op2, v2, nc, nrid, ab = beam2_tasks[idx]
+            m = int(ab.numel())
+            if cur_rows > 0 and cur_rows + m > max_batch_rows:
+                break
+            sc_v = (float(cand_t.rule_prio[r_i].item()) + 1.5) * 64.0 - float(lex_ranks[nc])
+            b_l.append(ab)
+            pr_l.append(torch.full((m,), r_i, dtype=torch.long, device=dev))
+            fc1_l.append(torch.full((m,), ga.FEAT_TO_COL[f1], dtype=torch.long, device=dev))
+            op1_l.append(torch.full((m,), op_str_to_code[op1], dtype=torch.uint8, device=dev))
+            v1_l.append(torch.full((m,), float(v1), dtype=torch.float32, device=dev))
+            fc2_l.append(torch.full((m,), ga.FEAT_TO_COL[f2], dtype=torch.long, device=dev))
+            op2_l.append(torch.full((m,), op_str_to_code[op2], dtype=torch.uint8, device=dev))
+            v2_l.append(torch.full((m,), float(v2), dtype=torch.float32, device=dev))
+            nc_l.append(torch.full((m,), nc, dtype=torch.long, device=dev))
+            sc_l.append(torch.full((m,), sc_v, dtype=torch.float32, device=dev))
+            slices.append((r_i, f1, op1, v1, f2, op2, v2, nc, nrid, cur_rows, cur_rows + m))
+            cur_rows += m
+            idx += 1
+
+        b_cat = torch.cat(b_l)
+        s1_o, s2_o = run_packed_beam2_split_probe_batch(
+            tr_bundle, cand_t, primary_opp, b_cat,
+            torch.cat(pr_l), torch.cat(fc1_l), torch.cat(op1_l), torch.cat(v1_l),
+            torch.cat(fc2_l), torch.cat(op2_l), torch.cat(v2_l),
+            torch.cat(nc_l), torch.cat(sc_l),
+        )
+        batch_num += 1
+        if batch_num % 15 == 0:
+            print(f"    [Stage 3b progress] {idx}/{num_tasks} beam2 tasks...")
+        imps_out = ga.points_to_imps_tensor(s1_o - s2_o).to(torch.float32)
+        diff_out = imps_out - tr_prim_base[b_cat]
+
+        for r_i, f1, op1, v1, f2, op2, v2, nc, nrid, st, en in slices:
+            d_vec = diff_out[st:en]
+            gain = float(d_vec.sum().item())
+            if gain < eff_min_g:
+                continue
+            changed_mask = d_vec.abs() > 1e-4
+            n_ch = int(changed_mask.sum().item())
+            if n_ch < eff_min_ch:
+                continue
+            act_d = d_vec[changed_mask]
+            mean_d = float(act_d.mean().item())
+            sd_d = float(act_d.std(unbiased=True).item()) if n_ch > 1 else 0.0
+            se_d = sd_d / math.sqrt(n_ch) if n_ch > 0 else 0.0
+            t_val = (mean_d / se_d) if se_d > 1e-6 else (mean_d if n_ch == 1 else 0.0)
+            if t_val < eff_min_t:
+                continue
+            shrunk = jps_shrink_edge(gain, n_ch, tr_bundle.num_boards, lambda_shrink)
+            prev = best_per_rule.get(r_i)
+            if prev is None or shrunk > prev[0]:
+                best_per_rule[r_i] = (shrunk, f1, op1, v1, f2, op2, v2, nc, nrid, gain, t_val, n_ch)
+
+    tr_multi_base = _eval_multi_opp_imps(tr_bundle, cand_t, opp_nets)
+    val_multi_base = _eval_multi_opp_imps(val_bundle, cand_t, opp_nets)
+    accepted_beam2: List[Dict[str, Any]] = []
+
+    ranked = sorted(best_per_rule.items(), key=lambda kv: kv[1][0], reverse=True)
+    for r_i, (best_shrunk, f1, op1, v1, f2, op2, v2, new_c, new_rid, gain, t_val, n_ch) in ranked[:25]:
+        old_c = int(diff_net.rule_call[r_i].item())
+        parent_id = diff_net.rule_ids[r_i]
+        orig_num_rules = diff_net.num_rules
+        orig_num_atoms = diff_net.num_atoms
+        diff_net.clone_and_split_rule_multi(
+            r_i, new_rid, [(f1, op1, v1), (f2, op2, v2)], new_c, prio_bump=1.5
+        )
+        cand_now = diff_net.to_tensor_decision_net()
+        tr_m_cand = _eval_multi_opp_imps(tr_bundle, cand_now, opp_nets)
+        tr_m_gain = float((tr_m_cand - tr_multi_base).sum().item())
+        val_m_cand = _eval_multi_opp_imps(val_bundle, cand_now, opp_nets)
+        val_m_gain = float((val_m_cand - val_multi_base).sum().item())
+
+        if tr_m_gain >= eff_min_g * 0.5 and val_m_gain > 0.0:
+            tr_multi_base = tr_m_cand
+            val_multi_base = val_m_cand
+            existing_rids.add(new_rid)
+            cond_s = f"{f1} {op1} {v1:g} AND {f2} {op2} {v2:g}"
+            accepted_beam2.append({
+                "type": "jps_beam2_conjunction_split",
+                "parent_rule": parent_id,
+                "new_rule_id": new_rid,
+                "condition": cond_s,
+                "old_call": ga.CALL_NAMES[old_c],
+                "new_call": ga.CALL_NAMES[new_c],
+                "shrunk_edge": best_shrunk,
+                "train_gain_imps": tr_m_gain,
+                "train_t": t_val,
+                "val_gain_imps": val_m_gain,
+                "n_changed": n_ch,
+            })
+            print(
+                f"  [ACCEPT BEAM2 SPLIT] {new_rid} ({cond_s}): "
+                f"{ga.CALL_NAMES[old_c]}->{ga.CALL_NAMES[new_c]} | "
+                f"shrunk={best_shrunk:+.4f} | train {tr_m_gain:+.1f} IMP (t={t_val:+.2f}, n={n_ch}) | "
+                f"val {val_m_gain:+.1f} IMP"
+            )
+        else:
+            _rollback_diff_net_split(diff_net, orig_num_rules, orig_num_atoms)
+
+    return accepted_beam2
 
 
 def run_jps_coupled_search_on_diff_net(
@@ -1272,6 +1593,7 @@ def main() -> int:
     ap.add_argument("--min-train-t", type=float, default=1.4)
     ap.add_argument("--lambda-shrink", type=float, default=15.0)
     ap.add_argument("--skip-coupled", action="store_true", help="Skip Stage 1 coupled search for fast Stage 0+2+3 refinement")
+    ap.add_argument("--no-beam2", action="store_true", help="Disable Stage 3b depth-2 beam conjunction splits")
     ap.add_argument("--extra-opp", action="append", default=[], help="Additional .dsl opponent paths to include in opp_nets")
     ap.add_argument("--device", default="")
     args = ap.parse_args()
@@ -1358,6 +1680,7 @@ def main() -> int:
         )
 
         print(f"\n[Gen {gen} - Stage 3] JPS Partner-Belief & Fit Condition Splits on DiffDSLNet...")
+        beam_seed: List[Tuple[float, int, str, str, float, int, torch.Tensor]] = []
         split_edits = search_jps_partner_belief_splits_on_diff_net(
             tr_bundle,
             val_bundle,
@@ -1368,16 +1691,34 @@ def main() -> int:
             lambda_shrink=args.lambda_shrink,
             gpu_scale=gpu_scale,
             gen_idx=gen,
+            beam_out=(None if args.no_beam2 else beam_seed),
         )
 
-        n_gen_edits = len(jps_edits) + len(thresh_edits) + len(split_edits)
+        if args.no_beam2:
+            beam2_edits = []
+        else:
+            print(f"\n[Gen {gen} - Stage 3b] Depth-2 Conjunction Beam-Split JPS on DiffDSLNet...")
+            beam2_edits = search_jps_beam2_splits_on_diff_net(
+                tr_bundle,
+                val_bundle,
+                diff_net,
+                opp_nets,
+                min_train_gain=args.min_train_gain,
+                min_train_t=args.min_train_t,
+                lambda_shrink=args.lambda_shrink,
+                gpu_scale=gpu_scale,
+                gen_idx=gen,
+                beam_seed=beam_seed,
+            )
+
+        n_gen_edits = len(jps_edits) + len(thresh_edits) + len(split_edits) + len(beam2_edits)
         gen_t = diff_net.to_tensor_decision_net()
         gen_t.name = f"diff_dsl_gen_{gen}"
         gen_te_res = ga.gpu_team_match(te_bundle, gen_t, opp_distilled)
         gen_ev_res = ga.gpu_team_match(te_bundle, gen_t, opp_evolved)
         print(
             f"\n[Gen {gen} Summary] Accepted {n_gen_edits} edits "
-            f"(coupled={len(jps_edits)}, thresh={len(thresh_edits)}, splits={len(split_edits)}) "
+            f"(coupled={len(jps_edits)}, thresh={len(thresh_edits)}, splits={len(split_edits)}, beam2={len(beam2_edits)}) "
             f"in {time.perf_counter() - gen_t0:.1f}s | Rules={diff_net.num_rules}\n"
             f"  Held-Out Test vs brill_distilled : {gen_te_res['mean']:+.4f} +/- {gen_te_res['se']:.4f} IMP/bd (t={gen_te_res['t']:+.2f})\n"
             f"  Held-Out Test vs brill_gpu_evolved: {gen_ev_res['mean']:+.4f} +/- {gen_ev_res['se']:.4f} IMP/bd (t={gen_ev_res['t']:+.2f})"

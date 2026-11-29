@@ -1,4 +1,4 @@
-# Exported from DiffDSLNet (brill_jps_diff) — 1965 active rules
+# Exported from DiffDSLNet (brill_jps_diff) — 1979 active rules
 
 RULE BD_open_uncont_P0:
   PRIORITY: 10
@@ -28988,3 +28988,181 @@ RULE R6_VETO_VUL_PHANTOM_4H_OVER_3NT:
   CONDITION: is_vulnerable == True
   CONDITION: opp_last_call == '3NT'
   CONDITION: support_in_partner_suit <= 3
+
+RULE T1_S04_over_weak2_P6_3S:
+  PRIORITY: 450
+  CALL: 3S
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: combined_hcp_min > 16.5
+  CONDITION: last_bid_level == 2
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: last_bid_strain in ['D', 'H', 'S']
+  CONDITION: opp_bid_spades > 0.5
+  CONDITION: rule_of_15 > 0.5
+  CONDITION: is_balancing <= 0.5
+
+RULE T1_S08_resp_vs_interference_P2_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: rule20_total > 19.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: partner_opened == True
+  CONDITION: partner_last_call not_in ['NONE', 'PASS']
+  CONDITION: last_bid_level <= 3
+  CONDITION: auction_altitude > 1.5
+  CONDITION: conv_state <= 4.5
+  CONDITION: seq_combined_hcp_min > 21.5
+
+RULE T1_S14_uncont_resp_1M_P1_2C:
+  PRIORITY: 450
+  CALL: 2C
+  CONDITION: opponents_bid == False
+  CONDITION: spade_len > 3.5
+  CONDITION: is_opening == False
+  CONDITION: total_points > 15.5
+  CONDITION: combined_hcp_max > 32.5
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: partner_last_call in ['1H', '1S']
+  CONDITION: combined_fit_len_est > 8.5
+
+RULE T1_S11_comp_game_lvl4_P2_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: h_has_king > 0.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: opp_contract_level > 3.5
+  CONDITION: my_last_call != 'NONE'
+  CONDITION: last_bid_level == 4
+  CONDITION: opp_bid_spades <= 0.5
+  CONDITION: combined_hcp_min > 8.5
+
+RULE T1_S04_over_weak2_P3_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: spade_len > 3.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: controls > 3.5
+  CONDITION: last_bid_level == 2
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: last_bid_strain in ['D', 'H', 'S']
+  CONDITION: opp_bid_spades <= 0.5
+  CONDITION: opp_bid_hearts > 0.5
+
+RULE T1_S08_resp_vs_interference_P1_2S:
+  PRIORITY: 450
+  CALL: 2S
+  CONDITION: auction_len > 2.5
+  CONDITION: spade_len > 4.5
+  CONDITION: is_opening == False
+  CONDITION: s_is_best_major > 0.5
+  CONDITION: opponents_bid == True
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: partner_opened == True
+  CONDITION: partner_last_call not_in ['NONE', 'PASS']
+  CONDITION: last_bid_level <= 3
+  CONDITION: auction_altitude <= 1.5
+
+RULE T1_S09_comp_rebid_lvl1_2_P1_3C:
+  PRIORITY: 450
+  CALL: 3C
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: opp_first_bid_level > 1.5
+  CONDITION: last_bid_level <= 2
+  CONDITION: auction_altitude > 1.5
+  CONDITION: my_last_call != 'NONE'
+  CONDITION: opp_bid_clubs > 0.5
+  CONDITION: auction_contested <= 0.5
+
+RULE T1_S08_resp_vs_interference_P3_2S:
+  PRIORITY: 450
+  CALL: 2S
+  CONDITION: spade_len > 5.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: partner_opened == True
+  CONDITION: partner_last_call not_in ['NONE', 'PASS']
+  CONDITION: last_bid_level <= 3
+  CONDITION: auction_altitude > 1.5
+  CONDITION: conv_state > 4.5
+  CONDITION: rkcb_has_queen <= 0.5
+
+RULE T1_S10_comp_game_lvl3_P2_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: is_opening == False
+  CONDITION: passes_since_last_bid <= 0.5
+  CONDITION: opponents_bid == True
+  CONDITION: opp_is_in_game > 0.5
+  CONDITION: last_bid_level == 3
+  CONDITION: my_last_call != 'NONE'
+  CONDITION: auction_contested > 0.5
+  CONDITION: quick_tricks <= 1.25
+
+RULE T1_S10_comp_game_lvl3_P3_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: is_opening == False
+  CONDITION: passes_since_last_bid <= 0.5
+  CONDITION: opponents_bid == True
+  CONDITION: opp_is_in_game > 0.5
+  CONDITION: last_bid_level == 3
+  CONDITION: my_last_call != 'NONE'
+  CONDITION: auction_contested > 0.5
+  CONDITION: quick_tricks > 1.25
+
+RULE T1_S07_advancer_over_x_P1_PASS:
+  PRIORITY: 450
+  CALL: PASS
+  CONDITION: heart_len <= 4.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: partner_last_call == 'X'
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: last_bid_level <= 3
+  CONDITION: auction_altitude <= 1.5
+  CONDITION: partner_opened == False
+  CONDITION: unbid_major_unstopped > 0.5
+  CONDITION: third_longest_len > 2.5
+
+RULE T1_S12_comp_slam_lvl5plus_P2_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: opp_bid_spades > 0.5
+  CONDITION: my_last_call != 'NONE'
+  CONDITION: last_bid_level >= 5
+
+RULE T1_S12_comp_slam_lvl5plus_P1_X:
+  PRIORITY: 450
+  CALL: X
+  CONDITION: is_favorable_vuln <= 0.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: my_last_call != 'NONE'
+  CONDITION: opp_bid_spades <= 0.5
+  CONDITION: last_bid_level >= 5
+  CONDITION: short_suit_wasted_hcp <= 2.5
+  CONDITION: controls > 0.5
+
+RULE T1_S05_over_3preempt_P5_4S:
+  PRIORITY: 450
+  CALL: 4S
+  CONDITION: heart_len > 4.5
+  CONDITION: is_opening == False
+  CONDITION: opponents_bid == True
+  CONDITION: s_stopper > 0.5
+  CONDITION: opp_is_in_game > 0.5
+  CONDITION: opp_preempted <= 0.5
+  CONDITION: partner_last_call in ['NONE', 'PASS']
+  CONDITION: my_last_call == 'NONE'
+  CONDITION: last_bid_level == 3

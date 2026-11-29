@@ -84,14 +84,14 @@ class BayesianSingleDummyBidder:
     def __init__(
         self,
         dsl_or_net: Union[str, DecisionNet, DiffDSLNet],
-        num_worlds: int = 8,
-        pool_size: int = 160,
-        min_imp_margin: float = 2.25,
-        min_t_stat: float = 1.85,
+        num_worlds: int = 20,
+        pool_size: int = 240,
+        min_imp_margin: float = 1.65,
+        min_t_stat: float = 1.45,
         seed: int = 42,
         device: Union[str, torch.device] = "cpu",
         weights_path: Optional[str] = None,
-        opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]] = None,
+        opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]] = "auto",
         min_sample_quality: float = 0.18,
         adjust_x_trim_frac: float = 0.25,
         epbot_adapter: Optional[EPBotAdapter] = None,
@@ -123,6 +123,8 @@ class BayesianSingleDummyBidder:
         self.device = torch.device(device)
         self.t_net = self.diff_net.to_tensor_decision_net()
         self.opp_t_net: Optional[ga.TensorDecisionNet] = None
+        self.opp_t_nets: List[ga.TensorDecisionNet] = []
+        self._active_opp_t_net: Optional[ga.TensorDecisionNet] = None
         self.set_opponent(opp_dsl_or_net)
         self.epbot = epbot_adapter or EPBotAdapter()
         if eval_mode not in ("hybrid", "sd", "dd"):
@@ -148,16 +150,32 @@ class BayesianSingleDummyBidder:
         self.last_explanation: Optional[BidExplanation] = None
 
     def set_opponent(self, opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]]) -> None:
-        """Configure optional opponent policy used for LHO/RHO replay & rollouts."""
+        """Configure opponent prior policy (or `'auto'` multi-opponent pool) for LHO/RHO replay & rollouts."""
+        self.opp_t_nets = []
         if opp_dsl_or_net is None:
             self.opp_t_net = None
+        elif isinstance(opp_dsl_or_net, str) and opp_dsl_or_net.lower() == "auto":
+            repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            for fname in ("brill_distilled.dsl", "ben_21gf_distilled.dsl"):
+                p = os.path.join(repo_dir, "system", fname)
+                if os.path.exists(p):
+                    net = load_decision_net_dsl(p)
+                    self.opp_t_nets.append(ga.TensorDecisionNet(net, device=self.device))
+            self.opp_t_net = self.opp_t_nets[0] if self.opp_t_nets else None
         elif isinstance(opp_dsl_or_net, DiffDSLNet):
-            self.opp_t_net = opp_dsl_or_net.to_tensor_decision_net()
+            t_o = opp_dsl_or_net.to_tensor_decision_net()
+            self.opp_t_nets = [t_o]
+            self.opp_t_net = t_o
         elif isinstance(opp_dsl_or_net, DecisionNet):
-            self.opp_t_net = ga.TensorDecisionNet(opp_dsl_or_net, device=self.device)
+            t_o = ga.TensorDecisionNet(opp_dsl_or_net, device=self.device)
+            self.opp_t_nets = [t_o]
+            self.opp_t_net = t_o
         else:
             opp_net = load_decision_net_dsl(opp_dsl_or_net)
-            self.opp_t_net = ga.TensorDecisionNet(opp_net, device=self.device)
+            t_o = ga.TensorDecisionNet(opp_net, device=self.device)
+            self.opp_t_nets = [t_o]
+            self.opp_t_net = t_o
+        self._active_opp_t_net = self.opp_t_net
 
     @staticmethod
     def _infer_seat_constraints(
@@ -423,12 +441,18 @@ class BayesianSingleDummyBidder:
                 bp_vals.append(pen_i)
             belief_penalty = torch.tensor(bp_vals, dtype=torch.float32, device=self.device)
 
-        # Replay observed history using self policy for partner and opp policy for LHO/RHO
+        # Replay observed history using self policy for partner and best-matching opp policy for LHO/RHO
         sub_bundle = ga.DealBundle.from_deals(shortlist, compute_dd=False, device=self.device)
         env = ga.BatchedAuctionEnv(sub_bundle)
         env.passes_since_last_np = torch.zeros(env.B, dtype=torch.long, device=self.device)
         partner_hits = torch.zeros(len(shortlist), dtype=torch.float32, device=self.device)
-        opp_hits = torch.zeros(len(shortlist), dtype=torch.float32, device=self.device)
+        cand_opp_nets = self.opp_t_nets if self.opp_t_nets else ([self.opp_t_net] if self.opp_t_net is not None else [])
+        n_opp_models = len(cand_opp_nets)
+        opp_hits_list = [
+            torch.zeros(len(shortlist), dtype=torch.float32, device=self.device)
+            for _ in range(max(1, n_opp_models))
+        ]
+        opp_nonpass_score = [0.0 for _ in range(max(1, n_opp_models))]
         partner_turns = 0
         opp_turns = 0
 
@@ -439,21 +463,44 @@ class BayesianSingleDummyBidder:
             act_code = ga.CALL_TO_IDX.get(str(actual_call), ga.IDX_PASS)
             if turn_s != my_seat.value:
                 is_partner_turn = turn_s == my_seat.partner.value
-                policy = self.t_net if (is_partner_turn or self.opp_t_net is None) else self.opp_t_net
-                cand_mask, best_c = policy.call_scores(X_t, lmask_t)
-                step_hit = torch.where(
-                    best_c == act_code,
-                    torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
-                    (cand_mask[:, act_code] > 0.5).to(torch.float32) * 0.45,
-                )
-                if is_partner_turn:
-                    partner_hits = partner_hits + step_hit
-                    partner_turns += 1
+                if is_partner_turn or n_opp_models == 0:
+                    cand_mask, best_c = self.t_net.call_scores(X_t, lmask_t)
+                    step_hit = torch.where(
+                        best_c == act_code,
+                        torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
+                        (cand_mask[:, act_code] > 0.5).to(torch.float32) * 0.45,
+                    )
+                    if is_partner_turn:
+                        partner_hits = partner_hits + step_hit
+                        partner_turns += 1
+                    else:
+                        opp_hits_list[0] = opp_hits_list[0] + step_hit
+                        opp_turns += 1
                 else:
-                    opp_hits = opp_hits + step_hit
+                    for m_i, opp_net_m in enumerate(cand_opp_nets):
+                        cand_mask, best_c = opp_net_m.call_scores(X_t, lmask_t)
+                        step_hit = torch.where(
+                            best_c == act_code,
+                            torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
+                            (cand_mask[:, act_code] > 0.5).to(torch.float32) * 0.45,
+                        )
+                        opp_hits_list[m_i] = opp_hits_list[m_i] + step_hit
+                        if act_code != ga.IDX_PASS:
+                            opp_nonpass_score[m_i] += float(step_hit.mean().item())
                     opp_turns += 1
             step_c = torch.full((len(shortlist),), act_code, dtype=torch.long, device=self.device)
             env.step(step_c)
+
+        if n_opp_models > 1:
+            best_m = max(range(n_opp_models), key=lambda m_i: (opp_nonpass_score[m_i], float(opp_hits_list[m_i].mean().item())))
+            self._active_opp_t_net = cand_opp_nets[best_m]
+            opp_hits = opp_hits_list[best_m]
+        elif n_opp_models == 1:
+            self._active_opp_t_net = cand_opp_nets[0]
+            opp_hits = opp_hits_list[0]
+        else:
+            self._active_opp_t_net = None
+            opp_hits = opp_hits_list[0]
 
         denom = max(1.0, float(2 * partner_turns + opp_turns))
         consistency = (2.0 * partner_hits + opp_hits) / denom
@@ -556,8 +603,10 @@ class BayesianSingleDummyBidder:
                 if float(best_strain_dd[st_idx].item()) >= 11.6 or float(best_cliffs[st_idx, 3].item()) >= 0.48:
                     dd_slam_alert = True
 
+        comp_search_lvl2 = opps_bid and last_lvl == 2 and (comb_fit >= 8 or hcp >= 12)
         if is_open or (
             last_lvl <= 2
+            and not comp_search_lvl2
             and not bool(feats.get("is_power_double_hand", False))
             and not nt_unstopped_alert
             and not dd_slam_alert
@@ -636,8 +685,29 @@ class BayesianSingleDummyBidder:
                         if int(feats[su_key]) >= 6 or hcp >= 12:
                             _add(f"2{su_str}")
 
+            # Expanded competitive game / sacrifice / penalty candidates
+            if last_lvl in (2, 3) and (
+                (eff_trump in ("H", "S") and comb_fit >= 8)
+                or ((int(feats["spade_len"]) >= 6 or int(feats["heart_len"]) >= 6) and hcp >= 11)
+            ):
+                m_st = eff_trump if eff_trump in ("H", "S") else ("S" if int(feats["spade_len"]) >= int(feats["heart_len"]) else "H")
+                _add(f"3{m_st}")
+                _add(f"4{m_st}")
+            if last_lvl == 4 and str(feats.get("last_bid_strain", "")) in ("H", "S"):
+                if int(feats["spade_len"]) >= 5 and (comb_fit >= 8 or hcp >= 13):
+                    _add("4S")
+                if (eff_trump in ("C", "D") and comb_fit >= 9) or (
+                    int(feats["longest_suit_len"]) >= 6
+                    and int(feats["second_longest_len"]) >= 5
+                    and not bool(feats.get("is_unfavorable_vuln", False))
+                ):
+                    min_st = "C" if int(feats["club_len"]) >= int(feats["diamond_len"]) else "D"
+                    _add(f"5{min_st}")
+                if hcp >= 13 and float(feats["quick_tricks"]) >= 2.0:
+                    _add("X")
+
         should_search = len(cands) >= 2 and (opps_bid or last_lvl >= 2 or len(history) >= 2)
-        return cands[:5], should_search
+        return cands[:6], should_search
 
     def _apply_rollout_bias_guardrails(
         self,
@@ -696,6 +766,59 @@ class BayesianSingleDummyBidder:
 
         return adj
 
+    def _rollout_candidates_batch(
+        self,
+        bundle_k: ga.DealBundle,
+        worlds_k: Sequence[Deal],
+        eval_cands: Sequence[Call],
+        history: Sequence[Call],
+        my_seat: Seat,
+        opp_policy: Optional[ga.TensorDecisionNet],
+        hand: Hand,
+        vuln: int,
+        feats: Dict[str, Any],
+        use_sd: bool,
+        use_dd: bool,
+    ) -> List[torch.Tensor]:
+        """Roll out `eval_cands` across `worlds_k` and score with SD, DD, or 50/50 hybrid."""
+        K = bundle_k.num_boards
+        my_side_is_ns = (my_seat.value % 2) == 0
+        adj_scores: List[torch.Tensor] = []
+
+        for cand_call in eval_cands:
+            env = ga.BatchedAuctionEnv(bundle_k)
+            env.passes_since_last_np = torch.zeros(K, dtype=torch.long, device=self.device)
+            for past_c in history[: MAX_AUCTION_CALLS - 1]:
+                c_code = ga.CALL_TO_IDX.get(str(past_c), ga.IDX_PASS)
+                env.step(torch.full((K,), c_code, dtype=torch.long, device=self.device))
+            cand_code = ga.CALL_TO_IDX.get(str(cand_call), ga.IDX_PASS)
+            env.step(torch.full((K,), cand_code, dtype=torch.long, device=self.device))
+
+            for _ in range(max(0, MAX_AUCTION_CALLS - len(history) - 1)):
+                if bool(env.done.all().item()):
+                    break
+                X_r, seat_r = env.build_features()
+                lmask_r = env.legal_mask(seat_r)
+                if opp_policy is not None and ((int(seat_r[0].item()) % 2) != (my_seat.value % 2)):
+                    _, next_calls = opp_policy.call_scores(X_r, lmask_r)
+                else:
+                    _, next_calls = self.t_net.call_scores(X_r, lmask_r)
+                env.step(next_calls)
+
+            if use_sd and self.sd_evaluator is not None:
+                sd_ns_sc = self.sd_evaluator.evaluate_env_terminals(worlds_k, env)
+                if use_dd:
+                    ns_sc = 0.50 * sd_ns_sc + 0.50 * env.terminal_ns_scores()
+                else:
+                    ns_sc = sd_ns_sc
+            else:
+                ns_sc = env.terminal_ns_scores()
+
+            my_sc = ns_sc if my_side_is_ns else -ns_sc
+            adj_sc = self._apply_rollout_bias_guardrails(my_sc, cand_call, hand, history, my_seat, vuln, feats)
+            adj_scores.append(adj_sc)
+        return adj_scores
+
     @torch.no_grad()
     def decide_with_explanation(
         self,
@@ -705,7 +828,7 @@ class BayesianSingleDummyBidder:
         dealer: Seat = Seat.NORTH,
         vuln: int = 0,
     ) -> Tuple[Call, BidExplanation]:
-        """Select the best call using `DiffDSLNet` + BEN-informed Bayesian Single-Dummy Search."""
+        """Select the best call using `DiffDSLNet` + two-stage BEN-informed Bayesian Search."""
         base_exp = self.diff_net.explain_hand(hand, list(history), my_seat, dealer, vuln)
         feats = BridgeFeatures.extract_all(hand, list(history), my_seat, dealer, vuln)
         cands, should_search = self._generate_candidates(
@@ -721,66 +844,73 @@ class BayesianSingleDummyBidder:
             self.last_explanation = base_exp
             return cands[0], base_exp
 
-        need_dd = (self.eval_mode != "sd") or (self.sd_evaluator is None)
-        bundle_k = ga.DealBundle.from_deals(worlds, compute_dd=need_dd, device=self.device)
-        K = bundle_k.num_boards
-        my_side_is_ns = (my_seat.value % 2) == 0
+        opp_policy = self._active_opp_t_net if self._active_opp_t_net is not None else self.opp_t_net
+        K = len(worlds)
 
-        # Evaluate each candidate across all K consistent worlds via BatchedAuctionEnv rollout
-        adj_cand_scores: List[torch.Tensor] = []
-        for cand_call in cands:
-            env = ga.BatchedAuctionEnv(bundle_k)
-            env.passes_since_last_np = torch.zeros(K, dtype=torch.long, device=self.device)
-            for past_c in history[: MAX_AUCTION_CALLS - 1]:
-                c_code = ga.CALL_TO_IDX.get(str(past_c), ga.IDX_PASS)
-                env.step(torch.full((K,), c_code, dtype=torch.long, device=self.device))
-            cand_code = ga.CALL_TO_IDX.get(str(cand_call), ga.IDX_PASS)
-            env.step(torch.full((K,), cand_code, dtype=torch.long, device=self.device))
+        if self.eval_mode == "hybrid" and self.sd_evaluator is not None and K >= 10:
+            # Stage A: fast K-world neural-SD screen (0 DDSolver calls)
+            bundle_sd = ga.DealBundle.from_deals(worlds, compute_dd=False, device=self.device)
+            sd_adj_scores = self._rollout_candidates_batch(
+                bundle_sd, worlds, cands, history, my_seat, opp_policy, hand, vuln, feats, use_sd=True, use_dd=False
+            )
+            sd_rr_imps = compute_weighted_round_robin_imps(sd_adj_scores, weights)
+            sd_base = sd_adj_scores[0]
+            max_sd_edge = -1e9
+            for m_i in range(1, len(cands)):
+                imp_v = ga.points_to_imps_tensor(sd_adj_scores[m_i] - sd_base).to(torch.float32)
+                mean_sd_imp = float((imp_v * weights).sum().item())
+                if mean_sd_imp > max_sd_edge:
+                    max_sd_edge = mean_sd_imp
+            if max_sd_edge < 0.50:
+                base_exp.value_est_imps = 0.0
+                self.last_explanation = base_exp
+                return cands[0], base_exp
 
-            for _ in range(max(0, MAX_AUCTION_CALLS - len(history) - 1)):
-                if bool(env.done.all().item()):
-                    break
-                X_r, seat_r = env.build_features()
-                lmask_r = env.legal_mask(seat_r)
-                if self.opp_t_net is not None and ((int(seat_r[0].item()) % 2) != (my_seat.value % 2)):
-                    _, next_calls = self.opp_t_net.call_scores(X_r, lmask_r)
-                else:
-                    _, next_calls = self.t_net.call_scores(X_r, lmask_r)
-                env.step(next_calls)
+            # Stage B: compute exact DD tables only on top K_dd <= 12 worlds & top-3 finalists
+            top2_ch = sorted(range(1, len(cands)), key=lambda idx: sd_rr_imps[idx], reverse=True)[:2]
+            finalist_indices = [0] + top2_ch
+            eval_cands = [cands[idx] for idx in finalist_indices]
+            K_dd = min(K, 12)
+            dd_idx = torch.topk(weights, k=K_dd).indices.tolist()
+            worlds_eval = [worlds[j] for j in dd_idx]
+            eval_weights = weights[dd_idx]
+            eval_weights = eval_weights / eval_weights.sum().clamp(min=1e-8)
+            bundle_dd = ga.DealBundle.from_deals(worlds_eval, compute_dd=True, device=self.device)
+            adj_cand_scores = self._rollout_candidates_batch(
+                bundle_dd, worlds_eval, eval_cands, history, my_seat, opp_policy, hand, vuln, feats, use_sd=True, use_dd=True
+            )
+        else:
+            eval_cands = cands
+            worlds_eval = worlds
+            eval_weights = weights
+            use_sd = (self.eval_mode in ("sd", "hybrid")) and (self.sd_evaluator is not None)
+            need_dd = (self.eval_mode != "sd") or (self.sd_evaluator is None)
+            bundle_k = ga.DealBundle.from_deals(worlds_eval, compute_dd=need_dd, device=self.device)
+            adj_cand_scores = self._rollout_candidates_batch(
+                bundle_k, worlds_eval, eval_cands, history, my_seat, opp_policy, hand, vuln, feats, use_sd=use_sd, use_dd=need_dd
+            )
 
-            if self.sd_evaluator is not None and self.eval_mode in ("sd", "hybrid"):
-                sd_ns_sc = self.sd_evaluator.evaluate_env_terminals(worlds, env)
-                if self.eval_mode == "sd":
-                    ns_sc = sd_ns_sc
-                else:
-                    ns_sc = 0.50 * sd_ns_sc + 0.50 * env.terminal_ns_scores()
-            else:
-                ns_sc = env.terminal_ns_scores()
-            my_sc = ns_sc if my_side_is_ns else -ns_sc
-            adj_sc = self._apply_rollout_bias_guardrails(my_sc, cand_call, hand, history, my_seat, vuln, feats)
-            adj_cand_scores.append(adj_sc)
-
-        rr_imps = compute_weighted_round_robin_imps(adj_cand_scores, weights)
+        rr_imps = compute_weighted_round_robin_imps(adj_cand_scores, eval_weights)
         base_sc = adj_cand_scores[0]
         opps_bid = bool(feats["opponents_bid"])
-        k_eff = 1.0 / max(1e-6, float((weights * weights).sum().item()))
+        k_eff = 1.0 / max(1e-6, float((eval_weights * eval_weights).sum().item()))
 
         best_idx = 0
         best_rr_imp = rr_imps[0]
         best_mean_imp = 0.0
         best_t_stat = 0.0
 
-        for m_i in range(1, len(cands)):
+        for m_i in range(1, len(eval_cands)):
             diff_pts = adj_cand_scores[m_i] - base_sc
             imp_vec = ga.points_to_imps_tensor(diff_pts).to(torch.float32)
-            mean_imp = float((imp_vec * weights).sum().item())
-            var_imp = float((((imp_vec - mean_imp) ** 2) * weights).sum().item())
+            mean_imp = float((imp_vec * eval_weights).sum().item())
+            var_imp = float((((imp_vec - mean_imp) ** 2) * eval_weights).sum().item())
             se_imp = math.sqrt(var_imp / max(1.0, k_eff - 1.0)) if k_eff > 1.5 else 0.0
             t_val = (mean_imp / se_imp) if se_imp > 1e-5 else (10.0 if mean_imp > 0 else 0.0)
 
             # BEN's prior-trust bonus disabled at 5/6/7-level contracts
-            high_lvl = cands[0].level >= 5 or cands[m_i].level >= 5
-            prior_hurdle = 0.0 if high_lvl else (0.20 if opps_bid else 0.50)
+            high_lvl = eval_cands[0].level >= 5 or eval_cands[m_i].level >= 5
+            prior_hurdle = 0.0 if high_lvl else (0.15 if opps_bid else 0.35)
 
             if (
                 mean_imp >= (self.min_imp_margin + prior_hurdle)
@@ -792,7 +922,7 @@ class BayesianSingleDummyBidder:
                 best_mean_imp = mean_imp
                 best_t_stat = t_val
 
-        chosen_call = cands[best_idx]
+        chosen_call = eval_cands[best_idx]
         if best_idx == 0:
             base_exp.value_est_imps = 0.0
             self.last_explanation = base_exp

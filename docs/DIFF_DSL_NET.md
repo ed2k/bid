@@ -244,6 +244,29 @@ Building on Rounds 1–3, we completed a `BEN`-inspired upgrade cycle (**Stages 
 | **vs. Cached `remote_brill`** (`seed=7 / 42 / 99` deterministic) | `3 × 48 = 144` bds | `remote_brill` led **`+49`** (`+1.02`, `t=+1.29`) / **`+96`** (`+2.00`, `t=+2.45`) / **`+75` (`+1.56`, `t=+1.74`)** |
 | **vs. Cached `remote_brill`** (`seed=7 / 99` `--bayes-b hybrid`) | `2 × 48 = 96` bds | `remote_brill` led **`+52`** (`+1.08`, `t=+1.36`) / **`+65` (`+1.35`, `t=+1.49`)** (`+10` IMP gain on `seed=99`) |
 
+---
+
+## 10. Tracks 1–4: 16-Sub-Slice De-Aliasing, Beam-2 JPS & Two-Stage Auto-Prior Bayesian Search
+
+Following Round 6 (`a0cdff4`, `1,965` rules), a `144`-board `remote_brill` diagnostic (`seed=7, 42, 99`) showed **`355 / 427` (`83%`) of $\ge 5$ IMP gross losses occurred in contested auctions**, largely concentrated in broad catch-all slices (`later_cont`, `later_uncont`). We implemented and verified all four remediation tracks documented in [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md):
+
+1. **Track 1 — 16-Sub-Slice De-Aliasing ([`research/subslice_distill.py`](../research/subslice_distill.py))**:
+   - Split non-opening decisions into 16 mutually-exclusive sub-slices (`S01_overcall_vs_1m` .. `S16_uncont_resp_rebid_game`, `0` overlap in `BatchedAuctionEnv`), mined `40` leaf proposals via counterfactual `Q`-rollouts on `0..4999` Training boards, and accepted **`14` `T1_*` rules** passing strict 5-opponent Train (`>= +6.0 IMP`) + Val (`> 0.0 IMP`) gates (`+1,163.6` Train IMP, `+373.0` Val IMP), bringing [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl) to **`1,979` rules** with `0`-mismatch CPU/GPU parity.
+2. **Track 2 — On-Policy Competitive DAgger Mining ([`research/dagger_cont_miner.py`](../research/dagger_cont_miner.py))**:
+   - Harvested `541` on-policy `Remote Brill` states (`seed=301`, `96` bds) and `1,592` PyTorch `BEN-21GF` states (`seed=401`, `240` bds), scored via `BatchedAuctionEnv` rollouts + [`SingleDummyContractEvaluator`](../src/bid/single_dummy_nn.py) `"hybrid"`, and extracted `10` selective proposals; `0` passed the 5-opponent Val/Train gate, so `0` speculative DAgger rules were added.
+3. **Track 4 — Depth-2 Conjunction Beam Splits & Round 7 Colab Convergence ([`src/bid/diff_dsl_net.py`](../src/bid/diff_dsl_net.py), [`research/jps_search.py`](../research/jps_search.py))**:
+   - Added [`DiffDSLNet.clone_and_split_rule_multi`](../src/bid/diff_dsl_net.py) and Stage 3b (`search_jps_beam2_splits_on_diff_net`) expanding single-predicate beams with orthogonal second predicates. Colab `T4` Round 7 (Gen 18, `641` beam2 tasks across 6 opponents) accepted `0` additional edits; compaction preserved `1,979 -> 1,979` rules cleanly and CPU recalibration (`160` steps) updated [`data/diff_dsl_jps.pt`](../data/diff_dsl_jps.pt) with zero non-finite weights (`belief_mse=0.012573`, `val_mse=0.236911`, `dd_mse=0.044429`, `cliff_bce=0.338091`).
+4. **Track 3 — Two-Stage `K = 20` Neural-SD Screening, Auto Opponent Prior & Calibrated Search Gates ([`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py), [`research/team_match.py`](../research/team_match.py))**:
+   - Upgraded `BayesianSingleDummyBidder` (`num_worlds=20`, `pool_size=240`, `min_imp_margin=1.65`, `min_t_stat=1.45`, `opp_dsl_or_net="auto"` via `--opp-prior auto`) with Stage A fast neural-SD screening (skipping `DDSolver` when `max_sd_edge < 0.50`) before Stage B `"hybrid"` verification on `K_dd <= 12` worlds, plus expanded competitive candidates and fixed two-table `contested(h1) or contested(h2)` tracking in `team_match.py`.
+
+### Observed Tracks 1–4 Summary (`1,979` rules, `55/55` Unit Tests Passing)
+
+- **Direct H2H (`HEAD` vs `a0cdff4`)**: **`+606 IMP`** (`Val2500`, `+0.2424`, `t=+4.92`), **`+622 IMP`** (`HeldOut2500`, **`+0.2488 ± 0.0538`**, **`t=+4.63`**), **`+47 IMP`** (`Seed7_500`, `+0.0940`).
+- **5-Opponent Tensor Arena (`HeldOut2500`)**: Improved vs `brill_distilled` (`+1.1676`, `+2,919 IMP`, `+199`), `brill_distilled_shipdd` (`+1.1204`, `+2,801 IMP`, `+163`), `brill_gpu_evolved` (`+0.7496`, `+1,874 IMP`, `+142`), and `ben_21gf_distilled` (`+1.8216`, `+4,554 IMP`, `+145`), with a trade-off vs `champion_system` (`+1.0948 -> +0.8020 ± 0.1469`, `t=+5.46`, `+2,005 IMP`).
+- **PyTorch `BEN-21GF` (`64` bds, `seed=7` & `seed=305`)**: On untouched `seed=7`, `--bayes-b --bayes-mode hybrid --opp-prior auto` turned `-19 IMP` deterministic into **`+42 IMP`** (`BEN -0.66 ± 0.73`, `CONTESTED +44 IMP`) and `--bayes-mode sd` reached **`+6 IMP`**; on disjoint `seed=305`, Bayes hybrid improved by **`+106 IMP`** (`-194 -> -88 IMP`).
+- **`remote_brill` (`seed=305` `32` bds + `seed=7, 42, 99` `144` bds)**: Track 3 Bayes hybrid beat `HEAD` deterministic on all four seeds (`+31`, `+11`, `+47`, `+28 IMP`, i.e., **`+86 IMP` across `144` untouched boards**: `-336 -> -250 IMP`), though `HEAD` still trails `a0cdff4` deterministic (`-220 IMP`) due to Track 1 competitive `X` rules tuned on our offline DSL league rather than live `remote_brill`. See [`docs/NEXT_GEN_IMPROVEMENT_ROADMAP.md`](./NEXT_GEN_IMPROVEMENT_ROADMAP.md) for the full table.
+
+
 
 
 

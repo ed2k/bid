@@ -1,0 +1,105 @@
+# Next-Generation Improvement Roadmap: Breaking the Round 6 Plateau (`Tracks 1–4`)
+
+## 1. Root-Cause Diagnosis of the Round 6 (`a0cdff4`) Plateau
+
+Across untouched internal benchmarks, Round 6 ([`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl), `1,965` rules) holds a solid lead (`+1.0880 ± 0.0998 IMP/board`, `t = +10.91`, `+2,720 IMP` over [`system/brill_distilled.dsl`](../system/brill_distilled.dsl); `+1.0948` vs. [`system/champion_system.dsl`](../system/champion_system.dsl)) and edges PyTorch `BEN-21GF` (`+3 IMP` over 64 boards at `seed=7`). However, Colab `T4` Round 6 JPS accepted **`0` additional edits** in Generations 16–17 against the 6-opponent validation league, and a full `3 × 48 = 144`-board duplicate match (`seed=7, 42, 99`) against cached/live **Remote Brill** shows a **`-220 IMP` (`-1.53 IMP/board`)** deficit:
+
+| Benchmark (`a0cdff4` Baseline) | Sample Size | Observed Result |
+| :--- | :---: | :--- |
+| vs. `remote_brill` (`seed=7` deterministic) | `48` bds | `remote_brill +49 IMP` (`+1.02`, `se 0.79`, `t=+1.29`) |
+| vs. `remote_brill` (`seed=42` deterministic) | `48` bds | `remote_brill +96 IMP` (`+2.00`, `se 0.82`, `t=+2.45`) |
+| vs. `remote_brill` (`seed=99` deterministic) | `48` bds | `remote_brill +75 IMP` (`+1.56`, `se 0.90`, `t=+1.74`) |
+| vs. `remote_brill` (`seed=99` `--bayes-b hybrid`) | `48` bds | `remote_brill +65 IMP` (`+1.35`, `se 0.91`, `t=+1.49`, `+10 IMP` gain) |
+
+Inspecting every $\ge 5$ IMP loss across the 144 `remote_brill` boards (`427` gross loss IMPs) reveals four concrete structural bottlenecks:
+
+1. **Contested-Auction Concentration Masked by Table-1 Reporting (`83%` of Gross Losses)**:
+   When classifying whether *either* table (`h1` or `h2`) involved opponent bidding—fixing [`research/team_match.py`](../research/team_match.py#L152) which previously checked only `h1`—the `>= 5` IMP losses break down as:
+   - **`CONT_GAME`**: **`239 IMP` (`56%`)** — competitive 3NT, 4M, and 5-minor game/sacrifice judgment
+   - **`UNCONT_GAME`**: **`66 IMP` (`15%`)** — constructive 2nd/3rd-round opener/responder game continuations
+   - **`CONT_SLAM`**: **`63 IMP` (`15%`)** — slam exploration/signoff after opponent overcalls or preempts
+   - **`CONT_PARTSCORE`**: **`53 IMP` (`12%`)** — competitive partscore push/pass decisions
+   - **`UNCONT_PARTSCORE`**: **`6 IMP` (`1%`)**
+2. **Coarse `BD_later` Rule Aliasing (`1,629` Base Rules at `priority 10..13`)**:
+   Whereas Remote Brill organizes bidding into ~25+ specialized `ruleSet` families (`Defensive bidding when our side has passed twice`, `Overcalling Weak 2Ma Opening`, `Responses to 1Mi-1Ma`, `Responses to 1N-P-2C`, `Balancing 1N`, etc.), [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl) rests on three coarse distillation slices (`BD_open`: `257`, `BD_later`: `1,629`). A single `BD_later_cont` leaf fires across distinct auction prefixes, so tweaking one atom threshold or 1-predicate split cannot help one context without regressing another.
+3. **Conservative Single-Dummy Search Trigger (`BayesianSingleDummyBidder`)**:
+   Default [`BayesianSingleDummyBidder`](../src/bid/bayesian_search.py) runs only `num_worlds = 8` (`k_eff ≈ 3–6` after importance weighting) with strict gates (`min_imp_margin = 2.25 + 0.50` prior hurdle, `min_t_stat = 1.85`) and `opp_dsl_or_net = None` in [`research/team_match.py`](../research/team_match.py), leaving high-leverage `+1.5` to `+3.0 IMP` competitive overrides unplayed.
+4. **1-Predicate Split Ceiling in `JPS` Stage 3**:
+   Single-predicate splits (`search_jps_partner_belief_splits_on_diff_net`) cannot express coupled conjunction criteria (such as *9+ trump fit AND <= 6 losers*, or *unstopped opponent suit AND 3+ support*) needed to separate competitive game/sacrifice borders across a 6-opponent league.
+
+---
+
+## 2. Four-Track Improvement Architecture & Priority Hierarchy
+
+```mermaid
+flowchart TD
+    B0["Baseline system/brill_jps_diff.dsl (1,965 rules)\nBD_open/later (10..13) | P1/P2/R5/R6 (812..923)"] --> T1["Track 1: De-Aliased Sub-Slice Counterfactual Overlay\nresearch/subslice_distill.py\n16 Mutually-Exclusive Auction Families (priority 450)\nBatched Q-Rollouts + ID3 Leaf Statistical Gate"]
+    T1 --> T2["Track 2: On-Policy DAgger + Hybrid SD/DD Mining\nresearch/dagger_cont_miner.py\nSeed 301 Remote Brill (96 bds) + Seed 401 BEN (240 bds)\nTargeting CONT_GAME / CONT_SLAM Disagreements (priority 650)"]
+    T2 --> T4["Track 4: Depth-2 Conjunction Beam-Split JPS\nDiffDSLNet.clone_and_split_rule_multi + jps_search Stage 3b\n2-Predicate Rules (prio parent + 1.5) -> Compact & CPU Recalibrate"]
+    T4 --> T3["Track 3: Two-Stage K=20 Neural-SD Screening & Auto Opp-Prior\nBayesianSingleDummyBidder + team_match.py --opp-prior auto\nFast SD Screen (K=20) -> Hybrid Top-3 DD (K<=12) + Calibrated Gates"]
+```
+
+### Symbolic Priority Bands (Strict Non-Interference)
+
+| Priority Band | Source | Guard & Role |
+| :---: | :--- | :--- |
+| **`10 .. 13`** | Base ID3 (`BD_open_*`, `BD_later_*`) | Fallback broad-coverage openings and continuations |
+| **`440 .. 470`** | **Track 1** ([`research/subslice_distill.py`](../research/subslice_distill.py)) | 16 auction-family sub-slice counterfactual rules (`prio = 450`) breaking `BD_later` aliasing |
+| **`640 .. 680`** | **Track 2** ([`research/dagger_cont_miner.py`](../research/dagger_cont_miner.py)) | On-policy `Remote Brill` + `BEN-21GF` competitive game/slam DAgger rules (`prio = 650`) |
+| **`parent + 1.5`** | **Track 4** ([`research/jps_search.py`](../research/jps_search.py)) | Multi-opponent-gated depth-2 conjunction splits (`clone_and_split_rule_multi`) |
+| **`812 .. 923`** | `R5_*`, `P1_*`, `P2_*`, `R6_*` ([`research/graft_conventions.py`](../research/graft_conventions.py)) | Preserved convention & slam protocols (`prio >= 900` invariant untouched) |
+
+### Track Specifications
+
+1. **Track 1 — De-Aliased Sub-Slice Counterfactual Overlay (`research/subslice_distill.py`)**:
+   - Partitions turns `1..8` into **16 mutually-exclusive post-opening slices** (`S01_overcall_vs_1m`, `S02_overcall_vs_1M`, `S03_over_opp_1nt`, `S04_over_weak2`, `S05_over_3preempt`, `S06_advancer_over_overcall`, `S07_advancer_over_x`, `S08_resp_vs_interference`, `S09_comp_rebid_lvl1_2`, `S10_comp_game_lvl3`, `S11_comp_game_lvl4`, `S12_comp_slam_lvl5plus`, `S13_uncont_resp_1m`, `S14_uncont_resp_1M`, `S15_uncont_opener_rebid`, `S16_uncont_resp_rebid_game`) using canonical [`FEAT_TO_COL`](../src/bid/tensor_arena.py) keys only.
+   - Rolls out training deals (`0..4999` of `data/colab_bundle_r5_strat.pt`) against multiple sparring opponents, computes counterfactual continuation `Q`-values in `BatchedAuctionEnv`, fits `ID3DecisionTree` per slice on the full `158`-feature schema, extracts statistically positive leaves (`n >= 14`, `mean_gain >= 0.80 IMP`, `t >= 1.70`), and gates each rule greedily across the 5-opponent league on both Train (`0..4999`, `>= +6.0 IMP`) and disjoint Validation (`5000..7499`, `> 0.0 IMP`).
+
+2. **Track 2 — Automated On-Policy DAgger + Hybrid SD/DD Counterfactual Mining (`research/dagger_cont_miner.py`)**:
+   - Harvests on-policy trajectories from **disjoint training seeds**: `96` boards vs. Live `Remote Brill` (`seed=301`, querying competitive & high-level states) and `240` boards vs. PyTorch `BEN-21GF` (`seed=401`).
+   - Evaluates teacher vs. student disagreements via full `BatchedAuctionEnv` rollouts scored with [`SingleDummyContractEvaluator`](../src/bid/single_dummy_nn.py) `"hybrid"` (`50% SD + 50% DD`), retains agreements as negative controls, fits selective sub-slice trees (`prio = 650`), and enforces a two-tier gate: (i) multi-opponent Train (`>= +4.0 IMP`) + Val (`> 0.0 IMP`) on `colab_bundle_r5_strat.pt`, and (ii) non-negative performance on disjoint validation matches (`seed=305`).
+
+3. **Track 4 — Depth-2 Conjunction Splits ("Beam Split JPS") (`DiffDSLNet` + `jps_search.py` Stage 3b)**:
+   - Extends [`DiffDSLNet`](../src/bid/diff_dsl_net.py) with [`clone_and_split_rule_multi`](../src/bid/diff_dsl_net.py) and adds vectorized `run_packed_beam2_split_probe_batch` + `search_jps_beam2_splits_on_diff_net` to [`research/jps_search.py`](../research/jps_search.py).
+   - Screens 1-predicate splits to form a top-36 beam, expands each beam entry with `~18` orthogonal second conditions (fit length, LTC, controls, stoppers, vulnerability, RKCB keycards), ranks by Empirical Bayes reach shrinkage, and validates across the multi-opponent league before compacting and recalibrating neural heads on **CPU** (avoiding macOS `mps` backward `NaN`s).
+
+4. **Track 3 — Two-Stage `K = 20` Neural-SD Screening, Auto Opponent Prior & Calibrated Search Gates (`bayesian_search.py`, `team_match.py`)**:
+   - Loads a multi-opponent prior pool (`system/brill_distilled.dsl`, `system/ben_21gf_distilled.dsl`) via `opp_dsl_or_net="auto"` (`--opp-prior auto` in [`research/team_match.py`](../research/team_match.py)), dynamically selecting the best-matching opponent model on observed auction calls.
+   - Expands `_generate_candidates` for competitive `3M`/`4M`/`5m`/penalty-`X` spots, and uses **Stage A** (`K = 20` fast neural-SD rollouts with `0` `DDSolver` calls) to prune weak challengers, invoking **Stage B** (`DDSolver` `"hybrid"` on `K_dd <= 12` highest-weight worlds for `[base, top-2 challengers]`) with calibrated thresholds (`min_imp_margin=1.65`, `min_t_stat=1.45`, competitive `prior_hurdle=0.15`).
+   - Fixes [`research/team_match.py`](../research/team_match.py#L152) to report `CONTESTED` whenever `contested(h1, deal.dealer) or contested(h2, deal.dealer)`.
+
+---
+
+## 3. Anti-Overfitting Split & Leakage Discipline
+
+- **`data/colab_bundle_r5_strat.pt`**: `0..4999` = Train, `5000..7499` = Validation, `7500..9999` = untouched Held-Out Test (plus `data/colab_bundle_500.pt` `Seed7_500` untouched).
+- **External Match Seeds**: `seed=301` (Brill harvest), `seed=401` (BEN harvest), and `seed=305` (validation/gate) are strictly disjoint from final benchmark seeds `7`, `42`, and `99`.
+
+---
+
+## 4. Observed Results (`a0cdff4` Baseline $\rightarrow$ Tracks 1–4 `HEAD`)
+
+All benchmark evaluations below were run after compacting `system/brill_jps_diff.dsl` (`1,979` rules, `0`-mismatch CPU/GPU parity, `55/55` unit tests passing) and CPU-recalibrating `data/diff_dsl_jps.pt` (`160` steps, finite parameters).
+
+### 4.1 Untouched Tensor Arena & Direct Head-to-Head (`a0cdff4` $\rightarrow$ `HEAD`)
+
+| Suite / Matchup | Sample Size | `a0cdff4` (`1,965` rules) | `HEAD` (`1,979` rules) | Observed Delta |
+| :--- | :---: | :--- | :--- | :--- |
+| **Direct H2H (`HEAD` vs `a0cdff4`)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | baseline | **`+0.2424`** (`t=+4.92`) / **`+0.2488`** (`t=+4.63`) / **`+0.0940`** (`t=+0.73`) | **`+606`** / **`+622`** / **`+47 IMP`** |
+| **vs. [`system/brill_distilled.dsl`](../system/brill_distilled.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `+1.3440` / `+1.0880` (`+2,720`) / `+0.8260` | **`+1.4912`** / **`+1.1676 ± 0.1039`** (`t=+11.24`, `+2,919`) / **`+0.9040`** (`t=+3.37`) | **`+199 IMP`** HeldOut |
+| **vs. [`system/brill_distilled_shipdd.dsl`](../system/brill_distilled_shipdd.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `+1.2788` / `+1.0552` (`+2,638`) / `+0.7820` | **`+1.4148`** / **`+1.1204 ± 0.0995`** (`t=+11.26`, `+2,801`) / **`+0.8440`** (`t=+3.29`) | **`+163 IMP`** HeldOut |
+| **vs. [`system/brill_gpu_evolved.dsl`](../system/brill_gpu_evolved.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `+0.7636` / `+0.6928` (`+1,732`) / `+0.4400` | **`+0.9412`** / **`+0.7496 ± 0.0945`** (`t=+7.93`, `+1,874`) / **`+0.5880`** (`t=+2.38`) | **`+142 IMP`** HeldOut |
+| **vs. [`system/champion_system.dsl`](../system/champion_system.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | **`+1.0456`** / **`+1.0948`** (`+2,737`) / **`+0.9840`** | `+0.6752` / `+0.8020 ± 0.1469` (`t=+5.46`, `+2,005`) / `+0.7680` (`t=+2.22`) | `-732 IMP` HeldOut (trade-off) |
+| **vs. [`system/ben_21gf_distilled.dsl`](../system/ben_21gf_distilled.dsl)** (`Val` / `HeldOut` / `Seed7`) | `2,500` / `2,500` / `500` | `+1.9188` / `+1.7636` (`+4,409`) / **`+2.0840`** | **`+1.9616`** / **`+1.8216 ± 0.1101`** (`t=+16.54`, `+4,554`) / `+2.0820` (`t=+7.73`) | **`+145 IMP`** HeldOut |
+
+### 4.2 External Neural & Remote Engines (Our System Net IMPs; Positive = Our Win)
+
+| Matchup | Sample / Split | `a0cdff4` | `HEAD` Deterministic | `HEAD` `--bayes-b` (`--opp-prior auto`) | Notes & Trade-offs |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| **vs. PyTorch `BEN-21GF`** (`seed=305`, Track 3 val) | `64` bds | — | `-194 IMP` (`BEN +3.03`, `t=+3.87`) | **`-88 IMP`** (`hybrid`: `BEN +1.38`, `t=+1.82`) | **`+106 IMP`** (`CONTESTED -158 -> -52`) |
+| **vs. PyTorch `BEN-21GF`** (`seed=7`, untouched) | `64` bds | `+3` (`det`) / `+1` (`hybrid`) / `-11` (`sd`) | `-19 IMP` (`BEN +0.30`, `t=+0.37`) | **`+42 IMP`** (`hybrid`: `-0.66`, `t=-0.90`) / **`+6 IMP`** (`sd`: `-0.09`, `t=-0.11`) | **`+61 IMP`** over `HEAD det`, **`+41 IMP`** over `a0cdff4` `hybrid` |
+| **vs. Cached `remote_brill`** (`seed=305`, Track 3 val) | `32` bds | — | `-100 IMP` (`Brill +3.12`, `t=+3.13`) | **`-69 IMP`** (`hybrid`: `Brill +2.16`, `t=+1.88`) | **`+31 IMP`** (`CONTESTED -78 -> -48`) |
+| **vs. `remote_brill`** (`seed=7`, untouched) | `48` bds | `-49` (`det`) / `-52` (`hybrid`) | `-84 IMP` (`Brill +1.75`, `t=+1.99`) | **`-73 IMP`** (`hybrid`: `Brill +1.52`, `t=+1.81`) | `+11 IMP` over `HEAD det`; `UNCONTESTED` tied (`+0`) |
+| **vs. `remote_brill`** (`seed=42`, untouched) | `48` bds | `-96` (`det`) | `-136 IMP` (`Brill +2.83`, `t=+3.29`) | **`-89 IMP`** (`hybrid`: `Brill +1.85`, `t=+2.32`) | **`+47 IMP`** over `HEAD det` (`CONTESTED -131 -> -84`) |
+| **vs. `remote_brill`** (`seed=99`, untouched) | `48` bds | `-75` (`det`) / `-65` (`hybrid`) | `-116 IMP` (`Brill +2.42`, `t=+2.61`) | **`-88 IMP`** (`hybrid`: `Brill +1.83`, `t=+2.27`) | **`+28 IMP`** over `HEAD det` (`CONTESTED -110 -> -77`) |
+| **`remote_brill` Total** (`seed=7, 42, 99`) | `144` bds | `-220 IMP` (`det`) | `-336 IMP` (`det`) | **`-250 IMP`** (`hybrid`) | Bayes gains **`+86 IMP`** over `HEAD det`, still `-30 IMP` vs `a0cdff4 det` due to Track 1 competitive `X` rules tuned on offline league |

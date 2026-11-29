@@ -821,59 +821,63 @@ class DiffDSLNet(nn.Module):
         self.atom_val[atom_idx] = float(new_val)
 
     @torch.no_grad()
-    def clone_and_split_rule(
+    def clone_and_split_rule_multi(
         self,
         parent_rule_idx: int,
         new_rule_id: str,
-        feat_key: str,
-        op_str: str,
-        val: float,
+        extra_conds: Sequence[Tuple[str, str, float]],
         new_call_idx: int,
-        prio_bump: float = 1.0,
+        prio_bump: float = 1.5,
     ) -> int:
-        """Append a new child rule directly into the network weight matrices."""
-        f_idx = ga.FEAT_TO_COL[feat_key]
-        op_code = ga._OP_MAP[op_str]
+        """Append a new child rule adding all `extra_conds` onto `parent_rule_idx`."""
+        added_u: List[int] = []
+        extra_rule_conds: List[RuleCondition] = []
+        for feat_key, op_str, val in extra_conds:
+            f_idx = ga.FEAT_TO_COL[feat_key]
+            op_code = ga._OP_MAP[op_str]
 
-        # Check if atom already exists
-        existing_u = None
-        for u_i in range(self.num_atoms):
-            if (
-                int(self.atom_feat[u_i].item()) == f_idx
-                and int(self.atom_op[u_i].item()) == op_code
-                and abs(float(self.atom_val[u_i].item()) - float(val)) < 1e-4
-            ):
-                existing_u = u_i
-                break
+            existing_u = None
+            for u_i in range(self.num_atoms):
+                if (
+                    int(self.atom_feat[u_i].item()) == f_idx
+                    and int(self.atom_op[u_i].item()) == op_code
+                    and abs(float(self.atom_val[u_i].item()) - float(val)) < 1e-4
+                ):
+                    existing_u = u_i
+                    break
 
-        if existing_u is None:
-            existing_u = self.num_atoms
-            self.num_atoms += 1
-            self.atom_feat = torch.cat([self.atom_feat, torch.tensor([f_idx], dtype=torch.long, device=self.device)])
-            self.atom_op = torch.cat([self.atom_op, torch.tensor([op_code], dtype=torch.uint8, device=self.device)])
-            self.atom_val = nn.Parameter(
-                torch.cat([self.atom_val.data, torch.tensor([float(val)], dtype=torch.float32, device=self.device)])
-            )
-            self.atom_in_mask = torch.cat([self.atom_in_mask, torch.tensor([0], dtype=torch.int64, device=self.device)])
-            new_lut_row = torch.zeros((1, 64), dtype=torch.bool, device=self.device)
-            self.atom_in_lut = torch.cat([self.atom_in_lut, new_lut_row], dim=0)
-            self.u_arange = torch.arange(self.num_atoms, dtype=torch.long, device=self.device)
-            is_tun = op_code in (ga.OP_GE, ga.OP_LE, ga.OP_GT, ga.OP_LT) and (
-                feat_key not in _BOOL_FEATURES
-                and feat_key not in _CALL_CODED_FEATURES
-                and feat_key not in _STRAIN_CODED_FEATURES
-            )
-            self.atom_tunable_mask = torch.cat(
-                [self.atom_tunable_mask, torch.tensor([is_tun], dtype=torch.bool, device=self.device)]
-            )
-            # Pad rule_atom_mat with a new column
-            pad_col = torch.zeros((self.num_rules, 1), dtype=torch.float32, device=self.device)
-            self.rule_atom_mat = torch.cat([self.rule_atom_mat, pad_col], dim=1)
-            self.rule_atom_logits = nn.Parameter(self.rule_atom_mat.clone())
+            if existing_u is None:
+                existing_u = self.num_atoms
+                self.num_atoms += 1
+                self.atom_feat = torch.cat([self.atom_feat, torch.tensor([f_idx], dtype=torch.long, device=self.device)])
+                self.atom_op = torch.cat([self.atom_op, torch.tensor([op_code], dtype=torch.uint8, device=self.device)])
+                self.atom_val = nn.Parameter(
+                    torch.cat([self.atom_val.data, torch.tensor([float(val)], dtype=torch.float32, device=self.device)])
+                )
+                self.atom_in_mask = torch.cat([self.atom_in_mask, torch.tensor([0], dtype=torch.int64, device=self.device)])
+                new_lut_row = torch.zeros((1, 64), dtype=torch.bool, device=self.device)
+                self.atom_in_lut = torch.cat([self.atom_in_lut, new_lut_row], dim=0)
+                self.u_arange = torch.arange(self.num_atoms, dtype=torch.long, device=self.device)
+                is_tun = op_code in (ga.OP_GE, ga.OP_LE, ga.OP_GT, ga.OP_LT) and (
+                    feat_key not in _BOOL_FEATURES
+                    and feat_key not in _CALL_CODED_FEATURES
+                    and feat_key not in _STRAIN_CODED_FEATURES
+                )
+                self.atom_tunable_mask = torch.cat(
+                    [self.atom_tunable_mask, torch.tensor([is_tun], dtype=torch.bool, device=self.device)]
+                )
+                pad_col = torch.zeros((self.num_rules, 1), dtype=torch.float32, device=self.device)
+                self.rule_atom_mat = torch.cat([self.rule_atom_mat, pad_col], dim=1)
+                self.rule_atom_logits = nn.Parameter(self.rule_atom_mat.clone())
 
-        # Create new rule row copying parent's atoms + adding `existing_u`
+            added_u.append(existing_u)
+            dec_val = format_decoded_feature_val(feat_key, float(val))
+            extra_rule_conds.append(RuleCondition(feat_key, op_str, dec_val))
+
+        # Create new rule row copying parent's atoms + adding all new condition atoms
         new_row = self.rule_atom_mat[parent_rule_idx].clone()
-        new_row[existing_u] = 1.0
+        for u_idx in added_u:
+            new_row[u_idx] = 1.0
         new_n_atoms = float(new_row.sum().item())
 
         self.rule_atom_mat = torch.cat([self.rule_atom_mat, new_row.unsqueeze(0)], dim=0)
@@ -898,14 +902,33 @@ class DiffDSLNet(nn.Module):
 
         self.rule_ids.append(new_rule_id)
         parent_conds = [RuleCondition(c.key, c.op, c.value) for c in self._orig_conditions[parent_rule_idx]]
-        dec_val = format_decoded_feature_val(feat_key, float(val))
-        parent_conds.append(RuleCondition(feat_key, op_str, dec_val))
+        parent_conds.extend(extra_rule_conds)
         simplified_conds, _ = simplify_rule_conditions(parent_conds)
         self._orig_conditions.append(simplified_conds)
 
         new_r_idx = self.num_rules
         self.num_rules += 1
         return new_r_idx
+
+    @torch.no_grad()
+    def clone_and_split_rule(
+        self,
+        parent_rule_idx: int,
+        new_rule_id: str,
+        feat_key: str,
+        op_str: str,
+        val: float,
+        new_call_idx: int,
+        prio_bump: float = 1.0,
+    ) -> int:
+        """Append a new child rule directly into the network weight matrices."""
+        return self.clone_and_split_rule_multi(
+            parent_rule_idx,
+            new_rule_id,
+            [(feat_key, op_str, val)],
+            new_call_idx,
+            prio_bump=prio_bump,
+        )
 
     @torch.no_grad()
     def to_tensor_decision_net(self) -> ga.TensorDecisionNet:

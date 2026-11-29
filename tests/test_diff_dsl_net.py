@@ -374,6 +374,152 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         self.assertGreater(total, 40)
         self.assertEqual(mismatches, 0)
 
+    def test_tracks_1_to_4_subslice_beam2_and_two_stage_bayes(self):
+        import subslice_distill as ssd
+        import team_match as tm
+        from bid.bayesian_search import BayesianSingleDummyBidder
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.features import BridgeFeatures
+        from bid.models import Call, CallType, Seat, Strain
+
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        t_net = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+
+        # Track 1: 16 sub-slice masks have 0 pairwise overlap across non-opening states
+        env = ga.BatchedAuctionEnv(self.bundle)
+        env.passes_since_last_np = torch.zeros(env.B, dtype=torch.long)
+        x_batches = []
+        for _ in range(10):
+            if bool(env.done.all().item()):
+                break
+            x_cur, seat = env.build_features()
+            active = ~env.done
+            if bool(active.any().item()):
+                x_batches.append(x_cur[active])
+            lmask = env.legal_mask(seat)
+            _, tc = t_net.call_scores(x_cur, lmask)
+            env.step(tc)
+        x_all = torch.cat(x_batches, dim=0)
+        masks = ssd.build_subslice_masks(x_all)
+        self.assertEqual(len(masks), 16)
+        stacked = torch.stack([masks[k].to(torch.long) for k in sorted(masks.keys())], dim=0)
+        self.assertEqual(int((stacked.sum(dim=0) > 1).sum().item()), 0)
+        self.assertGreater(int(stacked.sum().item()), 10)
+
+        # Verify scalar classify_subslice_dict agrees with tensor build_subslice_masks
+        single_b = jps.slice_bundle(self.bundle, torch.arange(1))
+        sample_auctions = [
+            ([Call(CallType.BID, 2, Strain.HEARTS)], "S04_over_weak2"),
+            ([Call(CallType.BID, 1, Strain.HEARTS), Call(CallType.PASS)], "S14_uncont_resp_1M"),
+            ([Call(CallType.BID, 1, Strain.HEARTS), Call(CallType.BID, 2, Strain.CLUBS)], "S08_resp_vs_interference"),
+        ]
+        dealer0 = Seat(int(single_b.dealers[0].item()))
+        for hist, expected_slice in sample_auctions:
+            turn_seat = Seat((dealer0.value + len(hist)) % 4)
+            env1 = ga.BatchedAuctionEnv(single_b)
+            env1.passes_since_last_np = torch.zeros(1, dtype=torch.long)
+            for c_hist in hist:
+                c_code = ga.CALL_TO_IDX[str(c_hist)]
+                env1.step(torch.tensor([c_code], dtype=torch.long))
+            x1, _ = env1.build_features()
+            m1 = ssd.build_subslice_masks(x1)
+            hit_slices = [k for k, v in m1.items() if bool(v[0].item())]
+            self.assertEqual(hit_slices, [expected_slice])
+            deal0 = self.deals[0]
+            feats = BridgeFeatures.extract_all(deal0.hands[turn_seat], hist, turn_seat, dealer0, deal0.vuln)
+            self.assertEqual(ssd.classify_subslice_dict(feats), expected_slice)
+
+        # Track 4: clone_and_split_rule_multi + DSL round-trip + Stage 3b beam2 search
+        d_small = DiffDSLNet.from_dsl(self.dsl_path, device="cpu")
+        parent_idx = next(
+            i for i in range(d_small.num_rules)
+            if not bool(d_small.rule_neg[i].item()) and float(d_small.rule_prio_param[i].item()) < 900.0
+        )
+        new_call_idx = ga.CALL_TO_IDX["PASS"]
+        if int(d_small.rule_call[parent_idx].item()) == new_call_idx:
+            new_call_idx = ga.CALL_TO_IDX["1NT"]
+        new_idx = d_small.clone_and_split_rule_multi(
+            parent_idx,
+            "UT_BEAM2_SPLIT",
+            [("hcp", ">=", 9.0), ("controls", ">=", 2.0)],
+            new_call_idx,
+            prio_bump=1.5,
+        )
+        self.assertEqual(d_small.rule_ids[new_idx], "UT_BEAM2_SPLIT")
+        with tempfile.TemporaryDirectory() as td:
+            tmp_dsl = os.path.join(td, "beam2_roundtrip.dsl")
+            d_small.export_dsl(tmp_dsl)
+            t_rt = ga.TensorDecisionNet.from_dsl(tmp_dsl, device="cpu")
+            d_rt = DiffDSLNet.from_dsl(tmp_dsl, device="cpu")
+            self.assertIn("UT_BEAM2_SPLIT", d_rt.rule_ids)
+            env_rt = ga.BatchedAuctionEnv(self.bundle)
+            env_rt.passes_since_last_np = torch.zeros(env_rt.B, dtype=torch.long)
+            rt_mismatches = 0
+            for _ in range(12):
+                if bool(env_rt.done.all().item()):
+                    break
+                xr, sr = env_rt.build_features()
+                lm = env_rt.legal_mask(sr)
+                _, tc_r = t_rt.call_scores(xr, lm)
+                _, dc_r = d_rt.call_scores(xr, lm, soft=False)
+                act_r = ~env_rt.done
+                rt_mismatches += int((tc_r[act_r] != dc_r[act_r]).sum().item())
+                env_rt.step(dc_r)
+            self.assertEqual(rt_mismatches, 0)
+
+        opp_small = ga.TensorDecisionNet.from_dsl(self.dsl_path, device="cpu")
+        beam2_res = jps.search_jps_beam2_splits_on_diff_net(
+            self.bundle,
+            self.bundle,
+            d_small,
+            [opp_small],
+            min_train_gain=0.1,
+            min_train_t=0.1,
+            beam_width=3,
+            gen_idx=99,
+        )
+        self.assertIsInstance(beam2_res, list)
+
+        # Track 3: two-stage K=12 Bayesian bidder with auto opponent pool
+        sd_pt = os.path.join(REPO_ROOT, "data", "ben_sd_lead.pt")
+        if os.path.exists(sd_pt):
+            bayes_auto = BayesianSingleDummyBidder(
+                jps_dsl,
+                num_worlds=12,
+                pool_size=48,
+                opp_dsl_or_net="auto",
+                eval_mode="hybrid",
+                sd_weights_path=sd_pt,
+            )
+            self.assertGreaterEqual(len(bayes_auto.opp_t_nets), 2)
+            cont_hist = [
+                Call(CallType.BID, 1, Strain.HEARTS),
+                Call(CallType.BID, 2, Strain.CLUBS),
+                Call(CallType.BID, 2, Strain.HEARTS),
+                Call(CallType.BID, 3, Strain.CLUBS),
+            ]
+            dealer0 = Seat.NORTH
+            my_seat = Seat((dealer0.value + len(cont_hist)) % 4)
+            b_call, b_exp = bayes_auto.decide_with_explanation(
+                self.deals[0].hands[my_seat],
+                cont_hist,
+                my_seat,
+                dealer0,
+                self.deals[0].vuln,
+            )
+            self.assertIsInstance(b_exp, BidExplanation)
+            self.assertTrue(b_exp.to_cot_str().endswith(f"-> BID {b_call}"))
+
+        # team_match two-table OR contested helper + final brill_jps_diff invariants
+        uncont_h = [Call(CallType.BID, 1, Strain.HEARTS), Call(CallType.PASS), Call(CallType.BID, 2, Strain.HEARTS), Call(CallType.PASS)]
+        cont_h = [Call(CallType.BID, 1, Strain.HEARTS), Call(CallType.BID, 2, Strain.CLUBS), Call(CallType.PASS), Call(CallType.PASS)]
+        self.assertFalse(tm.contested(uncont_h, Seat.NORTH) or tm.contested(uncont_h, Seat.NORTH))
+        self.assertTrue(tm.contested(uncont_h, Seat.NORTH) or tm.contested(cont_h, Seat.NORTH))
+
+        final_net = load_decision_net_dsl(jps_dsl)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.priority >= 900]), 61)
+        self.assertGreaterEqual(len([r for r in final_net.rules if r.rule_id.startswith("T1_")]), 10)
+
 
 if __name__ == "__main__":
     unittest.main()
