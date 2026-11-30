@@ -686,6 +686,55 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
             env_p.step(dc_p)
         self.assertEqual(mismatches_final, 0)
 
+    def test_partner_opened_tracks_first_bid_seat(self):
+        from bid.brill.convert import parse_call
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.features import BridgeFeatures
+        from bid.models import Call, CallType, Hand, Seat, Strain
+        from bid.sampling import Deal
+
+        deal = Deal(
+            {
+                Seat.NORTH: Hand.from_string("ST9 HAKQ52 DQ75 CKT9"),
+                Seat.EAST: Hand.from_string("S7543 HJT3 DK98 C843"),
+                Seat.SOUTH: Hand.from_string("SQ82 H9 DJT632 CQJ72"),
+                Seat.WEST: Hand.from_string("SAKJ6 H8764 DA4 CA65"),
+            },
+            dealer=Seat.NORTH,
+            vuln=0,
+        )
+        bundle = ga.DealBundle.from_deals([deal], compute_dd=False, device="cpu")
+        cases = [
+            (["1H", "1S", "PASS"], Seat.WEST, False),
+            (["1H", "1S", "X"], Seat.WEST, False),
+            (["PASS", "PASS", "1H", "1S"], Seat.NORTH, True),
+        ]
+        for calls, seat, expected in cases:
+            history = [parse_call(call) for call in calls]
+            feats = BridgeFeatures.extract_auction_features(history, seat, Seat.NORTH, 0)
+            self.assertEqual(feats["partner_opened"], expected, calls)
+
+            env = ga.BatchedAuctionEnv(bundle)
+            for call in calls:
+                env.step(torch.full((1,), ga.CALL_TO_IDX[call], dtype=torch.long))
+            X, current_seats = env.build_features()
+            self.assertEqual(int(current_seats[0].item()), seat.value)
+            self.assertEqual(
+                float(X[0, ga.FEAT_TO_COL["partner_opened"]].item()),
+                float(expected),
+                calls,
+            )
+
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        net = load_decision_net_dsl(jps_dsl)
+        history = [
+            Call(CallType.BID, 1, Strain.HEARTS),
+            Call(CallType.BID, 1, Strain.SPADES),
+            Call(CallType.DOUBLE),
+        ]
+        call = net.best_call(deal.hands[Seat.WEST], history, Seat.WEST, Seat.NORTH, 0)
+        self.assertNotEqual(str(call), "4S")
+
     def test_round9_support_interference_parity_and_scaffolds(self):
         import json
         import subslice_distill as ssd

@@ -74,6 +74,22 @@ class TestFeaturesAndState(unittest.TestCase):
         self.assertEqual(feats["last_bid_level"], 2)
         self.assertEqual(feats["last_bid_strain"], "H")
 
+    def test_partner_opened_tracks_first_bid_seat(self):
+        from bid.brill.convert import parse_call
+
+        cases = [
+            (["1H", "1S", "PASS"], Seat.WEST, False),
+            (["1H", "1S", "X"], Seat.WEST, False),
+            (["PASS", "PASS", "1H", "1S"], Seat.NORTH, True),
+        ]
+        for calls, seat, expected in cases:
+            feats = BridgeFeatures.extract_auction_features(
+                [parse_call(call) for call in calls],
+                my_seat=seat,
+                dealer=Seat.NORTH,
+            )
+            self.assertEqual(feats["partner_opened"], expected, calls)
+
     def test_partner_hcp_window_inversion(self):
         """partner's bids must invert to the range they promised."""
         from bid.features import _partner_hcp_window

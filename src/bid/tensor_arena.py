@@ -806,10 +806,9 @@ class BatchedAuctionEnv:
         X[:, FEAT_TO_COL["last_bid_seat"]] = self.last_bid_seat.to(torch.float32)
 
         # Partner features
-        p_first_was_bid = self.seat_first_call_was_bid[b_idx, partner_seat]
-        p_opened_first = self.seat_opened_first[b_idx, partner_seat]
-        p_opened = p_first_was_bid & ((self.last_bid_seat == partner_seat) | p_opened_first)
-        X[:, FEAT_TO_COL["partner_opened"]] = p_opened.to(torch.float32)
+        X[:, FEAT_TO_COL["partner_opened"]] = (
+            self.first_bid_seat == partner_seat
+        ).to(torch.float32)
         X[:, FEAT_TO_COL["partner_last_call"]] = self.seat_last_call[b_idx, partner_seat].to(torch.float32)
         X[:, FEAT_TO_COL["partner_first_call"]] = self.seat_first_call[b_idx, partner_seat].to(torch.float32)
         X[:, FEAT_TO_COL["partner_rebid"]] = (self.seat_call_count[b_idx, partner_seat] >= 2).to(torch.float32)

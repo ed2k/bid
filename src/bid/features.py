@@ -339,6 +339,7 @@ class BridgeFeatures:
         # Auction state
         last_bid: Optional[Call] = None
         last_bid_seat: Optional[Seat] = None
+        first_bid_seat: Optional[Seat] = None
         last_bid_idx = -1
         passes_since_last_bid = 0
 
@@ -348,6 +349,8 @@ class BridgeFeatures:
         for i, call in enumerate(history):
             bids_by_seat[curr_seat].append(call)
             if call.type == CallType.BID:
+                if first_bid_seat is None:
+                    first_bid_seat = curr_seat
                 last_bid = call
                 last_bid_seat = curr_seat
                 last_bid_idx = i
@@ -364,7 +367,7 @@ class BridgeFeatures:
         features["last_bid_seat"] = str(last_bid_seat) if last_bid_seat is not None else "NONE"
 
         partner_bids = bids_by_seat[my_seat.partner]
-        features["partner_opened"] = len(partner_bids) > 0 and partner_bids[0].type == CallType.BID and (last_bid_seat == my_seat.partner or (len(history) > 0 and history[0] == partner_bids[0]))
+        features["partner_opened"] = first_bid_seat == my_seat.partner
         features["partner_last_call"] = str(partner_bids[-1]) if partner_bids else "NONE"
 
         # ---- inferred partnership assets --------------------------------
@@ -607,12 +610,6 @@ class BridgeFeatures:
         features["is_competitive"] = features["opponents_bid"] and not features["is_opening"]
 
         # ---- Program 1: Sequence-Exact Convention & Slam State Machine ----
-        first_bid_seat = None
-        for i, c in enumerate(history):
-            if c.type == CallType.BID:
-                first_bid_seat = _seat_of(i)
-                break
-
         partner_is_opener = (first_bid_seat == my_seat.partner)
         i_am_opener = (first_bid_seat == my_seat)
         opps_bid = bool(features["opponents_bid"])

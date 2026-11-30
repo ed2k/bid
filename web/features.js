@@ -156,7 +156,7 @@
         f['partner_vulnerable'] = api.Vulnerability.isVulnerable(vuln, partnerSeat);
 
         // auction state walk (bids_by_seat collects EVERY call, passes included)
-        let lastBid = null, lastBidSeat = null;
+        let lastBid = null, lastBidSeat = null, firstBidSeat = null;
         let passesSinceLastBid = 0;
         let curr = dealer;
         const bidsBySeat = {0: [], 1: [], 2: [], 3: []};
@@ -164,6 +164,7 @@
             const call = history[i];
             bidsBySeat[curr].push(call);
             if (call.type === C.BID) {
+                if (firstBidSeat === null) firstBidSeat = curr;
                 lastBid = call;
                 lastBidSeat = curr;
                 passesSinceLastBid = 0;
@@ -181,10 +182,7 @@
         f['last_bid_seat'] = lastBidSeat !== null ? api.SEAT_LETTERS[lastBidSeat] : 'NONE';
 
         const partnerBids = bidsBySeat[partnerSeat];
-        f['partner_opened'] = partnerBids.length > 0 &&
-            partnerBids[0].type === C.BID &&
-            (lastBidSeat === partnerSeat ||
-             (history.length > 0 && history[0].equals(partnerBids[0])));
+        f['partner_opened'] = firstBidSeat === partnerSeat;
         f['partner_last_call'] = partnerBids.length
             ? partnerBids[partnerBids.length - 1].toString() : 'NONE';
 
