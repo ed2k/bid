@@ -257,6 +257,14 @@ def main():
                     help="opponent policy prior for --bayes-b world weighting & rollouts")
     ap.add_argument("--pidm", action="store_true",
                     help="enable stochastic RBMBMC lookahead on local multi-rule intersections (default: deterministic priority winner matching GPU)")
+    ap.add_argument("--num-worlds", type=int, default=20,
+                    help="BayesianSingleDummyBidder sampled worlds (recommended: 40)")
+    ap.add_argument("--pool-size", type=int, default=240,
+                    help="BayesianSingleDummyBidder candidate pool (recommended: 480)")
+    ap.add_argument("--min-imp-margin", type=float, default=1.65,
+                    help="Bayesian rollout min IMP margin (recommended: 1.50)")
+    ap.add_argument("--min-t-stat", type=float, default=1.45,
+                    help="Bayesian rollout min t-statistic (recommended: 1.30)")
     args = ap.parse_args()
 
     if args.remote_a:
@@ -288,6 +296,10 @@ def main():
             args.b if os.path.exists(args.b) else b,
             opp_dsl_or_net=opp_model,
             eval_mode=args.bayes_mode,
+            num_worlds=args.num_worlds,
+            pool_size=args.pool_size,
+            min_imp_margin=args.min_imp_margin,
+            min_t_stat=args.min_t_stat,
         )
 
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)

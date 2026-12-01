@@ -735,6 +735,174 @@ class TestDiffDSLNetAndJPS(unittest.TestCase):
         call = net.best_call(deal.hands[Seat.WEST], history, Seat.WEST, Seat.NORTH, 0)
         self.assertNotEqual(str(call), "4S")
 
+    def test_strong_2nt_opener_asks_blackwood_after_partner_3nt(self):
+        from bid.brill.convert import parse_call
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.models import Seat
+
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        net = load_decision_net_dsl(jps_dsl)
+        diff = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+        deals = build_deals(96, seed=505, include_stratified=False)
+        history = [parse_call(call) for call in ("2NT", "PASS", "3NT", "PASS")]
+
+        for board in (9, 58):
+            deal = deals[board]
+            call = net.best_call(
+                deal.hands[Seat.NORTH], history, Seat.NORTH, deal.dealer, deal.vuln
+            )
+            self.assertEqual(str(call), "4NT", board)
+            exp = diff.explain_hand(
+                deal.hands[Seat.NORTH], history, Seat.NORTH, deal.dealer, deal.vuln
+            )
+            self.assertEqual(exp.rule_id, "R11_2NT_3NT_STRONG_6NT")
+
+        negative_cases = (
+            (68, Seat.SOUTH, ("PASS", "PASS", "2NT", "PASS", "3NT", "PASS")),
+            (33, Seat.WEST, ("PASS", "PASS", "PASS", "2NT", "PASS", "3NT", "PASS")),
+        )
+        for board, seat, calls in negative_cases:
+            deal = deals[board]
+            hist = [parse_call(call) for call in calls]
+            call = net.best_call(deal.hands[seat], hist, seat, deal.dealer, deal.vuln)
+            self.assertEqual(str(call), "PASS", board)
+            exp = diff.explain_hand(
+                deal.hands[seat], hist, seat, deal.dealer, deal.vuln
+            )
+            self.assertNotEqual(exp.rule_id, "R11_2NT_3NT_STRONG_6NT")
+
+        deal = deals[9]
+        bundle = ga.DealBundle.from_deals([deal], compute_dd=False, device="cpu")
+        env = ga.BatchedAuctionEnv(bundle)
+        for call in ("2NT", "PASS", "3NT", "PASS"):
+            env.step(torch.full((1,), ga.CALL_TO_IDX[call], dtype=torch.long))
+        X, seats = env.build_features()
+        legal = env.legal_mask(seats)
+        tensor_net = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        _, tensor_call = tensor_net.call_scores(X, legal)
+        _, diff_call = diff.call_scores(X, legal, soft=False)
+        self.assertTrue(torch.equal(tensor_call, diff_call))
+        self.assertEqual(int(diff_call[0].item()), ga.CALL_TO_IDX["4NT"])
+
+    def test_partner_3h_overcall_raises_to_game_with_five_card_support(self):
+        from bid.brill.convert import parse_call
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.models import Hand, Seat
+
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        net = load_decision_net_dsl(jps_dsl)
+        diff = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+        deal = build_deals(96, seed=606, include_stratified=False)[92]
+        history = [parse_call(call) for call in ("PASS", "1H", "1S", "3H", "PASS")]
+
+        call = net.best_call(
+            deal.hands[Seat.EAST], history, Seat.EAST, deal.dealer, deal.vuln
+        )
+        self.assertEqual(str(call), "4H")
+        exp = diff.explain_hand(
+            deal.hands[Seat.EAST], history, Seat.EAST, deal.dealer, deal.vuln
+        )
+        self.assertEqual(exp.rule_id, "R12_PARTNER_3H_RAISE_4H")
+
+        four_hearts = Hand.from_string("S432 H7654 DKQ8 C6")
+        call = net.best_call(four_hearts, history, Seat.EAST, Seat.NORTH, 0)
+        self.assertEqual(str(call), "PASS")
+        exp = diff.explain_hand(four_hearts, history, Seat.EAST, Seat.NORTH, 0)
+        self.assertNotEqual(exp.rule_id, "R12_PARTNER_3H_RAISE_4H")
+
+        bundle = ga.DealBundle.from_deals([deal], compute_dd=False, device="cpu")
+        env = ga.BatchedAuctionEnv(bundle)
+        for call in ("PASS", "1H", "1S", "3H", "PASS"):
+            env.step(torch.full((1,), ga.CALL_TO_IDX[call], dtype=torch.long))
+        X, seats = env.build_features()
+        legal = env.legal_mask(seats)
+        tensor_net = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        _, tensor_call = tensor_net.call_scores(X, legal)
+        _, diff_call = diff.call_scores(X, legal, soft=False)
+        self.assertTrue(torch.equal(tensor_call, diff_call))
+        self.assertEqual(int(diff_call[0].item()), ga.CALL_TO_IDX["4H"])
+
+    def test_four_heart_contract_uses_4nt_with_diamond_length(self):
+        from bid.brill.convert import parse_call
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.models import Hand, Seat
+
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        net = load_decision_net_dsl(jps_dsl)
+        diff = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+        deal = build_deals(96, seed=606, include_stratified=False)[23]
+        history = [
+            parse_call(call)
+            for call in ("PASS", "2C", "PASS", "2H", "PASS", "4H", "PASS")
+        ]
+
+        call = net.best_call(
+            deal.hands[Seat.WEST], history, Seat.WEST, deal.dealer, deal.vuln
+        )
+        self.assertEqual(str(call), "4NT")
+        exp = diff.explain_hand(
+            deal.hands[Seat.WEST], history, Seat.WEST, deal.dealer, deal.vuln
+        )
+        self.assertEqual(exp.rule_id, "R12_4H_DIAMOND_SLAM_TRY_4NT")
+
+        no_diamond_length = Hand.from_string("S432 H7654 DKQ8 C6")
+        call = net.best_call(no_diamond_length, history, Seat.WEST, Seat.NORTH, 0)
+        self.assertEqual(str(call), "PASS")
+        exp = diff.explain_hand(no_diamond_length, history, Seat.WEST, Seat.NORTH, 0)
+        self.assertNotEqual(exp.rule_id, "R12_4H_DIAMOND_SLAM_TRY_4NT")
+
+        bundle = ga.DealBundle.from_deals([deal], compute_dd=False, device="cpu")
+        env = ga.BatchedAuctionEnv(bundle)
+        for call in ("PASS", "2C", "PASS", "2H", "PASS", "4H", "PASS"):
+            env.step(torch.full((1,), ga.CALL_TO_IDX[call], dtype=torch.long))
+        X, seats = env.build_features()
+        legal = env.legal_mask(seats)
+        tensor_net = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        _, tensor_call = tensor_net.call_scores(X, legal)
+        _, diff_call = diff.call_scores(X, legal, soft=False)
+        self.assertTrue(torch.equal(tensor_call, diff_call))
+        self.assertEqual(int(diff_call[0].item()), ga.CALL_TO_IDX["4NT"])
+
+    def test_two_diamond_two_heart_sequence_invites_with_2nt(self):
+        from bid.brill.convert import parse_call
+        from bid.eval_vs_dds import load_decision_net_dsl
+        from bid.models import Hand, Seat
+
+        jps_dsl = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+        net = load_decision_net_dsl(jps_dsl)
+        diff = DiffDSLNet.from_dsl(jps_dsl, device="cpu")
+        deal = build_deals(96, seed=606, include_stratified=False)[54]
+        history = [
+            parse_call(call)
+            for call in ("PASS", "PASS", "1NT", "PASS", "2D", "PASS", "2H", "PASS")
+        ]
+
+        call = net.best_call(
+            deal.hands[Seat.NORTH], history, Seat.NORTH, deal.dealer, deal.vuln
+        )
+        self.assertEqual(str(call), "2NT")
+        exp = diff.explain_hand(
+            deal.hands[Seat.NORTH], history, Seat.NORTH, deal.dealer, deal.vuln
+        )
+        self.assertEqual(exp.rule_id, "R12_2D_2H_INVITE_2NT")
+
+        too_strong = Hand.from_string("S432 H7654 DKQ8 C6")
+        call = net.best_call(too_strong, history, Seat.NORTH, Seat.NORTH, 0)
+        exp = diff.explain_hand(too_strong, history, Seat.NORTH, Seat.NORTH, 0)
+        self.assertNotEqual(exp.rule_id, "R12_2D_2H_INVITE_2NT")
+
+        bundle = ga.DealBundle.from_deals([deal], compute_dd=False, device="cpu")
+        env = ga.BatchedAuctionEnv(bundle)
+        for call in ("PASS", "PASS", "1NT", "PASS", "2D", "PASS", "2H", "PASS"):
+            env.step(torch.full((1,), ga.CALL_TO_IDX[call], dtype=torch.long))
+        X, seats = env.build_features()
+        legal = env.legal_mask(seats)
+        tensor_net = ga.TensorDecisionNet.from_dsl(jps_dsl, device="cpu")
+        _, tensor_call = tensor_net.call_scores(X, legal)
+        _, diff_call = diff.call_scores(X, legal, soft=False)
+        self.assertTrue(torch.equal(tensor_call, diff_call))
+        self.assertEqual(int(diff_call[0].item()), ga.CALL_TO_IDX["2NT"])
+
     def test_round9_support_interference_parity_and_scaffolds(self):
         import json
         import subslice_distill as ssd

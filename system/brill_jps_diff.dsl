@@ -12342,6 +12342,70 @@ RULE BD_later_uncont_P581:
   CONDITION: partner_hcp_min > 8.0
   CONDITION: partner_first_call != '1H'
 
+RULE R11_2NT_3NT_STRONG_6NT:
+  PRIORITY: 20
+  CALL: 4NT
+  CONDITION: opponents_bid == False
+  CONDITION: is_opening == False
+  CONDITION: my_first_call == '2NT'
+  CONDITION: my_last_call == '2NT'
+  CONDITION: partner_last_call == '3NT'
+  CONDITION: last_bid_strain == 'NT'
+  CONDITION: last_bid_level > 2.5
+  CONDITION: last_bid_level <= 3.5
+  CONDITION: hcp > 19.5
+  CONDITION: controls > 7.5
+  CONDITION: is_balanced > 0.5
+  CONDITION: shortest_suit_len > 1.5
+  CONDITION: heart_len > 2.5
+
+RULE R12_PARTNER_3H_RAISE_4H:
+  PRIORITY: 20
+  CALL: 4H
+  CONDITION: opponents_bid == True
+  CONDITION: my_last_call == '1H'
+  CONDITION: partner_last_call == '3H'
+  CONDITION: support_in_partner_suit > 4.5
+  CONDITION: heart_len > 4.5
+  CONDITION: hcp > 10.5
+  CONDITION: hcp <= 12.5
+  CONDITION: passes_since_last_bid <= 1.5
+
+RULE R12_4H_DIAMOND_SLAM_TRY_4NT:
+  PRIORITY: 20
+  CALL: 4NT
+  CONDITION: opponents_bid == False
+  CONDITION: my_last_call == '2H'
+  CONDITION: partner_last_call == '4H'
+  CONDITION: support_in_partner_suit > 3.5
+  CONDITION: support_in_partner_suit <= 4.5
+  CONDITION: diamond_len > 4.5
+  CONDITION: hcp > 11.5
+  CONDITION: hcp <= 12.5
+  CONDITION: combined_hcp_min >= 33.5
+  CONDITION: last_bid_level > 3.5
+  CONDITION: last_bid_level <= 4.5
+  CONDITION: last_bid_strain == 'H'
+  CONDITION: passes_since_last_bid <= 1.5
+
+RULE R12_2D_2H_INVITE_2NT:
+  PRIORITY: 20
+  CALL: 2NT
+  CONDITION: opponents_bid == False
+  CONDITION: opening_bid == '1NT'
+  CONDITION: my_last_call == '2D'
+  CONDITION: partner_last_call == '2H'
+  CONDITION: support_in_partner_suit > 4.5
+  CONDITION: heart_len > 4.5
+  CONDITION: hcp >= 8.5
+  CONDITION: hcp <= 9.5
+  CONDITION: combined_hcp_min >= 23.5
+  CONDITION: combined_hcp_max <= 26.5
+  CONDITION: last_bid_level > 1.5
+  CONDITION: last_bid_level <= 2.5
+  CONDITION: last_bid_strain == 'H'
+  CONDITION: passes_since_last_bid <= 1.5
+
 RULE BD_later_uncont_P582:
   PRIORITY: 10
   CALL: PASS
@@ -29898,6 +29962,7 @@ RULE R9_COMP_FIT9_4S:
   CONDITION: last_bid_strain != 'S'
   CONDITION: agreed_trump == 'S'
   CONDITION: opponents_bid == True
+  CONDITION: opp_bid_count <= 3
   CONDITION: losing_trick_count <= 6
   CONDITION: last_bid_level == 3
   CONDITION: combined_fit_len_est >= 9
