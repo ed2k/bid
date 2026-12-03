@@ -1,0 +1,79 @@
+"""Tests for the stateless Brill Seat Robot API engine."""
+import os
+import unittest
+
+from bid.brill.convert import parse_card, seat_from_letter
+from bid.seat_api import (SeatApiEngine, contract_of, parse_ctx,
+                          parse_hand, parse_played, parse_vul, to_ctx)
+
+N = "AKQ82.AJ4.KT9.76"
+E = "J9.KQ98.876.J432"
+S = "T73.762.A54.Q985"
+W = "654.T53.QJ32.AKT"
+AUCTION = "1S--2S--4S------"
+
+
+class TestSeatApi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = SeatApiEngine(os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "system", "brill_jps_diff.dsl"))
+
+    def test_ctx_roundtrip(self):
+        calls = parse_ctx(AUCTION)
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(to_ctx(calls), AUCTION)
+        self.assertEqual(to_ctx(parse_ctx("1S--2H--2S----Db------")),
+                         "1S--2H--2S----Db------")
+
+    def test_vulnerability(self):
+        self.assertEqual(parse_vul(""), 0)
+        self.assertEqual(parse_vul("NS"), 1)
+        self.assertEqual(parse_vul("EW"), 2)
+        self.assertEqual(parse_vul("Both"), 3)
+
+    def test_contract_of(self):
+        self.assertTrue(contract_of(parse_ctx(AUCTION),
+                                    seat_from_letter("N"), 2))
+        self.assertIsNone(contract_of(parse_ctx("----"),
+                                      seat_from_letter("N"), 0))
+
+    def test_bid_has_explanation(self):
+        r = self.engine.bid(parse_hand(N), [], seat_from_letter("N"),
+                            seat_from_letter("N"), 2)
+        self.assertEqual(r["bid"], "1S")
+        for k in ("bid", "alert", "explanation", "model"):
+            self.assertIn(k, r)
+        self.assertTrue(r["explanation"])
+
+    def test_lead_from_hand(self):
+        r = self.engine.lead(parse_hand(E), parse_ctx(AUCTION),
+                             seat_from_letter("E"), seat_from_letter("N"), 2)
+        self.assertIn(r["card"],
+                      [s + rk for s, chunk in zip("SHDC", E.split("."))
+                       for rk in chunk])
+
+    def test_dummy_convention(self):
+        # E led HK; dummy (South) owes card 2, asked of declarer North.
+        r = self.engine.play(parse_hand(N), parse_hand(S),
+                             parse_played("HK"), parse_ctx(AUCTION),
+                             seat_from_letter("N"), seat_from_letter("N"), 2)
+        self.assertIn(r["card"], ["H7", "H6", "H2"])
+        # Then West follows suit from its own hand.
+        r = self.engine.play(parse_hand(W), parse_hand(S),
+                             parse_played("HKH2"), parse_ctx(AUCTION),
+                             seat_from_letter("W"), seat_from_letter("N"), 2)
+        self.assertIn(r["card"], ["HT", "H5", "H3"])
+
+    def test_board_over(self):
+        played = parse_played("HKH2H3HA" * 13)
+        self.assertEqual(len(played), 52)
+        r = self.engine.play(parse_hand(N), parse_hand(S), played,
+                             parse_ctx(AUCTION), seat_from_letter("N"),
+                             seat_from_letter("N"), 2)
+        self.assertTrue(r["boardOver"])
+
+
+if __name__ == "__main__":
+    unittest.main()

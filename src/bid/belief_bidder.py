@@ -668,6 +668,28 @@ class BeliefStateBidder:
         call, _ = self.choose_call(hand, history, my_seat, dealer, vuln)
         return call
 
+    def bid_with_explanation(
+        self,
+        hand: Hand,
+        history: List[Call],
+        my_seat: Seat = Seat.SOUTH,
+        dealer: Seat = Seat.NORTH,
+        vuln: int = Vulnerability.NONE,
+    ) -> Any:
+        """Brill-style bid result; uses the base DSL explanation when present."""
+        from bid.bid_result import BidResultWithExplanation
+        call, exp = self.choose_call(hand, history, my_seat, dealer, vuln)
+        base = exp.fallback_explanation
+        if base is None:
+            base = self.diff_net.explain_hand(hand, history, my_seat, dealer, vuln)
+        result = BidResultWithExplanation.from_explanation(base)
+        result.bid = str(call)
+        if exp.source != "dsl_fallback":
+            result.means = "%s (%s: %s)" % (result.means, exp.rule_id, exp.reason)
+            result.explanation = "%s :: %s" % (result.means, result.requires)
+            result.raw["belief_reason"] = exp.reason
+        return result
+
     def get_bid(
         self,
         hand: Hand,

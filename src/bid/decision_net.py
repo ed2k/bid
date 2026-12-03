@@ -208,6 +208,24 @@ class DecisionNet:
         deterministic single-pick consumers (review tooling, tests)."""
         return self.actions(hand, history, my_seat, dealer, vuln)[0]
 
+    def bid_with_explanation(self,
+                             hand: Hand,
+                             history: List[Call],
+                             my_seat: Seat = Seat.SOUTH,
+                             dealer: Seat = Seat.NORTH,
+                             vuln: int = 0) -> Any:
+        """Brill-style bid result with ``bid`` / ``means`` / ``requires`` /
+        ``explanation``. The returned call is identical to ``best_call``.
+        """
+        from bid.bid_result import BidResultWithExplanation
+        from bid.diff_dsl_net import DiffDSLNet
+
+        exp = DiffDSLNet(self, device="cpu").explain_hand(
+            hand, list(history), my_seat, dealer, vuln)
+        result = BidResultWithExplanation.from_explanation(exp)
+        assert result.bid == str(self.best_call(hand, history, my_seat, dealer, vuln))
+        return result
+
     def clone(self) -> 'DecisionNet':
         new_net = DecisionNet(self.name)
         new_net.rules = list(self.rules)

@@ -801,6 +801,21 @@ class DiffDSLNet(nn.Module):
             lmask[0, c_i] = is_call_legal(c_obj, last_bid, x_ok, xx_ok)
         return self.explain_batch(x_row, lmask)[0]
 
+    def bid_with_explanation(
+        self,
+        hand: Hand,
+        history: Sequence[Call],
+        seat: Seat,
+        dealer: Seat,
+        vuln: Vulnerability,
+    ) -> Any:
+        """Brill-style bid result with ``bid`` / ``means`` / ``requires`` /
+        ``explanation`` for the call this network would choose.
+        """
+        from bid.bid_result import BidResultWithExplanation
+        return BidResultWithExplanation.from_explanation(
+            self.explain_hand(hand, history, seat, dealer, vuln))
+
     # ------------------------------------------------------------------
     # Weight Manipulation & Export Back to `.dsl`
     # ------------------------------------------------------------------

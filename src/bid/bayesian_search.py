@@ -1285,3 +1285,18 @@ class BayesianSingleDummyBidder:
     ) -> Call:
         call, _ = self.decide_with_explanation(hand, history, my_seat, dealer, vuln)
         return call
+
+    def bid_with_explanation(
+        self,
+        hand: Hand,
+        history: List[Call],
+        my_seat: Seat = Seat.SOUTH,
+        dealer: Seat = Seat.NORTH,
+        vuln: int = 0,
+    ) -> Any:
+        """Brill-style bid result for the Bayesian wrapper's chosen call."""
+        from bid.bid_result import BidResultWithExplanation
+        call, exp = self.decide_with_explanation(hand, history, my_seat, dealer, vuln)
+        result = BidResultWithExplanation.from_explanation(exp)
+        result.bid = str(call)
+        return result
