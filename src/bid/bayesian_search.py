@@ -109,6 +109,8 @@ class BayesianSingleDummyBidder:
         use_belief_bidder: bool = False,
         belief_rule_flags: Optional[Dict[str, bool]] = None,
         use_belief_search: bool = False,
+        use_belief_rollouts: bool = False,
+        belief_rollout_stage_b_only: bool = True,
     ):
         if isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net
@@ -154,6 +156,8 @@ class BayesianSingleDummyBidder:
         self.use_belief_state = bool(use_belief_state)
         self.use_belief_bidder = bool(use_belief_bidder)
         self.use_belief_search = bool(use_belief_search)
+        self.use_belief_rollouts = bool(use_belief_rollouts)
+        self.belief_rollout_stage_b_only = bool(belief_rollout_stage_b_only)
         self.belief_bidder: Optional[BeliefStateBidder] = (
             BeliefStateBidder(self.diff_net, rule_flags=belief_rule_flags)
             if self.use_belief_bidder
@@ -982,6 +986,11 @@ class BayesianSingleDummyBidder:
         """Roll out `eval_cands` across `worlds_k` and score with SD, DD, or 50/50 hybrid."""
         K = bundle_k.num_boards
         my_side_is_ns = (my_seat.value % 2) == 0
+        apply_belief_rollout = (
+            self.use_belief_rollouts
+            and self.belief_bidder is not None
+            and (use_dd or not self.belief_rollout_stage_b_only)
+        )
         adj_scores: List[torch.Tensor] = []
 
         for cand_call in eval_cands:
@@ -992,13 +1001,19 @@ class BayesianSingleDummyBidder:
                 env.step(torch.full((K,), c_code, dtype=torch.long, device=self.device))
             cand_code = ga.CALL_TO_IDX.get(str(cand_call), ga.IDX_PASS)
             env.step(torch.full((K,), cand_code, dtype=torch.long, device=self.device))
+            world_hists: Optional[List[List[Call]]] = (
+                [list(history[: MAX_AUCTION_CALLS - 1]) + [cand_call] for _ in range(K)]
+                if apply_belief_rollout
+                else None
+            )
 
             for _ in range(max(0, MAX_AUCTION_CALLS - len(history) - 1)):
                 if bool(env.done.all().item()):
                     break
                 X_r, seat_r = env.build_features()
                 lmask_r = env.legal_mask(seat_r)
-                if (int(seat_r[0].item()) % 2) != (my_seat.value % 2):
+                is_opp_turn = (int(seat_r[0].item()) % 2) != (my_seat.value % 2)
+                if is_opp_turn:
                     if self.use_opp_nn and self.opp_nn_rollout and self.opp_nn is not None:
                         rc_r = extract_recent_calls(env, hist_len=self.opp_nn.hist_len)
                         _, next_calls = self.opp_nn.predict_probs(
@@ -1010,6 +1025,32 @@ class BayesianSingleDummyBidder:
                         _, next_calls = self.t_net.call_scores(X_r, lmask_r)
                 else:
                     _, next_calls = self.t_net.call_scores(X_r, lmask_r)
+                    if world_hists is not None and self.belief_bidder is not None:
+                        done_flags = env.done.tolist()
+                        next_codes = next_calls.tolist()
+                        seat_codes = seat_r.tolist()
+                        for w_i in range(K):
+                            if done_flags[w_i]:
+                                continue
+                            act_seat = Seat(int(seat_codes[w_i]))
+                            base_call = parse_call(ga.CALL_NAMES[int(next_codes[w_i])])
+                            w_deal = worlds_k[w_i]
+                            b_call = self.belief_bidder.choose_call_fast(
+                                w_deal.hands[act_seat],
+                                world_hists[w_i],
+                                act_seat,
+                                w_deal.dealer,
+                                w_deal.vuln,
+                                base_call,
+                            )
+                            next_codes[w_i] = ga.CALL_TO_IDX.get(str(b_call), ga.IDX_PASS)
+                        next_calls = torch.tensor(next_codes, dtype=torch.long, device=self.device)
+                if world_hists is not None:
+                    done_flags = env.done.tolist()
+                    step_codes = next_calls.tolist()
+                    for w_i in range(K):
+                        if not done_flags[w_i]:
+                            world_hists[w_i].append(parse_call(ga.CALL_NAMES[int(step_codes[w_i])]))
                 env.step(next_calls)
 
             if use_sd and self.sd_evaluator is not None:

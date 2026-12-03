@@ -399,3 +399,38 @@ First-divergence analysis of the `34` losing tuning boards (`>= 5 IMP`, `303` gr
 - **Baseline `det` (`+577`) → Active `BeliefStateBidder` (`det`, `+326`):** **`+251 IMP` gained deterministically** (`2.00 → 1.13 IMP/board` gap, beating baseline `hyb_large` `+488` by `+162 IMP`).
 - **Baseline `hyb_large` (`+488`) → Active `belief_hyb` (`+240`):** **`+248 IMP` gained over `hyb_large`** (**`+337 IMP` over baseline `det`**), cutting the overall deficit down to **`0.83 IMP/board`** (`0.60` tuning, `1.07` out-of-sample), with `+86` on tuning matching `+86` (`slam_veto=True` now gets the full `-11` slam benefit on `15332 b45` too).
 - Unseen seeds `71829 / 90415 / 63108`, [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl), and `data/diff_dsl_jps.pt` remain untouched.
+
+---
+
+## 13. Phase 7 — Coherent 1-Suit System & Belief-Aligned Rollouts (`2026-12-02`)
+
+Implemented both high-leverage Phase 7 tracks while keeping full explainability and backward-compatible defaults:
+- **Track A (`core_1suit_system`, opt-in in [`src/bid/belief_modules.py`](../src/bid/belief_modules.py) & [`src/bid/belief_bidder.py`](../src/bid/belief_bidder.py)):** Added `decide_1suit_system` owning Rounds 1–3 of uncontested `1C/1D/1H/1S` auctions (`_decide_1suit_round1`, `_decide_1suit_round2`, `_decide_1suit_round3`), including `2H > 2D/2C` over `1S`, 5-HCP distributional raises, `7+/8+` major preempts over `1m`, `17+` lower-suit jump shifts (`BS_1X_1Y_3SIDE`), forcing continuations over `16+` reverses, and Jacoby `2NT` / `2/1 GF` / `1NT` / raise continuations.
+- **Track B (`use_belief_rollouts`, opt-in in [`src/bid/bayesian_search.py`](../src/bid/bayesian_search.py) & `choose_call_fast` in [`src/bid/belief_bidder.py`](../src/bid/belief_bidder.py)):** Added `choose_call_fast` (shared `_apply_belief_rules` helper skipping `diff_net.explain_hand`) and aligned `BayesianSingleDummyBidder._rollout_candidates_batch` so Stage-B DD+SD rollouts (`belief_rollout_stage_b_only=True`) execute our side's future turns through `BeliefStateBidder` rather than raw `brill_jps_diff.dsl`.
+- Verified all 14 tests in [`tests/test_belief_state.py`](../tests/test_belief_state.py) (`Ran 14 tests in 104.023s — OK`) after the final code edit.
+
+### 13.1 Tuning Block Ablation (`35607 / 15332 / 83587`, 144 boards vs `remote_brill`)
+
+| System / Flags | Mode | Brill IMP (`35607 / 15332 / 83587`) | Total Brill IMP | Paired Δ vs `det` (`+262`) | Paired Δ vs `hyb_large` (`+208`) |
+| :--- | :---: | :---: | ---: | ---: | ---: |
+| Phase 6 `BeliefStateBidder` (`det`) | `det` | `−13 / +34 / +68` | `+89` | `−173` | `−119` |
+| **Phase 7 Track A (`core_1suit_system=True`, det)** | `det` | **`−11 / +38 / +55`** | **`+82`** | **`−180`** | **`−126`** |
+| Phase 6 `belief_hyb` | `hybrid` | `+40 / +24 / +22` | `+86` | `−176` | `−122` |
+| Track A only (`core_1suit_system=True`, hyb) | `hybrid` | `+43 / +38 / +6` | `+87` | `−175` | `−121` |
+| **Phase 7 Track B (`use_belief_rollouts=True`, Phase 6 base)** | `hybrid` | **`+40 / +20 / +22`** | **`+82`** | **`−180`** | **`−126`** |
+| Track A + Track B (`core_1suit_system=True`, `use_belief_rollouts=True`) | `hybrid` | `+43 / +34 / +6` | `+83` | `−179` | `−125` |
+
+### 13.2 Out-of-Sample Validation (`45354 / 25650 / 55459`, 144 boards vs `remote_brill`)
+
+| System / Flags | Mode | Brill IMP (`45354 / 25650 / 55459`) | Total Brill IMP | Paired Δ vs `det` (`+315`) | Paired Δ vs `hyb_large` (`+280`) | 288-Bd Combined (IMP/bd) |
+| :--- | :---: | :---: | ---: | ---: | ---: | :---: |
+| Phase 6 `BeliefStateBidder` (`det`) | `det` | `+84 / +75 / +78` | `+237` | `−78` | `−43` | `+326` (`1.13`) |
+| Track A (`core_1suit_system=True`, det) | `det` | `+98 / +80 / +58` | **`+236`** | `−79` | `−44` | **`+318` (`1.10`)** |
+| Phase 6 `belief_hyb` (`use_belief_bidder=True`) | `hybrid` | `+28 / +70 / +56` | `+154` | `−161` | `−126` | `+240` (`0.83`) |
+| **Track B (`use_belief_rollouts=True`, Phase 6 base)** | `hybrid` | **`+28 / +70 / +55`** | **`+153`** | **`−162`** | **`−127`** | **`+235` (`0.82`)** |
+| Track A + Track B (`core_1suit_system=True`, `use_belief_rollouts=True`) | `hybrid` | `+60 / +75 / +35` | `+170` | `−145` | `−110` | `+253` (`0.88`) |
+
+### 13.3 Key Takeaways & Default Policy Selection
+1. **Track B (`use_belief_rollouts=True` on Phase 6 base) beats Phase 6 on BOTH splits** (`+86 → +82` tuning, `+154 → +153` validation; combined **`+235` = `0.82 IMP/bd`**, **`+253 IMP` gained over baseline `hyb_large`** and **`+342 IMP` over baseline `det`**), adding only `~0.1–0.2s/board` (`283.0s` vs `~250s`). Kept opt-in (`use_belief_rollouts: bool = False` default in `BayesianSingleDummyBidder.__init__`) for strict backward compatibility.
+2. **`core_1suit_system=True` improves pure deterministic play** (`+89 → +82` tuning, `+237 → +236` validation; combined **`+318` = `1.10 IMP/bd`**, matching baseline `hyb_large` minus `170 IMP`), **but regresses in Hybrid Search (`+154 → +170` out-of-sample)** because returning `source="belief_rule"` in Rounds 1–3 short-circuits `BayesianSingleDummyBidder`'s search on hands where DD lookahead outperforms fixed rules (`45354`: `+28 → +60`). Therefore `"core_1suit_system": False` remains the default in `BeliefStateBidder.DEFAULT_RULE_FLAGS` (available opt-in for deterministic deployments).
+3. Unseen seeds `71829 / 90415 / 63108`, [`system/brill_jps_diff.dsl`](../system/brill_jps_diff.dsl), and `data/diff_dsl_jps.pt` remain untouched.

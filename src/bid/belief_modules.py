@@ -15,7 +15,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from bid.belief_state import AuctionBeliefState, SUIT_NAMES
+from bid.belief_state import AuctionBeliefState, FORCING_GAME, SUIT_NAMES
 from bid.models import (
     Call,
     CallType,
@@ -511,6 +511,604 @@ def decide_suit_1_response(
         return _ret(Call(CallType.BID, 2, op_strain), "BS_1m_2m", f"Raise 2{op_strain} ({sup_len} cards, {hcp} HCP)")
 
     return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1m_1NT_FALLBACK", f"1NT fallback over 1{op_strain} ({hcp} HCP)")
+
+
+# ---------------------------------------------------------------------------
+# 3b. Coherent Full-Subtree Uncontested 1-Suit System (`core_1suit_system`)
+# ---------------------------------------------------------------------------
+
+def _all_unbid_stopped(
+    hand_feats: Dict[str, Any],
+    partner: Any,
+    skip_suits: Sequence[int],
+) -> bool:
+    for si in range(4):
+        if si in skip_suits:
+            continue
+        if int(hand_feats.get(_STOPPER_KEYS[si], 0)) <= 0 and not partner.stopper_shown[si]:
+            return False
+    return True
+
+
+def _decide_1suit_round1(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    view: Dict[str, Any],
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+) -> Optional[Tuple[Call, str, str]]:
+    """Round 1 (responder 1st call) in `core_1suit_system`."""
+    opening = state.opening_bid
+    if opening is None or opening.strain is None:
+        return None
+    hcp = int(hand.hcp)
+    tot_pts = int(hand.total_points)
+    op_st = int(opening.strain.value)
+    op_strain = Strain(op_st)
+    c_len, d_len, h_len, s_len = (int(hand_feats[k]) for k in _LEN_KEYS)
+    sup_len = _suit_len(hand, op_st)
+    passed_hand = bool(view["me"].passed_hand)
+    has_short = bool(hand_feats.get("has_singleton") or hand_feats.get("has_void"))
+
+    def _ret(call_obj: Call, rid: str, reason: str) -> Optional[Tuple[Call, str, str]]:
+        c = _legal(call_obj, last_bid, x_ok, xx_ok)
+        return (c, rid, reason) if c is not None else None
+
+    # Allow 5 HCP over 1M with 3+ support & singleton/void (tot_pts >= 6)
+    shape_raise_1m = (op_st in (2, 3) and tot_pts >= 6 and (sup_len >= 4 or (sup_len == 3 and has_short)))
+    if hcp < 6 and not shape_raise_1m:
+        return _ret(Call(CallType.PASS), "BS_1X_RESP_PASS", f"Passing 1{op_strain} with {hcp} HCP")
+
+    if op_st in (2, 3):
+        if sup_len >= 4:
+            if hcp >= 13 and not passed_hand:
+                return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1M_JACOBY_2NT", f"Jacoby 2NT GF raise ({sup_len} trumps, {hcp} HCP)")
+            if sup_len >= 5 and hcp <= 9 and has_short:
+                return _ret(Call(CallType.BID, 4, op_strain), "BS_1M_PREEMPT_4M", f"Preemptive 4{op_strain} ({sup_len} trumps, {hcp} HCP, shortness)")
+            if (10 <= hcp <= 12) or (10 <= tot_pts <= 12 and sup_len >= 4):
+                return _ret(Call(CallType.BID, 3, op_strain), "BS_1M_LIMIT_3M", f"Limit raise 3{op_strain} ({sup_len} trumps, {hcp} HCP)")
+            if 6 <= tot_pts <= 9:
+                return _ret(Call(CallType.BID, 2, op_strain), "BS_1M_RAISE_2M", f"Single raise 2{op_strain} ({sup_len} trumps, {hcp} HCP)")
+
+        # Over 1S with 12+ HCP & 5+H unpassed -> prioritize 2H (2/1 GF) ahead of 2D/2C
+        if op_st == 3 and h_len >= 5 and hcp >= 12 and not passed_hand:
+            return _ret(Call(CallType.BID, 2, Strain.HEARTS), "BS_1S_2H_GF", f"2/1 GF 2H over 1S ({h_len}H, {hcp} HCP)")
+
+        if op_st == 2 and s_len >= 5:
+            return _ret(Call(CallType.BID, 1, Strain.SPADES), "BS_1H_1S", f"1S response over 1H ({s_len}S, {hcp} HCP)")
+
+        if hcp >= 12 and not passed_hand:
+            cands_21 = [
+                su_i
+                for su_i in (2, 1, 0)
+                if su_i < op_st and _suit_len(hand, su_i) >= (5 if su_i == 2 else 4)
+            ]
+            if cands_21:
+                best_21 = max(cands_21, key=lambda i: (_suit_len(hand, i), i))
+                return _ret(
+                    Call(CallType.BID, 2, Strain(best_21)),
+                    "BS_1M_2_1_GF",
+                    f"2/1 GF response 2{SUIT_NAMES[best_21]} ({_suit_len(hand, best_21)} cards, {hcp} HCP)",
+                )
+
+        if op_st == 2 and s_len >= 4:
+            return _ret(Call(CallType.BID, 1, Strain.SPADES), "BS_1H_1S", f"1S response over 1H ({s_len}S, {hcp} HCP)")
+
+        if sup_len == 3:
+            if hcp >= 10:
+                return _ret(Call(CallType.BID, 3, op_strain), "BS_1M_LIMIT_3M_3", f"3-card limit raise 3{op_strain} ({hcp} HCP)")
+            if hcp >= 6 or (hcp == 5 and has_short and tot_pts >= 6):
+                return _ret(Call(CallType.BID, 2, op_strain), "BS_1M_RAISE_2M_3", f"3-card raise 2{op_strain} ({hcp} HCP, tot={tot_pts})")
+
+        if hcp >= 13 and _is_true_balanced(hand_feats):
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1M_3NT", f"13+ balanced without fit; bidding 3NT ({hcp} HCP)")
+
+        return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1M_1NT", f"1NT response to 1{op_strain} ({hcp} HCP)")
+
+    # Over 1C / 1D opening
+    if h_len >= 8 and hcp <= 10:
+        return _ret(Call(CallType.BID, 4, Strain.HEARTS), "BS_1m_4H_PREEMPT", f"Preemptive 4H with {h_len} hearts ({hcp} HCP)")
+    if s_len >= 8 and hcp <= 10:
+        return _ret(Call(CallType.BID, 4, Strain.SPADES), "BS_1m_4S_PREEMPT", f"Preemptive 4S with {s_len} spades ({hcp} HCP)")
+    if h_len >= 7 and hcp <= 9 and s_len < 4:
+        return _ret(Call(CallType.BID, 3, Strain.HEARTS), "BS_1m_3H_PREEMPT", f"Preemptive 3H with {h_len} hearts ({hcp} HCP)")
+    if s_len >= 7 and hcp <= 9 and h_len < 4:
+        return _ret(Call(CallType.BID, 3, Strain.SPADES), "BS_1m_3S_PREEMPT", f"Preemptive 3S with {s_len} spades ({hcp} HCP)")
+
+    if h_len >= 4 or s_len >= 4:
+        if h_len >= 5 and s_len >= 5:
+            maj = Strain.SPADES
+        elif h_len > s_len:
+            maj = Strain.HEARTS
+        elif s_len > h_len:
+            maj = Strain.SPADES
+        else:
+            maj = Strain.HEARTS
+        return _ret(Call(CallType.BID, 1, maj), "BS_1m_1M", f"1{maj} response over 1{op_strain} ({hcp} HCP)")
+
+    if op_st == 0 and d_len >= 4 and (hcp < 10 or d_len >= c_len):
+        return _ret(Call(CallType.BID, 1, Strain.DIAMONDS), "BS_1C_1D", f"1D response over 1C ({d_len}D, {hcp} HCP)")
+
+    if _is_true_balanced(hand_feats):
+        if 6 <= hcp <= 10:
+            return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1m_1NT", f"1NT over 1{op_strain} ({hcp} HCP)")
+        if 11 <= hcp <= 12:
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1m_2NT", f"Invitational 2NT over 1{op_strain} ({hcp} HCP)")
+        if 13 <= hcp <= 17:
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1m_3NT", f"3NT over 1{op_strain} ({hcp} HCP)")
+        if hcp >= 18:
+            return None
+
+    if hcp >= 12 and not passed_hand and op_st == 1 and c_len >= 5:
+        return _ret(Call(CallType.BID, 2, Strain.CLUBS), "BS_1D_2C_GF", f"2/1 GF 2C over 1D ({c_len}C, {hcp} HCP)")
+
+    min_sup_req = 4 if op_st == 1 else 5
+    if sup_len >= min_sup_req:
+        if 10 <= hcp <= 12:
+            return _ret(Call(CallType.BID, 3, op_strain), "BS_1m_3m", f"Limit raise 3{op_strain} ({sup_len} cards, {hcp} HCP)")
+        return _ret(Call(CallType.BID, 2, op_strain), "BS_1m_2m", f"Raise 2{op_strain} ({sup_len} cards, {hcp} HCP)")
+
+    return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1m_1NT_FALLBACK", f"1NT fallback over 1{op_strain} ({hcp} HCP)")
+
+
+def _decide_1suit_round2(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    p_bid: Call,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+) -> Optional[Tuple[Call, str, str]]:
+    """Round 2 (opener rebid) in `core_1suit_system`."""
+    opening = state.opening_bid
+    if opening is None or opening.strain is None or p_bid.strain is None:
+        return None
+    op_st = int(opening.strain.value)
+    op_strain = Strain(op_st)
+    p_lvl = p_bid.level
+    p_st = int(p_bid.strain.value)
+    hcp = int(hand.hcp)
+    tot_pts = int(hand.total_points)
+    ltc = int(hand_feats.get("losing_trick_count", 12))
+    is_bal = _is_true_balanced(hand_feats)
+    is_semi = bool(hand_feats.get("is_semi_balanced", False))
+
+    def _ret(call_obj: Call, rid: str, reason: str) -> Optional[Tuple[Call, str, str]]:
+        c = _legal(call_obj, last_bid, x_ok, xx_ok)
+        return (c, rid, reason) if c is not None else None
+
+    # A. Direct raise of opener's suit (1x - 2x/3x/4x)
+    if p_st == op_st:
+        if op_st in (2, 3):
+            if p_lvl == 2:
+                if tot_pts >= 18 or (hcp >= 17 and ltc <= 5):
+                    return _ret(Call(CallType.BID, 4, op_strain), "BS_1M_R2_ACCEPT_4M", f"Accepting 2{op_strain} to 4{op_strain} ({hcp} HCP, tot={tot_pts})")
+                if 16 <= tot_pts <= 17:
+                    return _ret(Call(CallType.BID, 3, op_strain), "BS_1M_R2_INV_3M", f"Game try 3{op_strain} over 2{op_strain} ({hcp} HCP, tot={tot_pts})")
+                return _ret(Call(CallType.PASS), "BS_1M_R2_PASS_2M", f"Passing 2{op_strain} raise ({hcp} HCP, tot={tot_pts})")
+            if p_lvl == 3:
+                if hcp >= 14 or tot_pts >= 15:
+                    return _ret(Call(CallType.BID, 4, op_strain), "BS_1M_R2_ACCEPT_3M", f"Accepting limit 3{op_strain} ({hcp} HCP, tot={tot_pts})")
+                return _ret(Call(CallType.PASS), "BS_1M_R2_PASS_3M", f"Declining limit 3{op_strain} ({hcp} HCP)")
+            if hcp >= 18 and int(hand.controls) >= 6:
+                return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1M_R2_RKCB", f"Slam try 4NT over 4{op_strain} ({hcp} HCP)")
+            return _ret(Call(CallType.PASS), "BS_1M_R2_PASS_4M", f"Passing 4{op_strain} raise ({hcp} HCP)")
+        # 1m - 2m / 3m
+        if p_lvl == 2:
+            if hcp >= 18 and is_bal:
+                return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1m_R2_3NT", f"Balanced 18+ over 2{op_strain} -> 3NT ({hcp} HCP)")
+            if 16 <= hcp <= 17 and is_bal:
+                return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1m_R2_2NT", f"Balanced 16-17 over 2{op_strain} -> 2NT ({hcp} HCP)")
+            return _ret(Call(CallType.PASS), "BS_1m_R2_PASS_2m", f"Passing 2{op_strain} raise ({hcp} HCP)")
+        if p_lvl == 3:
+            if hcp >= 12 and is_bal:
+                return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1m_R2_3M_3NT", f"Balanced over limit 3{op_strain} -> 3NT ({hcp} HCP)")
+            if hcp >= 15 and ltc <= 5:
+                return _ret(Call(CallType.BID, 5, op_strain), "BS_1m_R2_5m", f"Accepting 3{op_strain} to 5{op_strain} ({hcp} HCP)")
+            return _ret(Call(CallType.PASS), "BS_1m_R2_PASS_3m", f"Passing 3{op_strain} limit raise ({hcp} HCP)")
+        return _ret(Call(CallType.PASS), "BS_1m_R2_PASS_HIGH", f"Passing high raise {p_bid}")
+
+    # B. Jacoby 2NT over 1M (uncontested GF)
+    if op_st in (2, 3) and p_bid == Call(CallType.BID, 2, Strain.NT):
+        shorts = [si for si in range(4) if si != op_st and _suit_len(hand, si) <= 1]
+        if shorts and hcp <= 16:
+            best_sh = min(shorts, key=lambda i: (_suit_len(hand, i), -i))
+            return _ret(
+                Call(CallType.BID, 3, Strain(best_sh)),
+                "BS_1M_J2NT_SHORT",
+                f"Jacoby 2NT rebid showing {SUIT_NAMES[best_sh]} shortness ({hcp} HCP)",
+            )
+        if hcp >= 17:
+            return _ret(Call(CallType.BID, 3, op_strain), "BS_1M_J2NT_STRONG", f"Jacoby 2NT extra strength 3{op_strain} ({hcp} HCP)")
+        if 15 <= hcp <= 16:
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1M_J2NT_MED", f"Jacoby 2NT medium 3NT ({hcp} HCP, no shortness)")
+        return _ret(Call(CallType.BID, 4, op_strain), "BS_1M_J2NT_MIN", f"Jacoby 2NT minimum 4{op_strain} ({hcp} HCP)")
+
+    # C. 1x - 1NT
+    if p_bid == Call(CallType.BID, 1, Strain.NT):
+        if is_bal:
+            if hcp <= 14:
+                return _ret(Call(CallType.PASS), "BS_1X_1NT_PASS", f"Passing 1NT balanced minimum ({hcp} HCP)")
+            if 18 <= hcp <= 19:
+                return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_1NT_2NT", f"Inviting 2NT over 1NT ({hcp} HCP)")
+            if hcp >= 20:
+                return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_1NT_3NT", f"Bidding 3NT over 1NT ({hcp} HCP)")
+        if _suit_len(hand, op_st) >= 6:
+            lvl_r = 3 if (hcp >= 16 or tot_pts >= 17) else 2
+            return _ret(Call(CallType.BID, lvl_r, op_strain), "BS_1X_1NT_REBID6", f"Rebidding 6+ {op_strain} over 1NT ({hcp} HCP)")
+        # Show non-reverse 4+ lower suit if distributional (not 4432/5332)
+        if not is_bal:
+            lower_4 = [si for si in range(op_st) if _suit_len(hand, si) >= 4]
+            if lower_4:
+                best_l = max(lower_4, key=lambda i: (_suit_len(hand, i), i))
+                return _ret(Call(CallType.BID, 2, Strain(best_l)), "BS_1X_1NT_LOWER", f"Showing 4+ {SUIT_NAMES[best_l]} over 1NT ({hcp} HCP)")
+            if hcp >= 16:
+                rev_4 = [si for si in range(op_st + 1, 4) if _suit_len(hand, si) >= 4]
+                # Over 1H-1NT partner denied 4S, so skip spades when op_st == 2
+                if op_st == 2:
+                    rev_4 = [si for si in rev_4 if si != 3]
+                if rev_4:
+                    best_r = max(rev_4, key=lambda i: (_suit_len(hand, i), i))
+                    return _ret(Call(CallType.BID, 2, Strain(best_r)), "BS_1X_1NT_REV", f"Reverse 2{SUIT_NAMES[best_r]} over 1NT ({hcp} HCP)")
+        if 18 <= hcp <= 19 and is_semi:
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_1NT_2NT", f"Strong 2NT over 1NT ({hcp} HCP)")
+        return _ret(Call(CallType.PASS), "BS_1X_1NT_PASS", f"Passing 1NT minimum ({hcp} HCP)")
+
+    # D. 1m - 2NT / 1x - 3NT
+    if op_st in (0, 1) and p_bid == Call(CallType.BID, 2, Strain.NT):
+        if hcp >= 14 or tot_pts >= 15:
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1m_2NT_3NT", f"Accepting 2NT invite to 3NT ({hcp} HCP)")
+        return _ret(Call(CallType.PASS), "BS_1m_2NT_PASS", f"Declining 2NT invite ({hcp} HCP)")
+    if p_bid == Call(CallType.BID, 3, Strain.NT):
+        if hcp >= 19:
+            return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_3NT_4NT", f"Quantitative 4NT over 3NT ({hcp} HCP)")
+        return _ret(Call(CallType.PASS), "BS_1X_3NT_PASS", f"Passing 3NT ({hcp} HCP)")
+
+    # E. 1-over-1 (`1x - 1y`, 1RF — NEVER pass)
+    if p_lvl == 1 and 0 <= p_st <= 3:
+        # Raise 4-card major immediately
+        if p_st in (2, 3) and _suit_len(hand, p_st) >= 4:
+            r_st = Strain(p_st)
+            if tot_pts >= 19 or (hcp >= 18 and ltc <= 5):
+                return _ret(Call(CallType.BID, 4, r_st), "BS_1X_1M_4M", f"Double-jump raise 4{r_st} ({hcp} HCP, tot={tot_pts})")
+            if 16 <= tot_pts <= 18:
+                return _ret(Call(CallType.BID, 3, r_st), "BS_1X_1M_3M", f"Jump raise 3{r_st} ({hcp} HCP, tot={tot_pts})")
+            return _ret(Call(CallType.BID, 2, r_st), "BS_1X_1M_2M", f"Simple raise 2{r_st} with 4-card support ({hcp} HCP)")
+
+        # Bid unbid 4-card major at 1-level (1H over 1C-1D, 1S over 1m-1H or 1C-1D)
+        unbid_1m = [mi for mi in (2, 3) if mi > p_st and mi != op_st and _suit_len(hand, mi) >= 4]
+        if unbid_1m:
+            # 1C-1D with both 4H & 4S bids 1H up-the-line
+            best_m = unbid_1m[0] if (p_st == 1 and 2 in unbid_1m and 3 in unbid_1m and _suit_len(hand, 2) == _suit_len(hand, 3)) else max(unbid_1m, key=lambda i: (_suit_len(hand, i), i))
+            return _ret(Call(CallType.BID, 1, Strain(best_m)), "BS_1X_1Y_1M", f"Showing 4+ {SUIT_NAMES[best_m]} at 1-level ({hcp} HCP)")
+
+        # Balanced NT rebids (12-14 -> 1NT, 18-19 -> 2NT, 20+ -> 3NT)
+        if is_bal or (is_semi and p_st in (2, 3) and _suit_len(hand, op_st) <= 5 and _suit_len(hand, p_st) <= 3):
+            if hcp <= 14:
+                return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1X_1Y_1NT", f"Balanced/semi-bal 1NT rebid ({hcp} HCP)")
+            if 18 <= hcp <= 19:
+                return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_1Y_2NT", f"Strong balanced 2NT rebid ({hcp} HCP)")
+            if hcp >= 20:
+                return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_1Y_3NT", f"Balanced 20+ 3NT rebid ({hcp} HCP)")
+
+        # 6+ opener suit
+        if _suit_len(hand, op_st) >= 6:
+            if op_st in (2, 3) and (tot_pts >= 19 or hcp >= 18):
+                return _ret(Call(CallType.BID, 4, op_strain), "BS_1M_1Y_4M", f"Self-sufficient 4{op_strain} ({hcp} HCP)")
+            lvl_o = 3 if (tot_pts >= 16 or hcp >= 16) else 2
+            return _ret(Call(CallType.BID, lvl_o, op_strain), "BS_1X_1Y_REBID_X", f"Rebidding 6+ {op_strain} at {lvl_o}-level ({hcp} HCP)")
+
+        # Lower 4+ side suit (non-reverse at 2-level, or strong jump shift at 3-level with 17+ HCP)
+        lower_side = [si for si in range(op_st) if si != p_st and _suit_len(hand, si) >= 4]
+        if lower_side:
+            best_ls = max(lower_side, key=lambda i: (_suit_len(hand, i), i))
+            if hcp >= 17 or (tot_pts >= 18 and hcp >= 16):
+                return _ret(Call(CallType.BID, 3, Strain(best_ls)), "BS_1X_1Y_3SIDE", f"Jump shift 3{SUIT_NAMES[best_ls]} ({hcp} HCP, tot={tot_pts})")
+            return _ret(Call(CallType.BID, 2, Strain(best_ls)), "BS_1X_1Y_2SIDE", f"Natural non-reverse 2{SUIT_NAMES[best_ls]} ({hcp} HCP)")
+
+        # Reverse into higher 4+ suit (16+ HCP)
+        if hcp >= 16:
+            rev_side = [si for si in range(op_st + 1, 4) if si != p_st and _suit_len(hand, si) >= 4]
+            if rev_side:
+                best_rv = max(rev_side, key=lambda i: (_suit_len(hand, i), i))
+                return _ret(Call(CallType.BID, 2, Strain(best_rv)), "BS_1X_1Y_REVERSE", f"Reverse 2{SUIT_NAMES[best_rv]} ({hcp} HCP)")
+
+        # Support responder's major with 3 cards or minor with 4 cards
+        if p_st in (2, 3) and _suit_len(hand, p_st) >= 3:
+            lvl_sup = 3 if tot_pts >= 17 else 2
+            return _ret(Call(CallType.BID, lvl_sup, Strain(p_st)), "BS_1X_1M_3CARD_RAISE", f"3-card raise {lvl_sup}{SUIT_NAMES[p_st]} ({hcp} HCP)")
+        if p_st == 1 and _suit_len(hand, 1) >= 4:
+            lvl_d = 3 if hcp >= 16 else 2
+            return _ret(Call(CallType.BID, lvl_d, Strain.DIAMONDS), "BS_1C_1D_RAISE_D", f"4+ diamond support {lvl_d}D ({hcp} HCP)")
+
+        # Safe fallback in 1RF: prefer 1NT if balancedish <=14, else 2{op_st}
+        if hcp <= 14 and not hand_feats.get("has_void"):
+            return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1X_1Y_1NT_FB", f"Fallback 1NT rebid over {p_bid} ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 2, op_strain), "BS_1X_1Y_REBID_FB", f"Fallback 2{op_strain} over {p_bid} ({hcp} HCP)")
+
+    # F. 2-over-1 GF (`1x - 2y`, y < x — NEVER pass)
+    if p_lvl == 2 and 0 <= p_st < op_st:
+        if op_st == 3 and p_st == 2 and _suit_len(hand, 2) >= 3:
+            return _ret(Call(CallType.BID, 3, Strain.HEARTS), "BS_21_SUPPORT_2H", f"3+ H support 3H over 2/1 2H ({hcp} HCP)")
+        if op_st == 3 and _suit_len(hand, 2) >= 4 and p_st != 2:
+            return _ret(Call(CallType.BID, 2, Strain.HEARTS), "BS_21_SHOW_4H", f"Showing 4+ H over 1S-2{SUIT_NAMES[p_st]} ({hcp} HCP)")
+        if op_st == 2 and p_st == 0 and _suit_len(hand, 3) >= 4:
+            return _ret(Call(CallType.BID, 2, Strain.SPADES), "BS_21_SHOW_4S", f"Showing 4+ S over 1H-2C ({hcp} HCP)")
+        if _suit_len(hand, op_st) >= 6:
+            return _ret(Call(CallType.BID, 2, op_strain), "BS_21_REBID_6", f"Rebidding 6+ {op_strain} in 2/1 GF ({hcp} HCP)")
+        if is_bal or is_semi:
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_21_2NT", f"Balanced 2NT rebid in 2/1 GF ({hcp} HCP)")
+        if _suit_len(hand, p_st) >= 4:
+            return _ret(Call(CallType.BID, 3, Strain(p_st)), "BS_21_SUPPORT_2m", f"Supporting partner's {SUIT_NAMES[p_st]} at 3-level ({hcp} HCP)")
+        unbid_m = [si for si in (0, 1) if si != op_st and si != p_st and _suit_len(hand, si) >= 4]
+        if unbid_m:
+            best_um = max(unbid_m, key=lambda i: (_suit_len(hand, i), i))
+            lvl_um = 2 if best_um > p_st else 3
+            return _ret(Call(CallType.BID, lvl_um, Strain(best_um)), "BS_21_UNBID_SUIT", f"Showing 4+ {SUIT_NAMES[best_um]} in 2/1 GF ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 2, op_strain), "BS_21_REBID_WAIT", f"Waiting rebid 2{op_strain} in 2/1 GF ({hcp} HCP)")
+
+    return None
+
+
+def _decide_1suit_round3(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    view: Dict[str, Any],
+    my1: Call,
+    op2: Call,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+) -> Optional[Tuple[Call, str, str]]:
+    """Round 3 (responder 2nd call) in `core_1suit_system`."""
+    opening = state.opening_bid
+    if opening is None or opening.strain is None or my1.strain is None or op2.strain is None:
+        return None
+    op_st = int(opening.strain.value)
+    op_strain = Strain(op_st)
+    my1_st = int(my1.strain.value)
+    op2_st = int(op2.strain.value)
+    partner = view["partner"]
+    my_side = view["my_side"]
+    hcp = int(hand.hcp)
+    ctrls = int(hand.controls)
+    comb_lo = hcp + int(partner.hcp_lo)
+    is_gf = (my_side.forcing_level == FORCING_GAME)
+
+    def _ret(call_obj: Call, rid: str, reason: str) -> Optional[Tuple[Call, str, str]]:
+        c = _legal(call_obj, last_bid, x_ok, xx_ok)
+        return (c, rid, reason) if c is not None else None
+
+    # A. Opener already reached game (3NT / 4M / 5m)
+    is_game_op2 = (op2_st == 4 and op2.level >= 3) or (op2_st in (2, 3) and op2.level >= 4) or (op2_st in (0, 1) and op2.level >= 5)
+    if is_game_op2:
+        fit_maj = None
+        if my_side.agreed_suit in (2, 3):
+            fit_maj = int(my_side.agreed_suit)
+        elif op2_st in (2, 3) and _suit_len(hand, op2_st) + int(partner.min_len[op2_st]) >= 8:
+            fit_maj = op2_st
+        elif op_st in (2, 3) and _suit_len(hand, op_st) + int(partner.min_len[op_st]) >= 8:
+            fit_maj = op_st
+        if fit_maj is not None and comb_lo >= 31 and ctrls >= 5:
+            return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_RKCB", f"Slam try 4NT over {op2} ({SUIT_NAMES[fit_maj]} fit, comb>={comb_lo})")
+        if op2 == Call(CallType.BID, 3, Strain.NT) and comb_lo >= 32:
+            return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_QUANT_4NT", f"Quantitative 4NT over 3NT (comb>={comb_lo})")
+        return _ret(Call(CallType.PASS), "BS_1X_R3_PASS_GAME", f"Passing game {op2} (comb>={comb_lo})")
+
+    # B. Responder bid Jacoby 2NT (`my1 == 2NT` over 1M) and opener described (3x / 3M / 3NT)
+    if op_st in (2, 3) and my1 == Call(CallType.BID, 2, Strain.NT):
+        if hcp >= 16 or (comb_lo >= 31 and ctrls >= 5):
+            return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1M_R3_J2NT_RKCB", f"RKCB 4NT after Jacoby 2NT-{op2} (comb>={comb_lo})")
+        return _ret(Call(CallType.BID, 4, op_strain), "BS_1M_R3_J2NT_4M", f"Signing off 4{op_strain} after Jacoby 2NT-{op2} ({hcp} HCP)")
+
+    # C. Opener rebid 1NT (12-14 balanced)
+    if op2 == Call(CallType.BID, 1, Strain.NT):
+        if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 6:
+            my1_str = Strain(my1_st)
+            if hcp <= 9:
+                return _ret(Call(CallType.BID, 2, my1_str), "BS_1X_R3_1NT_SIGNOFF_M", f"Signoff 2{my1_str} with 6+ cards ({hcp} HCP)")
+            if hcp <= 12:
+                return _ret(Call(CallType.BID, 3, my1_str), "BS_1X_R3_1NT_INV_M", f"Invitational 3{my1_str} with 6+ cards ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 4, my1_str), "BS_1X_R3_1NT_4M", f"Bidding 4{my1_str} with 6+ cards ({hcp} HCP)")
+        has_pref_m = (op_st in (2, 3) and _suit_len(hand, op_st) >= 3)
+        if hcp <= 9:
+            if has_pref_m:
+                return _ret(Call(CallType.BID, 2, op_strain), "BS_1X_R3_1NT_PREF", f"Preference 2{op_strain} over 1NT ({hcp} HCP)")
+            return _ret(Call(CallType.PASS), "BS_1X_R3_1NT_PASS", f"Passing 1NT rebid ({hcp} HCP)")
+        if hcp <= 12:
+            if has_pref_m:
+                return _ret(Call(CallType.BID, 3, op_strain), "BS_1X_R3_1NT_INV_PREF", f"Inviting 3{op_strain} over 1NT ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_R3_1NT_2NT", f"Inviting 2NT over 1NT rebid ({hcp} HCP)")
+        if hcp <= 17:
+            if has_pref_m:
+                return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_1NT_GAME_M", f"Bidding 4{op_strain} over 1NT ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_1NT_3NT", f"Bidding 3NT over 1NT rebid ({hcp} HCP)")
+        if has_pref_m:
+            return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_1NT_RKCB", f"Slam try 4NT over 1NT ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_1NT_QUANT", f"Quantitative 4NT over 1NT ({hcp} HCP)")
+
+    # D. Opener rebid 2NT (18-19 balanced non-GF OR 12+ GF in 2/1)
+    if op2 == Call(CallType.BID, 2, Strain.NT):
+        if op_st in (2, 3) and _suit_len(hand, op_st) >= 3:
+            if comb_lo >= 31 and ctrls >= 5:
+                return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_2NT_RKCB", f"RKCB 4NT with {op_strain} fit (comb>={comb_lo})")
+            return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_2NT_4M", f"Bidding 4{op_strain} over 2NT ({hcp} HCP)")
+        if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 6:
+            if comb_lo >= 31 and ctrls >= 5:
+                return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_2NT_RKCB", f"RKCB 4NT with {SUIT_NAMES[my1_st]} fit (comb>={comb_lo})")
+            return _ret(Call(CallType.BID, 4, Strain(my1_st)), "BS_1X_R3_2NT_4M_OWN", f"Bidding 4{SUIT_NAMES[my1_st]} over 2NT ({hcp} HCP)")
+        if (not is_gf) and hcp <= 5:
+            return _ret(Call(CallType.PASS), "BS_1X_R3_2NT_PASS", f"Passing 2NT jump rebid ({hcp} HCP)")
+        if comb_lo >= 32:
+            return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_2NT_QUANT", f"Quantitative 4NT over 2NT (comb>={comb_lo})")
+        return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_2NT_3NT", f"Bidding 3NT over 2NT ({hcp} HCP)")
+
+    # E. Opener raised responder's 1st suit (2y / 3y)
+    if op2_st == my1_st and 0 <= my1_st <= 3:
+        my1_str = Strain(my1_st)
+        if is_gf:
+            if comb_lo >= 31 and ctrls >= 5 and my1_st in (2, 3):
+                return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_RAISE_RKCB", f"RKCB 4NT after {op2} raise (comb>={comb_lo})")
+            if my1_st in (2, 3):
+                return _ret(Call(CallType.BID, 4, my1_str), "BS_1X_R3_GF_4M", f"Bidding 4{my1_str} game after GF raise ({hcp} HCP)")
+            if _all_unbid_stopped(hand_feats, partner, [op_st, my1_st]):
+                return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_GF_3NT", f"Bidding 3NT after GF minor raise ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 5, my1_str), "BS_1X_R3_GF_5m", f"Bidding 5{my1_str} after GF raise ({hcp} HCP)")
+        if my1_st in (2, 3):
+            if op2.level == 3:
+                if hcp >= 7:
+                    return _ret(Call(CallType.BID, 4, my1_str), "BS_1X_R3_3M_4M", f"Accepting 3{my1_str} jump raise to 4{my1_str} ({hcp} HCP)")
+                return _ret(Call(CallType.PASS), "BS_1X_R3_3M_PASS", f"Passing 3{my1_str} raise ({hcp} HCP)")
+            if hcp <= 9:
+                return _ret(Call(CallType.PASS), "BS_1X_R3_2M_PASS", f"Passing 2{my1_str} raise ({hcp} HCP)")
+            if hcp <= 12:
+                return _ret(Call(CallType.BID, 3, my1_str), "BS_1X_R3_2M_INV", f"Inviting 3{my1_str} after 2{my1_str} raise ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 4, my1_str), "BS_1X_R3_2M_4M", f"Bidding 4{my1_str} after 2{my1_str} raise ({hcp} HCP)")
+        # Minor raise (1C - 1D - 2D/3D)
+        if op2.level == 3:
+            if hcp >= 8:
+                return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_3D_3NT", f"Bidding 3NT over 3{my1_str} ({hcp} HCP)")
+            return _ret(Call(CallType.PASS), "BS_1X_R3_3D_PASS", f"Passing 3{my1_str} ({hcp} HCP)")
+        if hcp <= 10:
+            return _ret(Call(CallType.PASS), "BS_1X_R3_2D_PASS", f"Passing 2{my1_str} ({hcp} HCP)")
+        if hcp <= 12:
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_R3_2D_2NT", f"Inviting 2NT over 2{my1_str} ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_2D_3NT", f"Bidding 3NT over 2{my1_str} ({hcp} HCP)")
+
+    # F. Opener rebid opener's own suit (2x / 3x)
+    if op2_st == op_st:
+        if is_gf:
+            if op_st in (2, 3) and _suit_len(hand, op_st) >= 3:
+                if comb_lo >= 31 and ctrls >= 5:
+                    return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_REBID_RKCB", f"RKCB 4NT with {op_strain} fit (comb>={comb_lo})")
+                return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_GF_PREF_4M", f"Bidding 4{op_strain} over {op2} ({_suit_len(hand, op_st)} trumps)")
+            if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 6:
+                return _ret(Call(CallType.BID, 4, Strain(my1_st)), "BS_1X_R3_GF_OWN_4M", f"Bidding 4{SUIT_NAMES[my1_st]} over {op2}")
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_GF_REBID_3NT", f"Bidding 3NT in GF after {op2} ({hcp} HCP)")
+        if op2.level == 3:
+            if hcp <= 6:
+                return _ret(Call(CallType.PASS), "BS_1X_R3_3X_PASS", f"Passing 3{op_strain} jump rebid ({hcp} HCP)")
+            if op_st in (2, 3) and _suit_len(hand, op_st) >= 2:
+                return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_3X_4M", f"Bidding 4{op_strain} over 3{op_strain} ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_3X_3NT", f"Bidding 3NT over 3{op_strain} ({hcp} HCP)")
+        # 2x rebid
+        if op_st in (2, 3) and _suit_len(hand, op_st) >= 2:
+            if hcp <= 9:
+                return _ret(Call(CallType.PASS), "BS_1X_R3_2M_SIGNOFF", f"Passing 2{op_strain} 6+ suit ({hcp} HCP)")
+            if hcp <= 12:
+                return _ret(Call(CallType.BID, 3, op_strain), "BS_1X_R3_2M_INV_O", f"Inviting 3{op_strain} ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_2M_4M_O", f"Bidding 4{op_strain} ({hcp} HCP)")
+        if hcp <= 9:
+            return _ret(Call(CallType.PASS), "BS_1X_R3_2X_PASS", f"Passing 2{op_strain} ({hcp} HCP)")
+        if hcp <= 12:
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_R3_2X_2NT", f"Inviting 2NT over 2{op_strain} ({hcp} HCP)")
+        if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 6:
+            return _ret(Call(CallType.BID, 4, Strain(my1_st)), "BS_1X_R3_2X_OWN4M", f"Bidding 4{SUIT_NAMES[my1_st]} ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_2X_3NT", f"Bidding 3NT over 2{op_strain} ({hcp} HCP)")
+
+    # G. Opener bid a new suit (`op2_st not in (op_st, my1_st, 4)`)
+    is_rev = (op2.level == 2 and 0 <= op2_st <= 3 and op2_st > op_st)
+    if op2_st in (2, 3) and _suit_len(hand, op2_st) >= 4:
+        op2_str = Strain(op2_st)
+        if is_gf:
+            if comb_lo >= 31 and ctrls >= 5:
+                return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_NEW_RKCB", f"RKCB 4NT with {op2_str} fit (comb>={comb_lo})")
+            return _ret(Call(CallType.BID, 4, op2_str), "BS_1X_R3_NEW_4M", f"Bidding 4{op2_str} game fit ({hcp} HCP)")
+        if is_rev:
+            if hcp >= 8:
+                return _ret(Call(CallType.BID, 4, op2_str), "BS_1X_R3_REV_4M", f"Game 4{op2_str} over reverse ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 3, op2_str), "BS_1X_R3_REV_3M", f"Minimum 3{op2_str} raise over reverse ({hcp} HCP)")
+        if hcp <= 9:
+            return _ret(Call(CallType.BID, 2, op2_str), "BS_1X_R3_NEW_2M", f"Raising new suit 2{op2_str} ({hcp} HCP)")
+        if hcp <= 12:
+            return _ret(Call(CallType.BID, 3, op2_str), "BS_1X_R3_NEW_3M", f"Inviting 3{op2_str} ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 4, op2_str), "BS_1X_R3_NEW_4M", f"Bidding 4{op2_str} ({hcp} HCP)")
+
+    # Forcing response over any 16+ reverse (e.g. 1C - 1H - 2D)
+    if is_rev and not is_gf:
+        if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 6:
+            if hcp >= 9:
+                return _ret(Call(CallType.BID, 4, Strain(my1_st)), "BS_1X_R3_REV_OWN_4M", f"Game 4{SUIT_NAMES[my1_st]} over reverse ({hcp} HCP)")
+            return _ret(Call(CallType.BID, 2, Strain(my1_st)), "BS_1X_R3_REV_OWN_2M", f"Rebidding 6+ {SUIT_NAMES[my1_st]} over reverse ({hcp} HCP)")
+        if op_st in (2, 3) and _suit_len(hand, op_st) >= 3 and hcp >= 9:
+            return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_REV_PREF_4M", f"Game 4{op_strain} over reverse ({hcp} HCP)")
+        if hcp >= 9:
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_REV_3NT", f"Game 3NT over 16+ reverse ({hcp} HCP)")
+        if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 5:
+            return _ret(Call(CallType.BID, 2, Strain(my1_st)), "BS_1X_R3_REV_2M", f"Natural 2{SUIT_NAMES[my1_st]} over reverse ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_R3_REV_2NT", f"Minimum 2NT over forcing reverse ({hcp} HCP)")
+
+    if op_st in (2, 3) and _suit_len(hand, op_st) >= 3:
+        if is_gf:
+            if comb_lo >= 31 and ctrls >= 5:
+                return _ret(Call(CallType.BID, 4, Strain.NT), "BS_1X_R3_PREF_RKCB", f"RKCB 4NT with {op_strain} fit (comb>={comb_lo})")
+            return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_GF_PREF_4M", f"Bidding 4{op_strain} 3-card fit ({hcp} HCP)")
+        if hcp <= 9:
+            if op2.level == 2 and op2_st < op_st:
+                return _ret(Call(CallType.BID, 2, op_strain), "BS_1X_R3_PREF", f"Preference 2{op_strain} over {op2} ({hcp} HCP)")
+        elif hcp <= 12:
+            return _ret(Call(CallType.BID, 3, op_strain), "BS_1X_R3_INV_PREF", f"Invitational 3{op_strain} preference ({hcp} HCP)")
+        else:
+            return _ret(Call(CallType.BID, 4, op_strain), "BS_1X_R3_4M_PREF", f"Game 4{op_strain} preference ({hcp} HCP)")
+
+    if my1_st in (2, 3) and _suit_len(hand, my1_st) >= 6:
+        my1_str = Strain(my1_st)
+        if is_gf or hcp >= 13:
+            return _ret(Call(CallType.BID, 4, my1_str), "BS_1X_R3_OWN6_4M", f"Bidding 4{my1_str} with 6+ cards ({hcp} HCP)")
+        if hcp >= 10:
+            return _ret(Call(CallType.BID, 3, my1_str), "BS_1X_R3_OWN6_3M", f"Inviting 3{my1_str} with 6+ cards ({hcp} HCP)")
+        return _ret(Call(CallType.BID, 2, my1_str), "BS_1X_R3_OWN6_2M", f"Rebidding 2{my1_str} with 6+ cards ({hcp} HCP)")
+
+    if is_gf or hcp >= 13:
+        return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1X_R3_3NT", f"Bidding 3NT after {op2} ({hcp} HCP)")
+    if hcp >= 10:
+        return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1X_R3_2NT", f"Inviting 2NT after {op2} ({hcp} HCP)")
+    if op2.level == 1 and hcp >= 6:
+        return _ret(Call(CallType.BID, 1, Strain.NT), "BS_1X_R3_1NT", f"1NT over 1-level {op2} ({hcp} HCP)")
+    if op2_st < op_st and _suit_len(hand, op_st) >= 3 and _suit_len(hand, op2_st) <= 2:
+        return _ret(Call(CallType.BID, 2, op_strain), "BS_1X_R3_PREF", f"False/true preference 2{op_strain} over {op2} ({hcp} HCP)")
+    return _ret(Call(CallType.PASS), "BS_1X_R3_PASS_NEW", f"Passing {op2} ({hcp} HCP)")
+
+
+def decide_1suit_system(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    view: Dict[str, Any],
+    history: Sequence[Call],
+    my_seat: Seat,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+) -> Optional[Tuple[Call, str, str]]:
+    """Coherent 3-round constructive subtree for uncontested 1C/1D/1H/1S auctions."""
+    opening = state.opening_bid
+    if opening is None or state.opening_seat is None:
+        return None
+    if opening.level != 1 or opening.strain in (None, Strain.NT):
+        return None
+    if (state.opening_seat.value % 2) != (my_seat.value % 2):
+        return None
+    if view["opp_side"].bid_count > 0 or state.last_double_seat is not None:
+        return None
+
+    me = view["me"]
+    partner = view["partner"]
+    i_am_opener = (my_seat == state.opening_seat)
+    my_bids = [m.call for m in me.meanings if m.call.type == CallType.BID]
+    p_bids = [m.call for m in partner.meanings if m.call.type == CallType.BID]
+
+    if (not i_am_opener) and len(my_bids) == 0 and len(p_bids) == 1:
+        return _decide_1suit_round1(hand, hand_feats, state, view, last_bid, x_ok, xx_ok)
+    if i_am_opener and len(my_bids) == 1 and len(p_bids) == 1:
+        return _decide_1suit_round2(hand, hand_feats, state, p_bids[0], last_bid, x_ok, xx_ok)
+    if (not i_am_opener) and len(my_bids) == 1 and len(p_bids) == 2:
+        return _decide_1suit_round3(hand, hand_feats, state, view, my_bids[0], p_bids[1], last_bid, x_ok, xx_ok)
+    return None
 
 
 # ---------------------------------------------------------------------------

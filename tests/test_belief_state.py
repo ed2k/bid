@@ -584,6 +584,90 @@ class TestBeliefStateEngine(unittest.TestCase):
             )
         self.assertEqual((str(c_p), e_p.rule_id), ("PASS", "BS_MIMIC_VETO_1D"))
 
+    def test_phase7_1suit_system_and_belief_rollouts(self):
+        b7 = BeliefStateBidder(self.diff_net, rule_flags={"core_1suit_system": True})
+
+        # 1. 1S - P - 2H (2/1 GF) - P - 3H - P - 4H (3-round coherent subtree)
+        opener_1s = Hand.from_string("SAKQ84 HK83 D74 CQT2")
+        resp_2h = Hand.from_string("S72 HAQJT6 DKQ85 C74")
+        c_r1, e_r1 = b7.choose_call(resp_2h, _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual((str(c_r1), e_r1.rule_id), ("2H", "BS_1S_2H_GF"))
+        c_r2, e_r2 = b7.choose_call(opener_1s, _calls("1S", "PASS", "2H", "PASS"), Seat.NORTH, Seat.NORTH)
+        self.assertEqual((str(c_r2), e_r2.rule_id), ("3H", "BS_21_SUPPORT_2H"))
+        c_r3, e_r3 = b7.choose_call(resp_2h, _calls("1S", "PASS", "2H", "PASS", "3H", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual((str(c_r3), e_r3.rule_id), ("4H", "BS_1X_R3_GF_4M"))
+
+        # 2. 1D - P - 1H - P - 1NT - P - 3NT (13 HCP) & 2NT (12 HCP inv)
+        opener_1d_min = Hand.from_string("SQ84 HJ3 DAQT4 CKJ82")
+        resp_1h_inv = Hand.from_string("SA95 HAK842 DJ8 C974")  # 12 HCP
+        resp_1h_gf = Hand.from_string("SA95 HAK842 DQ8 C974")   # 13 HCP
+        c_d1, _ = b7.choose_call(resp_1h_gf, _calls("1D", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual(str(c_d1), "1H")
+        c_d2, _ = b7.choose_call(opener_1d_min, _calls("1D", "PASS", "1H", "PASS"), Seat.NORTH, Seat.NORTH)
+        self.assertEqual(str(c_d2), "1NT")
+        c_d3_inv, e_d3_inv = b7.choose_call(resp_1h_inv, _calls("1D", "PASS", "1H", "PASS", "1NT", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual((str(c_d3_inv), e_d3_inv.rule_id), ("2NT", "BS_1X_R3_1NT_2NT"))
+        c_d3, e_d3 = b7.choose_call(resp_1h_gf, _calls("1D", "PASS", "1H", "PASS", "1NT", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual((str(c_d3), e_d3.rule_id), ("3NT", "BS_1X_R3_1NT_3NT"))
+
+        # 3. 1S - P - 2S (5 HCP + shortness) - P - 4S (19 total pts)
+        resp_2s_short = Hand.from_string("SQ83 H98642 DK973 C")
+        opener_strong = Hand.from_string("SAKJT5 HAK3 DJ5 CA84")
+        c_s1, _ = b7.choose_call(resp_2s_short, _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual(str(c_s1), "2S")
+        c_s2, _ = b7.choose_call(opener_strong, _calls("1S", "PASS", "2S", "PASS"), Seat.NORTH, Seat.NORTH)
+        self.assertEqual(str(c_s2), "4S")
+
+        # 4. 1S - P - 2NT (Jacoby) - P - 3C (short) - P - 4S
+        resp_j2nt = Hand.from_string("SKJ84 HAQ6 DQT53 CJ2")   # 13 HCP
+        opener_short_c = Hand.from_string("SAQ732 HK84 DAJ74 C4")
+        c_j1, _ = b7.choose_call(resp_j2nt, _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual(str(c_j1), "2NT")
+        c_j2, e_j2 = b7.choose_call(opener_short_c, _calls("1S", "PASS", "2NT", "PASS"), Seat.NORTH, Seat.NORTH)
+        self.assertEqual((str(c_j2), e_j2.rule_id), ("3C", "BS_1M_J2NT_SHORT"))
+        c_j3, e_j3 = b7.choose_call(resp_j2nt, _calls("1S", "PASS", "2NT", "PASS", "3C", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual((str(c_j3), e_j3.rule_id), ("4S", "BS_1M_R3_J2NT_4M"))
+
+        # 5. 1H - P - 1S - P - 2S - P - 4S
+        opener_4s = Hand.from_string("SA982 HAKJ73 D84 C93")
+        resp_1s_gf = Hand.from_string("SKJT75 H4 DAKT5 CQT4")
+        c_h1, _ = b7.choose_call(resp_1s_gf, _calls("1H", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual(str(c_h1), "1S")
+        c_h2, _ = b7.choose_call(opener_4s, _calls("1H", "PASS", "1S", "PASS"), Seat.NORTH, Seat.NORTH)
+        self.assertEqual(str(c_h2), "2S")
+        c_h3, _ = b7.choose_call(resp_1s_gf, _calls("1H", "PASS", "1S", "PASS", "2S", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual(str(c_h3), "4S")
+
+        # 6. choose_call_fast matches choose_call identically
+        for h_obj, hist_obj, st_seat in (
+            (resp_2h, _calls("1S", "PASS"), Seat.SOUTH),
+            (opener_1s, _calls("1S", "PASS", "2H", "PASS"), Seat.NORTH),
+            (Hand.from_string("SAKQ94 HK32 D942 C83"), _calls("1S", "2H", "2S", "3H"), Seat.NORTH),
+        ):
+            c_full, e_full = b7.choose_call(h_obj, hist_obj, st_seat, Seat.NORTH)
+            base_c = parse_call(e_full.fallback_explanation.call_str)
+            c_fast = b7.choose_call_fast(h_obj, hist_obj, st_seat, Seat.NORTH, Vulnerability.NONE, base_c)
+            self.assertEqual(c_fast, c_full)
+
+        # 7. BayesianSingleDummyBidder with use_belief_bidder=True, use_belief_rollouts=True
+        bs_roll = BayesianSingleDummyBidder(
+            self.dsl_path,
+            num_worlds=4,
+            pool_size=40,
+            use_belief_bidder=True,
+            belief_rule_flags={"core_1suit_system": True},
+            use_belief_rollouts=True,
+            belief_rollout_stage_b_only=False,
+        )
+        c_br, exp_br = bs_roll.decide_with_explanation(
+            Hand.from_string("SAKQ94 HK32 D942 C83"),
+            _calls("1S", "2H", "2S", "3H"),
+            Seat.NORTH,
+            Seat.NORTH,
+        )
+        self.assertIsNotNone(c_br)
+        self.assertTrue(exp_br.to_cot_str().startswith("EXPLANATION"))
+
 
 if __name__ == "__main__":
     unittest.main()

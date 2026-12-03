@@ -14,6 +14,7 @@ import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from bid.belief_modules import (
+    decide_1suit_system,
     decide_brill_mimic,
     decide_comp_entry,
     decide_direct_comp,
@@ -97,6 +98,7 @@ class BeliefStateBidder:
         "double_handling": True,
         "core_openings": True,
         "core_nt_system": True,
+        "core_1suit_system": False,
         "core_suit_1_resp": False,
         "core_strong_2c": True,
         "core_slam_rkcb": False,
@@ -497,6 +499,110 @@ class BeliefStateBidder:
                     )
         return None
 
+    def _apply_belief_rules(
+        self,
+        hand: Hand,
+        hand_feats: Dict[str, Any],
+        state: AuctionBeliefState,
+        view: Dict[str, Any],
+        hist_list: List[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        vuln: int,
+        last_bid: Optional[Call],
+        x_ok: bool,
+        xx_ok: bool,
+        base_call: Call,
+    ) -> Optional[Tuple[Call, str, str]]:
+        """Run toggleable belief-state subtrees and guards before DSL fallback."""
+        core_res: Optional[Tuple[Call, str, str]] = None
+        if self.rule_flags.get("core_openings", False):
+            core_res = decide_opening(hand, hand_feats, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("core_nt_system", False):
+            core_res = decide_nt_system(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("core_strong_2c", False):
+            core_res = decide_strong_2c(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("core_1suit_system", False):
+            core_res = decide_1suit_system(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("core_direct_comp", False):
+            core_res = decide_direct_comp(hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("core_suit_1_resp", False):
+            core_res = decide_suit_1_response(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("core_slam_rkcb", False):
+            core_res = decide_slam_rkcb(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_resp1_no_pass", False):
+            core_res = decide_resp1_no_pass(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_comp_entry", False):
+            core_res = decide_comp_entry(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_opener_rebid_game", False):
+            core_res = decide_opener_rebid_game(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("slam_veto", False):
+            core_res = decide_slam_veto(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_prefix_rules", False):
+            core_res = decide_prefix_rules(hand, hand_feats, state, view, hist_list, my_seat, vuln, last_bid, x_ok, xx_ok)
+        if core_res is None and self.rule_flags.get("brill_mimic_targeted", False):
+            core_res = decide_brill_mimic(hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, base_call)
+        if core_res is not None:
+            return core_res
+
+        # 1. Forcing guard: never pass below game in an active forcing sequence
+        if self.rule_flags.get("forcing_guard", True) and base_call.type == CallType.PASS:
+            my_side = view["my_side"]
+            last_bid_by_partner = False
+            for idx in range(len(hist_list) - 1, -1, -1):
+                if hist_list[idx].type == CallType.BID:
+                    last_bid_by_partner = (Seat((dealer.value + idx) % 4) == my_seat.partner)
+                    break
+            in_active_force = (
+                my_side.forcing_level == FORCING_GAME
+                or (my_side.forcing_level == FORCING_ONE_ROUND and last_bid_by_partner)
+            )
+            if in_active_force and (last_bid is None or last_bid.level <= 4):
+                res = self._choose_forcing_continuation(hand, hand_feats, view, last_bid, x_ok, xx_ok)
+                if res is not None:
+                    return res
+
+        # 2. Strain & stopper guard: avoid unstopped 3NT or unbalanced 3NT with 8+ major fit
+        if self.rule_flags.get("strain_stopper", True) and base_call.type == CallType.BID:
+            res = self._check_strain_stopper(base_call, hand, hand_feats, view, last_bid, x_ok, xx_ok)
+            if res is not None:
+                return res
+
+        # 3. Competitive raise & advancer support when base DSL passes
+        if self.rule_flags.get("comp_raise", True) and base_call.type == CallType.PASS:
+            res = self._check_comp_raise(hand, hist_list, my_seat, state, view, last_bid, x_ok, xx_ok)
+            if res is not None:
+                return res
+
+        # 4. Preempt power X & Negative X when base DSL passes
+        if self.rule_flags.get("double_handling", True) and base_call.type == CallType.PASS:
+            res = self._check_double_handling(hand, hist_list, my_seat, state, view, last_bid, x_ok, xx_ok)
+            if res is not None:
+                return res
+
+        return None
+
+    def choose_call_fast(
+        self,
+        hand: Hand,
+        history: Sequence[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        vuln: int,
+        base_call: Call,
+    ) -> Call:
+        """Fast rollout entry point that skips `self.diff_net.explain_hand`."""
+        hist_list = list(history)
+        last_bid, x_ok, xx_ok = auction_legality_flags(hist_list, my_seat, dealer)
+        safe_base = base_call if self._is_legal(base_call, last_bid, x_ok, xx_ok) else Call(CallType.PASS)
+        state = AuctionBeliefState.from_auction(hist_list, dealer=dealer, vuln=vuln)
+        view = state.for_seat(my_seat)
+        hand_feats = BridgeFeatures.extract_hand_features(hand)
+        res = self._apply_belief_rules(
+            hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, safe_base
+        )
+        return res[0] if res is not None else safe_base
+
     def choose_call(
         self,
         hand: Hand,
@@ -517,84 +623,14 @@ class BeliefStateBidder:
         if not self._is_legal(base_call, last_bid, x_ok, xx_ok):
             base_call = Call(CallType.PASS)
 
-        # 0. Phase 3 core bidding subtrees (toggleable per module)
-        core_res: Optional[Tuple[Call, str, str]] = None
-        if self.rule_flags.get("core_openings", False):
-            core_res = decide_opening(hand, hand_feats, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok)
-        if core_res is None and self.rule_flags.get("core_nt_system", False):
-            core_res = decide_nt_system(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
-        if core_res is None and self.rule_flags.get("core_strong_2c", False):
-            core_res = decide_strong_2c(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
-        if core_res is None and self.rule_flags.get("core_direct_comp", False):
-            core_res = decide_direct_comp(hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok)
-        if core_res is None and self.rule_flags.get("core_suit_1_resp", False):
-            core_res = decide_suit_1_response(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
-        if core_res is None and self.rule_flags.get("core_slam_rkcb", False):
-            core_res = decide_slam_rkcb(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
-        if core_res is None and self.rule_flags.get("core_resp1_no_pass", False):
-            core_res = decide_resp1_no_pass(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok, base_call)
-        if core_res is None and self.rule_flags.get("core_comp_entry", False):
-            core_res = decide_comp_entry(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
-        if core_res is None and self.rule_flags.get("core_opener_rebid_game", False):
-            core_res = decide_opener_rebid_game(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok, base_call)
-        if core_res is None and self.rule_flags.get("slam_veto", False):
-            core_res = decide_slam_veto(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
-        if core_res is None and self.rule_flags.get("core_prefix_rules", False):
-            core_res = decide_prefix_rules(hand, hand_feats, state, view, hist_list, my_seat, vuln, last_bid, x_ok, xx_ok)
-        if core_res is None and self.rule_flags.get("brill_mimic_targeted", False):
-            core_res = decide_brill_mimic(hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, base_call)
-        if core_res is not None:
-            c, rid, rsn = core_res
+        res = self._apply_belief_rules(
+            hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, base_call
+        )
+        if res is not None:
+            c, rid, rsn = res
             exp = BeliefBidExplanation(c, str(c), "belief_rule", rid, rsn, state, base_exp)
             self.last_explanation = exp
             return c, exp
-
-        # 1. Forcing guard: never pass below game in an active forcing sequence
-        if self.rule_flags.get("forcing_guard", True) and base_call.type == CallType.PASS:
-            my_side = view["my_side"]
-            last_bid_by_partner = False
-            for idx in range(len(hist_list) - 1, -1, -1):
-                if hist_list[idx].type == CallType.BID:
-                    last_bid_by_partner = (Seat((dealer.value + idx) % 4) == my_seat.partner)
-                    break
-            in_active_force = (
-                my_side.forcing_level == FORCING_GAME
-                or (my_side.forcing_level == FORCING_ONE_ROUND and last_bid_by_partner)
-            )
-            if in_active_force and (last_bid is None or last_bid.level <= 4):
-                res = self._choose_forcing_continuation(hand, hand_feats, view, last_bid, x_ok, xx_ok)
-                if res is not None:
-                    c, rid, rsn = res
-                    exp = BeliefBidExplanation(c, str(c), "belief_rule", rid, rsn, state, base_exp)
-                    self.last_explanation = exp
-                    return c, exp
-
-        # 2. Strain & stopper guard: avoid unstopped 3NT or unbalanced 3NT with 8+ major fit
-        if self.rule_flags.get("strain_stopper", True) and base_call.type == CallType.BID:
-            res = self._check_strain_stopper(base_call, hand, hand_feats, view, last_bid, x_ok, xx_ok)
-            if res is not None:
-                c, rid, rsn = res
-                exp = BeliefBidExplanation(c, str(c), "belief_rule", rid, rsn, state, base_exp)
-                self.last_explanation = exp
-                return c, exp
-
-        # 3. Competitive raise & advancer support when base DSL passes
-        if self.rule_flags.get("comp_raise", True) and base_call.type == CallType.PASS:
-            res = self._check_comp_raise(hand, hist_list, my_seat, state, view, last_bid, x_ok, xx_ok)
-            if res is not None:
-                c, rid, rsn = res
-                exp = BeliefBidExplanation(c, str(c), "belief_rule", rid, rsn, state, base_exp)
-                self.last_explanation = exp
-                return c, exp
-
-        # 4. Preempt power X & Negative X when base DSL passes
-        if self.rule_flags.get("double_handling", True) and base_call.type == CallType.PASS:
-            res = self._check_double_handling(hand, hist_list, my_seat, state, view, last_bid, x_ok, xx_ok)
-            if res is not None:
-                c, rid, rsn = res
-                exp = BeliefBidExplanation(c, str(c), "belief_rule", rid, rsn, state, base_exp)
-                self.last_explanation = exp
-                return c, exp
 
         # Fallback to base DiffDSLNet decision
         exp = BeliefBidExplanation(
