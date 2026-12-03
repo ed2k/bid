@@ -22,6 +22,8 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 import torch
 
 from bid import tensor_arena as ga
+from bid.belief_bidder import BeliefStateBidder
+from bid.belief_state import AuctionBeliefState
 from bid.dds import DDSolver
 from bid.decision_net import DecisionNet
 from bid.diff_dsl_net import AtomTrace, BidExplanation, DiffDSLNet
@@ -103,6 +105,10 @@ class BayesianSingleDummyBidder:
         use_opp_nn: bool = False,
         opp_nn_rollout: bool = False,
         enable_early_comp_search: bool = False,
+        use_belief_state: bool = False,
+        use_belief_bidder: bool = False,
+        belief_rule_flags: Optional[Dict[str, bool]] = None,
+        use_belief_search: bool = False,
     ):
         if isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net
@@ -145,6 +151,14 @@ class BayesianSingleDummyBidder:
         self.use_opp_nn = bool(use_opp_nn)
         self.opp_nn_rollout = bool(opp_nn_rollout)
         self.enable_early_comp_search = bool(enable_early_comp_search)
+        self.use_belief_state = bool(use_belief_state)
+        self.use_belief_bidder = bool(use_belief_bidder)
+        self.use_belief_search = bool(use_belief_search)
+        self.belief_bidder: Optional[BeliefStateBidder] = (
+            BeliefStateBidder(self.diff_net, rule_flags=belief_rule_flags)
+            if self.use_belief_bidder
+            else None
+        )
         self.set_opponent(opp_dsl_or_net)
         repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.comp_constraints: Dict[str, Dict[str, Any]] = {}
@@ -401,11 +415,30 @@ class BayesianSingleDummyBidder:
             my_seat.partner,
             Seat((my_seat.value + 3) % 4),
         ]
-        cons = self._infer_seat_constraints(
-            history,
-            dealer,
-            comp_constraints=(self.comp_constraints if self.use_comp_constraints else None),
-        )
+        if self.use_belief_state:
+            belief = AuctionBeliefState.from_auction(history, dealer=dealer, vuln=vuln)
+            cons = belief.to_seat_constraints(hcp_slack=1)
+            if self.use_comp_constraints and self.comp_constraints:
+                legacy_cons = self._infer_seat_constraints(
+                    history,
+                    dealer,
+                    comp_constraints=self.comp_constraints,
+                )
+                for s_seat in Seat:
+                    sc = cons[s_seat]
+                    lc = legacy_cons[s_seat]
+                    cand_lo = max(sc["hcp_lo"], lc["hcp_lo"])
+                    cand_hi = min(sc["hcp_hi"], lc["hcp_hi"])
+                    if cand_lo <= cand_hi:
+                        sc["hcp_lo"], sc["hcp_hi"] = cand_lo, cand_hi
+                    for su_i in range(4):
+                        sc["min_len"][su_i] = max(sc["min_len"][su_i], lc["min_len"][su_i])
+        else:
+            cons = self._infer_seat_constraints(
+                history,
+                dealer,
+                comp_constraints=(self.comp_constraints if self.use_comp_constraints else None),
+            )
         rkcb_cons = self.epbot.extract_rkcb_constraints(history, my_seat, dealer)
 
         # Build prior expected HCP [3] & shape [3, 4] from symbolic constraints + calibrated 3-seat belief net
@@ -659,8 +692,29 @@ class BayesianSingleDummyBidder:
         comb_fit = int(feats["combined_fit_len_est"])
         eff_trump = str(feats["effective_trump"])
 
+        belief_view: Optional[Dict[str, Any]] = None
+        belief_slam_check = False
+        belief_comp_check = False
+        if self.use_belief_search and not is_open:
+            b_state = AuctionBeliefState.from_auction(history, dealer=dealer, vuln=vuln)
+            belief_view = b_state.for_seat(my_seat)
+            b_partner = belief_view["partner"]
+            b_max_fit = max(hand.length(Suit(s_i)) + int(b_partner.min_len[s_i]) for s_i in range(4))
+            belief_slam_check = (
+                (default_call == Call(CallType.BID, 4, Strain.NT) or default_call.level >= 5)
+                and conv_state not in (5, 6, 7, 8)
+            )
+            belief_comp_check = (
+                belief_view["opp_side"].bid_count > 0
+                and last_lvl in (2, 3)
+                and (b_max_fit >= 8 or (hcp + int(belief_view["partner_hcp_min"]) >= 21))
+            )
+
         # Protect explicit Program 1/2 (>= 900) and Round-5 grafted (>= 800) convention rules
-        if base_exp.priority >= 800.0 or conv_state in (2, 3, 4, 5, 6, 7, 8, 13):
+        if (
+            (base_exp.priority >= 800.0 and not belief_slam_check and not belief_comp_check)
+            or conv_state in (2, 3, 4, 5, 6, 7, 8, 13)
+        ):
             return [default_call], False
 
         nt_unstopped_alert = (
@@ -709,6 +763,8 @@ class BayesianSingleDummyBidder:
             and not bool(feats.get("is_power_double_hand", False))
             and not nt_unstopped_alert
             and not dd_slam_alert
+            and not belief_slam_check
+            and not belief_comp_check
         ):
             return [default_call], False
 
@@ -824,7 +880,32 @@ class BayesianSingleDummyBidder:
                 if hcp >= 13 and float(feats["quick_tricks"]) >= 2.0:
                     _add("X")
 
-        should_search = len(cands) >= 2 and (opps_bid or last_lvl >= 2 or len(history) >= 2)
+        if belief_view is not None:
+            b_partner = belief_view["partner"]
+            b_tr = belief_view["our_agreed_suit"]
+            b_opp_nat = belief_view["opp_natural_suits"]
+            _stop_k = ("c_stopper", "d_stopper", "h_stopper", "s_stopper")
+            b_all_stopped = all(
+                int(feats.get(_stop_k[s_i], 0)) > 0 or b_partner.stopper_shown[s_i]
+                for s_i in b_opp_nat
+            )
+            if b_tr is not None:
+                tr_sym = ("C", "D", "H", "S")[int(b_tr)]
+                game_lvl = 4 if int(b_tr) in (2, 3) else 5
+                _add(f"{game_lvl}{tr_sym}")
+                if belief_slam_check:
+                    _add(f"5{tr_sym}")
+            else:
+                for m_i, m_sym in ((3, "S"), (2, "H")):
+                    if hand.length(Suit(m_i)) + int(b_partner.min_len[m_i]) >= 8:
+                        _add(f"3{m_sym}")
+                        _add(f"4{m_sym}")
+            if b_all_stopped and hcp + int(b_partner.hcp_lo) >= 24:
+                _add("3NT")
+            if belief_comp_check and Call(CallType.DOUBLE) in legal_set:
+                _add("X")
+
+        should_search = len(cands) >= 2 and (opps_bid or last_lvl >= 2 or len(history) >= 2 or belief_slam_check)
         return cands[:6], should_search
 
     def _apply_rollout_bias_guardrails(
@@ -955,8 +1036,41 @@ class BayesianSingleDummyBidder:
         vuln: int = 0,
     ) -> Tuple[Call, BidExplanation]:
         """Select the best call using `DiffDSLNet` + two-stage BEN-informed Bayesian Search."""
-        base_exp = self.diff_net.explain_hand(hand, list(history), my_seat, dealer, vuln)
-        feats = BridgeFeatures.extract_all(hand, list(history), my_seat, dealer, vuln)
+        hist_list = list(history)
+        if self.belief_bidder is not None:
+            b_call, b_exp = self.belief_bidder.choose_call(hand, hist_list, my_seat, dealer, vuln)
+            base_exp = b_exp.fallback_explanation or self.diff_net.explain_hand(
+                hand, hist_list, my_seat, dealer, vuln
+            )
+            if b_exp.source == "belief_rule":
+                c_str = str(b_call)
+                exp = BidExplanation(
+                    call_idx=ga.CALL_TO_IDX.get(c_str, ga.IDX_PASS),
+                    call_str=c_str,
+                    rule_idx=base_exp.rule_idx,
+                    rule_id=b_exp.rule_id,
+                    priority=950.0,
+                    conditions=list(base_exp.conditions)
+                    + [
+                        AtomTrace(
+                            atom_idx=-10,
+                            feature="belief_rule",
+                            op="==",
+                            threshold=b_exp.rule_id,
+                            actual_value=b_exp.reason,
+                            satisfied=True,
+                        )
+                    ],
+                    vetoed_rules=list(base_exp.vetoed_rules),
+                    partner_hcp_est=float(b_exp.belief_state.seats[my_seat.partner].hcp_lo),
+                    value_est_imps=base_exp.value_est_imps,
+                )
+                self.last_explanation = exp
+                return b_call, exp
+        else:
+            base_exp = self.diff_net.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+
+        feats = BridgeFeatures.extract_all(hand, hist_list, my_seat, dealer, vuln)
         cands, should_search = self._generate_candidates(
             hand, history, my_seat, dealer, vuln, base_exp, feats
         )

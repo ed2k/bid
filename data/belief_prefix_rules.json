@@ -1,0 +1,245 @@
+{
+  "seed": 7777,
+  "boards": 1000,
+  "feature_names": [
+    "hcp",
+    "total_points",
+    "c_len",
+    "d_len",
+    "h_len",
+    "s_len",
+    "longest_len",
+    "is_balanced",
+    "controls",
+    "quick_tricks",
+    "partner_hcp_lo",
+    "partner_hcp_hi",
+    "comb_hcp_lo",
+    "my_len_p_suit",
+    "opp_unstopped_cnt",
+    "vuln_me"
+  ],
+  "min_samples": 15,
+  "min_cv": 0.72,
+  "min_purity": 0.78,
+  "num_prefixes": 6,
+  "num_rules": 10,
+  "prefixes": {
+    "1S": {
+      "cv_acc": 0.7442,
+      "n_samples": 129,
+      "rules": [
+        {
+          "conditions": [
+            [
+              1,
+              "<=",
+              11.5
+            ],
+            [
+              4,
+              "<=",
+              5.5
+            ],
+            [
+              3,
+              "<=",
+              4.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 59,
+          "purity": 0.9831
+        },
+        {
+          "conditions": [
+            [
+              1,
+              ">",
+              11.5
+            ],
+            [
+              5,
+              ">",
+              2.5
+            ],
+            [
+              1,
+              "<=",
+              14.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 19,
+          "purity": 0.8421
+        }
+      ]
+    },
+    "1D-PASS": {
+      "cv_acc": 0.8158,
+      "n_samples": 76,
+      "rules": [
+        {
+          "conditions": [
+            [
+              4,
+              "<=",
+              3.5
+            ],
+            [
+              5,
+              ">",
+              3.5
+            ],
+            [
+              0,
+              ">",
+              7.5
+            ]
+          ],
+          "call": "1S",
+          "support": 17,
+          "purity": 1.0
+        },
+        {
+          "conditions": [
+            [
+              4,
+              ">",
+              3.5
+            ],
+            [
+              3,
+              ">",
+              1.5
+            ],
+            [
+              9,
+              "<=",
+              0.75
+            ]
+          ],
+          "call": "1H",
+          "support": 6,
+          "purity": 0.8333
+        },
+        {
+          "conditions": [
+            [
+              4,
+              ">",
+              3.5
+            ],
+            [
+              3,
+              ">",
+              1.5
+            ],
+            [
+              9,
+              ">",
+              0.75
+            ]
+          ],
+          "call": "1H",
+          "support": 26,
+          "purity": 1.0
+        }
+      ]
+    },
+    "1D-PASS-1S": {
+      "cv_acc": 0.7381,
+      "n_samples": 42,
+      "rules": [
+        {
+          "conditions": [
+            [
+              1,
+              "<=",
+              10.5
+            ],
+            [
+              1,
+              "<=",
+              8.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 21,
+          "purity": 1.0
+        },
+        {
+          "conditions": [
+            [
+              1,
+              "<=",
+              10.5
+            ],
+            [
+              1,
+              ">",
+              8.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 8,
+          "purity": 0.875
+        }
+      ]
+    },
+    "1H-PASS-1S": {
+      "cv_acc": 0.9333,
+      "n_samples": 30,
+      "rules": [
+        {
+          "conditions": [
+            [
+              2,
+              "<=",
+              4.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 22,
+          "purity": 1.0
+        }
+      ]
+    },
+    "1S-PASS-2S": {
+      "cv_acc": 0.7368,
+      "n_samples": 19,
+      "rules": [
+        {
+          "conditions": [
+            [
+              7,
+              ">",
+              0.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 8,
+          "purity": 1.0
+        }
+      ]
+    },
+    "1D-PASS-2D": {
+      "cv_acc": 0.8421,
+      "n_samples": 19,
+      "rules": [
+        {
+          "conditions": [
+            [
+              0,
+              "<=",
+              10.5
+            ]
+          ],
+          "call": "PASS",
+          "support": 13,
+          "purity": 1.0
+        }
+      ]
+    }
+  }
+}
