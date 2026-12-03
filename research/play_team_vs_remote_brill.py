@@ -18,7 +18,7 @@ from bid.brill.convert import seat_letter                          # noqa: E402
 from bid.dds import DDSolver                                       # noqa: E402
 from bid.eval_vs_dds import build_deals                            # noqa: E402
 from bid.models import Seat                                        # noqa: E402
-from bid.pidm import PIDMEngine                                    # noqa: E402
+from bid.scoring import Vulnerability, calculate_contract_score   # noqa: E402
 from bid.sampling import PartialState                              # noqa: E402
 from bid.seat_api import SeatApiEngine, derive_play, parse_ctx     # noqa: E402
 import team_match as tm                                            # noqa: E402
@@ -28,7 +28,7 @@ DSL = os.path.join(REPO, "system", "brill_jps_diff.dsl")
 CACHE = "/tmp/brill_team_board_cache.json"
 
 
-def play_table(client, engine, deal, our_side, pidm, table_no):
+def play_table(client, engine, deal, our_side, table_no):
     dealer, vuln = deal.dealer, int(deal.vuln)
     hands = {s: hand_pbn(deal.hands[s]) for s in Seat}
     history = []
@@ -97,8 +97,13 @@ def play_table(client, engine, deal, our_side, pidm, table_no):
         state.push(card, who)
         plays.append((who, card))
     print("  tricks NS/EW:", state.tricks(), "declarer result:", state.result())
-    score_ns = pidm.evaluate_terminal_deal(deal, history, Seat.SOUTH,
-                                           dealer, vuln)
+    ns_tricks, ew_tricks = state.tricks()
+    decl_tricks = ns_tricks if declarer in (Seat.NORTH, Seat.SOUTH) else ew_tricks
+    score_decl = calculate_contract_score(
+        level=level, strain=strain, doubled=dbl,
+        is_vulnerable=Vulnerability.is_vulnerable(vuln, declarer),
+        tricks_taken=decl_tricks)
+    score_ns = score_decl if declarer in (Seat.NORTH, Seat.SOUTH) else -score_decl
     return score_ns, bids, plays
 
 
@@ -108,11 +113,10 @@ def main():
           "vuln", int(deal.vuln))
     client = BrillClient(cache_path=CACHE)
     engine = SeatApiEngine(DSL)
-    pidm = PIDMEngine(deterministic=True)
     s1, b1, p1 = play_table(client, engine, deal,
-                            (Seat.NORTH, Seat.SOUTH), pidm, 1)
+                            (Seat.NORTH, Seat.SOUTH), 1)
     s2, b2, p2 = play_table(client, engine, deal,
-                            (Seat.EAST, Seat.WEST), pidm, 2)
+                            (Seat.EAST, Seat.WEST), 2)
     client.flush_cache()
     # Table 1 our side NS -> our score s1; table 2 our side EW -> our score -s2
     net = s1 - s2
