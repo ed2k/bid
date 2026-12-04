@@ -31,8 +31,8 @@ class TestGpuArena(unittest.TestCase):
         cls.deals = build_deals(8, seed=42, include_stratified=False)
         cls.bundle = DealBundle.from_deals(cls.deals, compute_dd=True, device="cpu")
 
-    def test_feature_and_call_parity_brill_distilled(self):
-        dsl_path = os.path.join(REPO, "system", "brill_distilled.dsl")
+    def test_feature_and_call_parity_brill_jps(self):
+        dsl_path = os.path.join(REPO, "system", "brill_jps_diff.dsl")
         checked, mismatches = verify_parity(self.deals, dsl_path, device="cpu", bundle=self.bundle)
         self.assertGreater(checked, 30)
         self.assertEqual(mismatches, 0)
@@ -85,7 +85,7 @@ class TestGpuArena(unittest.TestCase):
             env.step(gpu_calls)
 
     def test_gpu_team_match_mirror_symmetry(self):
-        net_a = TensorDecisionNet.from_dsl(os.path.join(REPO, "system", "brill_distilled_shipdd.dsl"), device="cpu")
+        net_a = TensorDecisionNet.from_dsl(os.path.join(REPO, "system", "brill_jps_diff.dsl"), device="cpu")
         net_b = TensorDecisionNet.from_dsl(os.path.join(REPO, "system", "champion_system.dsl"), device="cpu")
         res_ab = gpu_team_match(self.bundle, net_a, net_b)
         res_ba = gpu_team_match(self.bundle, net_b, net_a)

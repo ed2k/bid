@@ -20,7 +20,9 @@ NOT prefix-stable (build_deals(50)[:50] != build_deals(100)[:50]), so two
 runs that differ in board count are not comparable at all and this refuses
 to difference them.
 
-Positive mean = the FIRST file's system is better.
+Positive mean = the CANDIDATE is better.  ``team_match.py`` puts the
+opponent on side A, so each dump's ``imp`` is the *opponent's* net; the
+candidate's gain is therefore ``control_imp - candidate_imp``.
 """
 import argparse
 import json
@@ -84,7 +86,7 @@ def main():
     if len(common) != len(ba):
         sys.exit("only %d of %d board indices match" % (len(common), len(ba)))
 
-    diffs = [ia[i] - ib[i] for i in common]
+    diffs = [ib[i] - ia[i] for i in common]
     cont = {r["board"]: bool(r.get("contested")) for r in ba}
 
     print("candidate: %s" % args.candidate)
@@ -93,8 +95,8 @@ def main():
     print()
     print("Paired IMP/board, positive = candidate better:")
     print(_fmt("ALL", _stats(diffs)))
-    cd = [ia[i] - ib[i] for i in common if cont[i]]
-    ud = [ia[i] - ib[i] for i in common if not cont[i]]
+    cd = [ib[i] - ia[i] for i in common if cont[i]]
+    ud = [ib[i] - ia[i] for i in common if not cont[i]]
     print(_fmt("contested", _stats(cd)))
     print(_fmt("uncontested", _stats(ud)))
     print()
@@ -106,17 +108,17 @@ def main():
               % (name, lo, hi, verdict))
 
     if args.verbose:
-        ranked = sorted(common, key=lambda i: -(ia[i] - ib[i]))
+        ranked = sorted(common, key=lambda i: -(ib[i] - ia[i]))
         print()
         print("  biggest candidate wins:")
         for i in ranked[:5]:
-            print("    board %-4d %+3d  (cand %+d vs ctrl %+d) %s"
-                  % (i, ia[i] - ib[i], ia[i], ib[i],
+            print("    board %-4d %+3d  (cand Brill net %+d vs ctrl Brill net %+d) %s"
+                  % (i, ib[i] - ia[i], ia[i], ib[i],
                      "contested" if cont[i] else ""))
         print("  biggest candidate losses:")
         for i in ranked[-5:]:
-            print("    board %-4d %+3d  (cand %+d vs ctrl %+d) %s"
-                  % (i, ia[i] - ib[i], ia[i], ib[i],
+            print("    board %-4d %+3d  (cand Brill net %+d vs ctrl Brill net %+d) %s"
+                  % (i, ib[i] - ia[i], ia[i], ib[i],
                      "contested" if cont[i] else ""))
 
 

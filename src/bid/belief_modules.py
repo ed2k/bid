@@ -16,6 +16,11 @@ import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from bid.belief_state import AuctionBeliefState, FORCING_GAME, SUIT_NAMES
+from bid.conventions_fsm import (
+    classify_4nt_intent,
+    decode_dopi_response,
+    dopi_response,
+)
 from bid.models import (
     Call,
     CallType,
@@ -1170,6 +1175,20 @@ def decide_strong_2c(
                 )
         return _ret(Call(CallType.BID, 2, Strain.DIAMONDS), "BS_2C_2D_WAIT", f"2D waiting response to strong 2C ({hcp} HCP)")
 
+    # Responder's 3rd call: over 2C-2NT-3NT, invite 6NT with a maximum
+    # positive.  The base DSL passes 3NT, so a 32-HCP pair stops in game.
+    if (
+        (not i_am_opener)
+        and my_bids == [Call(CallType.BID, 2, Strain.NT)]
+        and p_bids == [Call(CallType.BID, 2, Strain.CLUBS), Call(CallType.BID, 3, Strain.NT)]
+        and hcp >= 10
+    ):
+        return _ret(
+            Call(CallType.BID, 4, Strain.NT),
+            "BS_2C_2NT_3NT_4NT",
+            f"Quantitative 4NT over 2C-2NT-3NT ({hcp} HCP maximum positive)",
+        )
+
     # Opener's 2nd call over 2C - 2D
     if i_am_opener and len(my_bids) == 1 and p_bids == [Call(CallType.BID, 2, Strain.DIAMONDS)]:
         if _is_true_balanced(hand_feats):
@@ -1192,6 +1211,44 @@ def decide_strong_2c(
 # 5. Phase 4 — Slam / RKCB (`core_slam_rkcb`)
 # ---------------------------------------------------------------------------
 
+def _infer_slam_trump(
+    view: Dict[str, Any],
+    history: Sequence[Call],
+    dealer: Seat,
+    state: AuctionBeliefState,
+) -> Optional[int]:
+    """Best available trump for a slam decision.
+
+    ``my_side.agreed_suit`` is authoritative when the belief state has found an
+    explicit fit.  Otherwise a RKCB ``4NT`` implies the last suit our side bid
+    before it (e.g. ``1H - (2H) - 2S - P - 3H - P - 4NT`` asks in hearts, not
+    in the last natural suit spades).  This keeps the slam modules usable on
+    auctions where the fit is implicit rather than announced by a raise.
+    """
+    agreed = view["my_side"].agreed_suit
+    if agreed is not None:
+        return agreed
+    if state.four_nt_intent != "RKCB":
+        return None
+    four_idx = None
+    for idx in range(len(history) - 1, -1, -1):
+        c = history[idx]
+        if c.type == CallType.BID and c.level == 4 and c.strain == Strain.NT:
+            four_idx = idx
+            break
+    if four_idx is None:
+        return None
+    side = Seat((dealer.value + four_idx) % 4).value % 2
+    last_suit = None
+    for idx in range(four_idx):
+        c = history[idx]
+        if c.type != CallType.BID or c.strain in (None, Strain.NT):
+            continue
+        if Seat((dealer.value + idx) % 4).value % 2 == side:
+            last_suit = int(c.strain.value)
+    return last_suit
+
+
 def decide_slam_rkcb(
     hand: Hand,
     hand_feats: Dict[str, Any],
@@ -1209,7 +1266,7 @@ def decide_slam_rkcb(
     me = view["me"]
     partner = view["partner"]
     my_side = view["my_side"]
-    tr = my_side.agreed_suit
+    tr = _infer_slam_trump(view, history, dealer, state)
 
     def _ret(call_obj: Call, rid: str, reason: str) -> Optional[Tuple[Call, str, str]]:
         c = _legal(call_obj, last_bid, x_ok, xx_ok)
@@ -1221,6 +1278,45 @@ def decide_slam_rkcb(
         if history[idx].type == CallType.BID:
             last_bid_seat = Seat((dealer.value + idx) % 4)
             break
+
+    # Find the most recent 4NT (the RKCB ask) and who made it.
+    four_seat: Optional[Seat] = None
+    four_idx: Optional[int] = None
+    for idx in range(len(history) - 1, -1, -1):
+        c = history[idx]
+        if c.type == CallType.BID and c.level == 4 and c.strain == Strain.NT:
+            four_seat = Seat((dealer.value + idx) % 4)
+            four_idx = idx
+            break
+
+    def _keycards(tr_suit: Suit) -> Tuple[int, bool]:
+        kc = int(hand.ace_count) + (
+            1 if (hand.suit_masks[tr_suit] & (1 << 11)) else 0
+        )
+        return kc, bool(hand.suit_masks[tr_suit] & (1 << 10))
+
+    # 1a. DOPI answer to partner's RKCB 4NT when the next opponent overcalled 5x.
+    if (
+        tr is not None
+        and state.four_nt_intent == "RKCB"
+        and state.rkcb_interfered
+        and four_seat == my_seat.partner
+        and four_idx is not None
+        and len(history) == four_idx + 2
+        and last_bid is not None
+        and last_bid == state.rkcb_interference_call
+        and last_bid.type == CallType.BID
+        and last_bid.strain != Strain.NT
+    ):
+        my_kc, has_q = _keycards(Suit(tr))
+        resp = dopi_response(last_bid, my_kc, has_q)
+        if resp is not None:
+            return _ret(
+                resp,
+                "BS_RKCB_DOPI",
+                f"DOPI over ({last_bid}) after partner's 4NT: {my_kc} keycards"
+                f"{' + trump Q' if has_q else ''}",
+            )
 
     # 1. Exact 0314 RKCB response when partner asked 4NT
     if (
@@ -1249,6 +1345,7 @@ def decide_slam_rkcb(
     my_bids = [m.call for m in me.meanings if m.call.type == CallType.BID]
     if (
         tr is not None
+        and not state.rkcb_interfered
         and my_bids
         and my_bids[-1] == Call(CallType.BID, 4, Strain.NT)
         and last_bid_seat == my_seat.partner
@@ -1275,6 +1372,7 @@ def decide_slam_rkcb(
         tot_kc = my_kc + p_kc
         have_q = my_has_q or p_has_q
         comb_lo = int(hand.hcp) + int(partner.hcp_lo)
+        fit_len = _suit_len(hand, tr) + int(partner.min_len[tr])
         if tot_kc >= 5 and have_q and comb_lo >= 36:
             r7 = _ret(
                 Call(CallType.BID, 7, tr_strain),
@@ -1283,11 +1381,11 @@ def decide_slam_rkcb(
             )
             if r7 is not None:
                 return r7
-        if tot_kc >= 5 or (tot_kc == 4 and have_q):
+        if tot_kc >= 5 or (tot_kc >= 4 and (have_q or fit_len >= 9)):
             r6 = _ret(
                 Call(CallType.BID, 6, tr_strain),
                 "BS_RKCB_DECIDE",
-                f"Small slam 6{tr_strain}: {tot_kc}/5 KC (Q={have_q})",
+                f"Small slam 6{tr_strain}: {tot_kc}/5 KC (Q={have_q}, fit={fit_len})",
             )
             if r6 is not None:
                 return r6
@@ -1300,6 +1398,60 @@ def decide_slam_rkcb(
             return r5
         if last_bid == Call(CallType.BID, 5, tr_strain):
             return Call(CallType.PASS), "BS_RKCB_DECIDE", f"Passing 5{tr_strain}: {tot_kc}/5 KC"
+
+    # 2b. Asker's decision after partner answered with DOPI over interference.
+    if (
+        tr is not None
+        and my_bids
+        and my_bids[-1] == Call(CallType.BID, 4, Strain.NT)
+        and state.four_nt_intent == "RKCB"
+        and state.rkcb_interfered
+        and four_idx is not None
+        and len(history) == four_idx + 3
+        and state.rkcb_interference_call is not None
+        and history[-2] == state.rkcb_interference_call
+        and Seat((dealer.value + len(history) - 1) % 4) == my_seat.partner
+    ):
+        decoded = decode_dopi_response(state.rkcb_interference_call, history[-1])
+        if decoded is not None:
+            p_raw, p_q_raw = decoded
+            my_kc, my_has_q = _keycards(Suit(tr))
+            if p_raw == 0:
+                p_kc = 3 if (my_kc <= 2 and partner.hcp_lo >= 11) else 0
+                p_has_q = False
+            elif p_raw == 1:
+                p_kc = 4 if (my_kc <= 1 and partner.hcp_lo >= 15) else 1
+                p_has_q = False
+            else:
+                p_kc, p_has_q = 2, bool(p_q_raw)
+            tr_strain = Strain(tr)
+            tot_kc = my_kc + p_kc
+            have_q = my_has_q or p_has_q
+            comb_lo = int(hand.hcp) + int(partner.hcp_lo)
+            fit_len = _suit_len(hand, tr) + int(partner.min_len[tr])
+            if tot_kc >= 5 and have_q and comb_lo >= 36:
+                r7 = _ret(
+                    Call(CallType.BID, 7, tr_strain),
+                    "BS_RKCB_DOPI_DECIDE",
+                    f"Grand slam after DOPI: {tot_kc}/5 KC + trump Q (comb>={comb_lo})",
+                )
+                if r7 is not None:
+                    return r7
+            if tot_kc >= 5 or (tot_kc >= 4 and (have_q or fit_len >= 9)):
+                r6 = _ret(
+                    Call(CallType.BID, 6, tr_strain),
+                    "BS_RKCB_DOPI_DECIDE",
+                    f"Small slam 6{tr_strain} after DOPI: {tot_kc}/5 KC (Q={have_q}, fit={fit_len})",
+                )
+                if r6 is not None:
+                    return r6
+            r5 = _ret(
+                Call(CallType.BID, 5, tr_strain),
+                "BS_RKCB_DOPI_DECIDE",
+                f"Signing off 5{tr_strain} after DOPI: only {tot_kc}/5 KC",
+            )
+            if r5 is not None:
+                return r5
 
     # 3. 2NT transfer choice-of-games correction: 2NT - P - 3D/3H - P - 3H/3S - P - 3NT -> 4M
     p_bids = [m.call for m in partner.meanings if m.call.type == CallType.BID]
@@ -1331,7 +1483,19 @@ def decide_slam_rkcb(
                 f"Correcting 3NT to 4{t_st} with {t_len}-card fit after transfer",
             )
 
-    # 4. Slam probe 4NT when uncontested + agreed suit + 31+ combined HCP & base stops in game
+    # 4. Slam probe 4NT when uncontested + agreed suit and either 31+ combined
+    # HCP or a strong hand with a known 9+ card fit and a good trump suit.
+    # The old flat 31+ gate never fired: a 1M-3M limit raise leaves comb_lo at
+    # 27, yet 6M/7M can be cold with 9 trumps and four controls.
+    comb_lo = int(hand.hcp) + int(partner.hcp_lo)
+    fit_len = _suit_len(hand, tr) + int(partner.min_len[tr]) if tr is not None else 0
+    slam_worthy = comb_lo >= 31 or (
+        fit_len >= 9
+        and int(hand.hcp) >= 16
+        and int(hand.controls) >= 4
+        and _suit_len(hand, tr) >= 5
+        and int(partner.hcp_lo) >= 10
+    )
     if (
         tr is not None
         and view["opp_side"].bid_count == 0
@@ -1340,16 +1504,291 @@ def decide_slam_rkcb(
         and last_bid is not None
         and last_bid.level <= 4
         and base_call in (Call(CallType.PASS), Call(CallType.BID, 4, Strain(tr)))
-        and int(hand.hcp) + int(partner.hcp_lo) >= 31
-        and int(hand.controls) >= 4
+        and slam_worthy
     ):
         return _ret(
             Call(CallType.BID, 4, Strain.NT),
             "BS_SLAM_RKCB_ASK",
-            f"Uncontested slam probe 4NT (trump={SUIT_NAMES[tr]}, comb_lo>={int(hand.hcp) + int(partner.hcp_lo)}, ctrl={hand.controls})",
+            f"Uncontested slam probe 4NT (trump={SUIT_NAMES[tr]}, comb_lo>={comb_lo}, fit={fit_len}, ctrl={hand.controls})",
         )
 
     return None
+
+
+def decide_quantitative_4nt(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    view: Dict[str, Any],
+    history: Sequence[Call],
+    my_seat: Seat,
+    dealer: Seat,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+    base_call: Call,
+) -> Optional[Tuple[Call, str, str]]:
+    """Answer partner's quantitative 4NT with 6NT (maximum) or pass (minimum).
+
+    ``classify_4nt_intent`` already separates a quantitative 4NT from RKCB
+    (our side's last call was notrump and no suit is agreed), but the base DSL
+    still carries prefix-scoped ``P1_RKCB_*`` responses that match auctions
+    such as ``1S-3NT-4NT`` and answer in a suit the partnership never agreed.
+    This module intercepts only the responder's turn, so an RKCB ask keeps
+    going through :func:`decide_slam_rkcb`.
+    """
+    if state.four_nt_intent != "QUANTITATIVE":
+        return None
+    if last_bid != Call(CallType.BID, 4, Strain.NT):
+        return None
+
+    four_seat: Optional[Seat] = None
+    for idx in range(len(history) - 1, -1, -1):
+        c = history[idx]
+        if c.type == CallType.BID and c.level == 4 and c.strain == Strain.NT:
+            four_seat = Seat((dealer.value + idx) % 4)
+            break
+    if four_seat != my_seat.partner:
+        return None
+
+    def _ret(call_obj: Call, rid: str, reason: str):
+        c = _legal(call_obj, last_bid, x_ok, xx_ok)
+        return (c, rid, reason) if c is not None else None
+
+    # A quantitative 4NT shows 16-17 HCP, so 15 + 16 = 31 is already the
+    # 6NT threshold.  Accept a good 15 (four controls: two aces or an ace and
+    # two kings) and decline a quack-heavy 15.
+    accept = int(hand.hcp) >= 16 or (
+        int(hand.hcp) == 15 and int(hand.controls) >= 4
+    )
+    if accept:
+        return _ret(
+            Call(CallType.BID, 6, Strain.NT),
+            "BS_QUANT_4NT_6NT",
+            f"Accepting quantitative 4NT: {hand.hcp} HCP, "
+            f"{hand.controls} controls",
+        )
+    return _ret(
+        Call(CallType.PASS),
+        "BS_QUANT_4NT_PASS",
+        f"Declining quantitative 4NT: {hand.hcp} HCP, "
+        f"{hand.controls} controls",
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5b. Slam Corridor + Control Cuebids
+#     (`core_slam_corridor`, `core_control_cuebid`)
+# ---------------------------------------------------------------------------
+
+def _last_bid_seat_of(history: Sequence[Call], dealer: Seat) -> Optional[Seat]:
+    for idx in range(len(history) - 1, -1, -1):
+        if history[idx].type == CallType.BID:
+            return Seat((dealer.value + idx) % 4)
+    return None
+
+
+def _has_control_in_suit(hand: Hand, suit_idx: int) -> bool:
+    """First- or second-round control: ace, void, or singleton."""
+    if hand.suit_masks[Suit(suit_idx)] & (1 << 12):  # ace
+        return True
+    return _suit_len(hand, suit_idx) <= 1
+
+
+def _cheapest_control_cuebid(
+    hand: Hand,
+    last_bid: Optional[Call],
+    tr: int,
+    x_ok: bool,
+    xx_ok: bool,
+    first_level: int = 3,
+    max_level: int = 4,
+) -> Optional[Call]:
+    """Cheapest legal cuebid in a side suit where we hold a control."""
+    start = first_level if last_bid is None else max(first_level, int(last_bid.level))
+    for level in range(start, max_level + 1):
+        for s in range(4):
+            if s == tr:
+                continue
+            call = Call(CallType.BID, level, Strain(s))
+            if not is_call_legal(call, last_bid, x_ok, xx_ok):
+                continue
+            if _has_control_in_suit(hand, s):
+                return call
+    return None
+
+
+def _side_has_slam_try(history: Sequence[Call], dealer: Seat, side: int) -> bool:
+    for idx, c in enumerate(history):
+        if c.type != CallType.BID:
+            continue
+        if (dealer.value + idx) % 2 != side:
+            continue
+        if c.strain == Strain.NT and c.level >= 4:
+            return True
+        if c.level >= 6:
+            return True
+    return False
+
+
+def _cheapest_forcing_call(
+    hand: Hand,
+    history: Sequence[Call],
+    dealer: Seat,
+    last_bid: Optional[Call],
+    tr: int,
+    x_ok: bool,
+    xx_ok: bool,
+) -> Optional[Call]:
+    """4NT RKCB or a cheaper control cuebid, whichever comes first."""
+    candidates = []
+    rkcb = Call(CallType.BID, 4, Strain.NT)
+    if is_call_legal(rkcb, last_bid, x_ok, xx_ok):
+        if classify_4nt_intent(list(history) + [rkcb], dealer) == "RKCB":
+            candidates.append(rkcb)
+    cue = _cheapest_control_cuebid(hand, last_bid, tr, x_ok, xx_ok)
+    if cue is not None:
+        candidates.append(cue)
+    if not candidates:
+        return None
+    return min(candidates, key=lambda c: (c.level, int(c.strain)))
+
+
+def decide_control_cuebid(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    view: Dict[str, Any],
+    history: Sequence[Call],
+    my_seat: Seat,
+    dealer: Seat,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+    base_call: Call,
+) -> Optional[Tuple[Call, str, str]]:
+    """Respond to partner's control cuebid after a fit.
+
+    Priority: show the cheapest side-suit control, then 4NT RKCB, then sign
+    off in the agreed strain.  Never overrides an existing slam try.
+    """
+    my_side = view["my_side"]
+    partner = view["partner"]
+    tr = my_side.agreed_suit
+    if tr is None:
+        return None
+    if _last_bid_seat_of(history, dealer) != my_seat.partner:
+        return None
+    if (
+        last_bid is None
+        or last_bid.type != CallType.BID
+        or last_bid.level not in (3, 4)
+        or last_bid.strain in (None, Strain.NT, Strain(tr))
+    ):
+        return None
+    if base_call.type == CallType.BID and (
+        base_call.level >= 5
+        or (base_call.level == 4 and base_call.strain == Strain.NT)
+    ):
+        return None
+    # If the base engine already chose a cuebid, leave it alone.
+    if (
+        base_call.type == CallType.BID
+        and base_call.level in (3, 4)
+        and base_call.strain not in (None, Strain.NT, Strain(tr))
+    ):
+        return None
+
+    comb_lo = int(hand.hcp) + int(partner.hcp_lo)
+    if comb_lo < 28:
+        return None
+
+    def _ret(call_obj: Call, rid: str, reason: str) -> Optional[Tuple[Call, str, str]]:
+        c = _legal(call_obj, last_bid, x_ok, xx_ok)
+        return (c, rid, reason) if c is not None else None
+
+    choice = _cheapest_forcing_call(hand, history, dealer, last_bid, tr, x_ok, xx_ok)
+    if (
+        choice is not None
+        and choice.strain == Strain.NT
+        and int(hand.controls) < 4
+        and comb_lo < 31
+    ):
+        choice = None
+    if choice is not None and choice != base_call:
+        kind = "4NT RKCB" if choice.strain == Strain.NT else f"control cuebid {choice}"
+        return _ret(choice, "BS_CONTROL_CUEBID", f"{kind} after partner's cuebid (trump={SUIT_NAMES[tr]}, comb_lo={comb_lo})")
+
+    signoff = Call(CallType.BID, 4 if tr in (2, 3) else 5, Strain(tr))
+    if signoff != base_call:
+        r = _ret(signoff, "BS_CONTROL_CUEBID_SIGNOFF", f"No side control; signing off in {signoff}")
+        if r is not None:
+            return r
+    return None
+
+
+def decide_slam_corridor(
+    hand: Hand,
+    hand_feats: Dict[str, Any],
+    state: AuctionBeliefState,
+    view: Dict[str, Any],
+    history: Sequence[Call],
+    my_seat: Seat,
+    dealer: Seat,
+    last_bid: Optional[Call],
+    x_ok: bool,
+    xx_ok: bool,
+    base_call: Call,
+) -> Optional[Tuple[Call, str, str]]:
+    """Reach a slam try from any agreed fit in the slam zone.
+
+    Overrides only a non-forcing signoff (pass or game below slam).  Picks the
+    cheapest of 4NT RKCB and a control cuebid, so the ask/answer corridor stays
+    reachable regardless of the prefix that produced the fit.
+    """
+    my_side = view["my_side"]
+    partner = view["partner"]
+    tr = my_side.agreed_suit
+    if tr is None:
+        return None
+    # Leave late auctions to RKCB / forcing-pass / penalty logic.
+    if last_bid is not None and last_bid.level >= 5:
+        return None
+    if base_call.type == CallType.BID and (
+        base_call.level >= 5
+        or (base_call.level == 4 and base_call.strain == Strain.NT)
+    ):
+        return None
+    if (
+        base_call.type == CallType.BID
+        and base_call.level in (3, 4)
+        and base_call.strain not in (None, Strain.NT, Strain(tr))
+    ):
+        return None
+    if view.get("forcing_pass") or view.get("rkcb_interfered"):
+        return None
+    if _side_has_slam_try(history, dealer, my_seat.value % 2):
+        return None
+
+    comb_lo = int(hand.hcp) + int(partner.hcp_lo)
+    if comb_lo < 31 or int(hand.controls) < 4:
+        return None
+    fit_len = _suit_len(hand, tr) + int(partner.min_len[tr])
+    if fit_len < 9:
+        return None
+
+    choice = _cheapest_forcing_call(hand, history, dealer, last_bid, tr, x_ok, xx_ok)
+    if choice is None or choice == base_call:
+        return None
+    kind = "4NT RKCB" if choice.strain == Strain.NT else f"control cuebid {choice}"
+    c = _legal(choice, last_bid, x_ok, xx_ok)
+    if c is None:
+        return None
+    return (
+        c,
+        "BS_SLAM_CORRIDOR",
+        f"{kind} from agreed {SUIT_NAMES[tr]} fit (comb_lo={comb_lo}, ctrl={hand.controls}, fit={fit_len})",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1755,6 +2194,18 @@ def decide_slam_veto(
     def _ret(call_obj: Call, rid: str, reason: str) -> Optional[Tuple[Call, str, str]]:
         c = _legal(call_obj, last_bid, x_ok, xx_ok)
         return (c, rid, reason) if c is not None else None
+
+    # Contested slam tries are protected: once our side has shown a slam try and
+    # the opponents jammed us, do not convert a legitimate 6+ bid into a pass.
+    # (`forcing_pass` / `rkcb_interfered` come from the history-level FSM, so a
+    # DOPI answer or a forcing pass keeps the slam corridor alive.)
+    if (
+        base_call.level >= 6
+        and tr is not None
+        and (view.get("forcing_pass") or view.get("rkcb_interfered"))
+        and int(hand.controls) >= 4
+    ):
+        return None
 
     # Allow genuine 5-5 two-suited 4NT over enemy 4H/4S
     if (

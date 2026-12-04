@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Head-to-head team match between two bidding systems.
 
-    python3 research/team_match.py --a system/brill_distilled.dsl \
+    python3 research/team_match.py --a system/brill_jps_diff.dsl \
         --b system/champion_system.dsl --boards 400 --seed 7
 
 WHY THIS EXISTS
@@ -90,6 +90,25 @@ def contested(hist: List[Any], dealer: Any) -> bool:
     return ns_bid and ew_bid
 
 
+def slam_calls(hist: List[Any], dealer: Any, side: int) -> int:
+    """Count ``4NT`` / ``5NT`` / ``6+`` bids by one partnership.
+
+    ``side`` is 0 for N/S and 1 for E/W.  This is the audit metric the slam
+    plan uses to prove the corridor is actually being reached, not just that
+    the aggregate IMP moved.
+    """
+    from bid.models import CallType, Seat, Strain
+    n = 0
+    for i, c in enumerate(hist):
+        if c.type != CallType.BID:
+            continue
+        if Seat((dealer.value + i) % 4).value % 2 != side:
+            continue
+        if c.level >= 6 or (c.level in (4, 5) and c.strain == Strain.NT):
+            n += 1
+    return n
+
+
 class RemoteBrill:
     """Adapt the Brill service to the model interface `play_board` expects.
 
@@ -134,6 +153,7 @@ def play_match(a: Any, b: Any, deals: List[Any], arena: BiddingArena,
     wins = losses = ties = 0
     a_passed = b_passed = 0
     both_passed = 0
+    a_slam = b_slam = 0
     cont: List[int] = []
     uncont: List[int] = []
     per_board: List[Dict[str, Any]] = []
@@ -151,6 +171,8 @@ def play_match(a: Any, b: Any, deals: List[Any], arena: BiddingArena,
         nets.append(int(round(net)))
         is_cont = contested(h1, deal.dealer) or contested(h2, deal.dealer)
         (cont if is_cont else uncont).append(imp)
+        a_slam += slam_calls(h1, deal.dealer, 0) + slam_calls(h2, deal.dealer, 1)
+        b_slam += slam_calls(h1, deal.dealer, 1) + slam_calls(h2, deal.dealer, 0)
         # Per-board records, so two runs on the same --seed can be DIFFERENCED
         # board by board. That paired test is far tighter than comparing two
         # independent t-statistics, which is what you are otherwise reduced to.
@@ -195,6 +217,7 @@ def play_match(a: Any, b: Any, deals: List[Any], arena: BiddingArena,
         "total": sum(imps), "wins": wins, "losses": losses, "ties": ties,
         "a_passed": a_passed, "b_passed": b_passed,
         "both_passed": both_passed, "imps": imps, "nets": nets,
+        "a_slam_calls": a_slam, "b_slam_calls": b_slam,
     }
 
 
@@ -210,6 +233,9 @@ def report(r: Dict[str, Any]) -> None:
     print("  passed out            %s %d | %s %d | both %d"
           % (r["label_a"], r["a_passed"], r["label_b"], r["b_passed"],
              r["both_passed"]))
+    print("  slam calls (4NT/5NT/6+) %s %d | %s %d"
+          % (r["label_a"], r.get("a_slam_calls", 0),
+             r["label_b"], r.get("b_slam_calls", 0)))
     for key, lbl in (("contested", "CONTESTED"),
                      ("uncontested", "UNCONTESTED")):
         s = r.get(key)
@@ -228,7 +254,7 @@ def main():
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--a", default=os.path.join(SYSTEM_DIR,
-                                                "brill_distilled.dsl"))
+                                                "brill_jps_diff.dsl"))
     ap.add_argument("--b", default=os.path.join(SYSTEM_DIR,
                                                 "champion_system.dsl"))
     ap.add_argument("--boards", type=int, default=400)
@@ -257,6 +283,13 @@ def main():
                     help="opponent policy prior for --bayes-b world weighting & rollouts")
     ap.add_argument("--pidm", action="store_true",
                     help="enable stochastic RBMBMC lookahead on local multi-rule intersections (default: deterministic priority winner matching GPU)")
+    ap.add_argument("--belief-a", action="store_true",
+                    help="wrap side A's DSL in BeliefStateBidder (default: raw DSL)")
+    ap.add_argument("--belief-b", action="store_true",
+                    help="wrap side B's DSL in BeliefStateBidder (default: raw DSL)")
+    ap.add_argument("--rule-flag", action="append", default=[], metavar="NAME=BOOL",
+                    help="set a BeliefStateBidder rule flag (repeatable), e.g. "
+                         "--rule-flag core_slam_corridor=true")
     ap.add_argument("--num-worlds", type=int, default=20,
                     help="BayesianSingleDummyBidder sampled worlds (recommended: 40)")
     ap.add_argument("--pool-size", type=int, default=240,
@@ -304,6 +337,31 @@ def main():
             min_imp_margin=args.min_imp_margin,
             min_t_stat=args.min_t_stat,
         )
+
+    rule_flags = {}
+    for item in args.rule_flag:
+        key, _, raw = item.partition("=")
+        key = key.strip()
+        if not key:
+            raise SystemExit(f"bad --rule-flag {item!r}")
+        val = raw.strip().lower()
+        if val in ("", "1", "true", "yes", "on"):
+            rule_flags[key] = True
+        elif val in ("0", "false", "no", "off"):
+            rule_flags[key] = False
+        else:
+            raise SystemExit(f"bad boolean in --rule-flag {item!r}")
+
+    if args.belief_a or args.belief_b:
+        from bid.belief_bidder import BeliefStateBidder
+        if args.belief_a:
+            if args.remote_a or args.ben_a:
+                raise SystemExit("--belief-a cannot be combined with --remote-a / --ben-a")
+            a = BeliefStateBidder(a, rule_flags=rule_flags, name=a.name + "_belief")
+        if args.belief_b:
+            if args.bayes_b:
+                raise SystemExit("--belief-b cannot be combined with --bayes-b")
+            b = BeliefStateBidder(b, rule_flags=rule_flags, name=b.name + "_belief")
 
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
     arena = BiddingArena(deterministic=not args.pidm)

@@ -3,7 +3,7 @@
 
     python3 research/static_team_match.py \
         --traces data/brill_traces_holdout555.jsonl \
-        --system system/brill_distilled.dsl
+        --system system/brill_jps_diff.dsl
 
 WHY
 ---
@@ -145,7 +145,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--traces", required=True,
                     help="a Brill harvest; must contain complete auctions")
-    ap.add_argument("--system", default="system/brill_distilled.dsl")
+    ap.add_argument("--system", default="system/brill_jps_diff.dsl")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--keep-truncated", action="store_true")

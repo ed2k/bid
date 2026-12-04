@@ -1,5 +1,10 @@
 from typing import Dict, Any, List, Optional, Tuple
-from bid.conventions_fsm import eval_conv_state_cpu
+from bid.conventions_fsm import (
+    classify_4nt_intent,
+    detect_forcing_pass,
+    detect_rkcb_interference,
+    eval_conv_state_cpu,
+)
 from bid.models import Hand, Card, Suit, Strain, Seat, Rank, Call, CallType
 from bid.scoring import Vulnerability
 
@@ -818,6 +823,24 @@ class BridgeFeatures:
             features["is_power_double_hand"] = False
 
         return features
+
+    @staticmethod
+    def extract_slam_state(history: List[Call],
+                           my_seat: Seat,
+                           dealer: Seat = Seat.NORTH) -> Dict[str, Any]:
+        """History-only slam state, kept out of the 129-column vector.
+
+        These three values are what the slam modules need but the tree features
+        cannot express safely:
+          * ``four_nt_intent``   -- RKCB vs QUANTITATIVE vs MINORS
+          * ``rkcb_interfered``  -- opponents bid over partner's RKCB 4NT
+          * ``forcing_pass``     -- our slam try makes pass over their 5x forcing
+        """
+        return {
+            "four_nt_intent": classify_4nt_intent(history, dealer),
+            "rkcb_interfered": detect_rkcb_interference(history, dealer),
+            "forcing_pass": detect_forcing_pass(history, my_seat, dealer),
+        }
 
     @staticmethod
     def extract_all(hand: Hand,

@@ -17,12 +17,15 @@ from bid.belief_modules import (
     decide_1suit_system,
     decide_brill_mimic,
     decide_comp_entry,
+    decide_control_cuebid,
     decide_direct_comp,
     decide_nt_system,
     decide_opening,
     decide_opener_rebid_game,
     decide_prefix_rules,
+    decide_quantitative_4nt,
     decide_resp1_no_pass,
+    decide_slam_corridor,
     decide_slam_rkcb,
     decide_slam_veto,
     decide_strong_2c,
@@ -103,6 +106,9 @@ class BeliefStateBidder:
         "core_suit_1_resp": False,
         "core_strong_2c": True,
         "core_slam_rkcb": False,
+        "core_quantitative_4nt": False,
+        "core_control_cuebid": False,
+        "core_slam_corridor": False,
         "core_resp1_no_pass": False,
         "core_comp_entry": False,
         "core_opener_rebid_game": False,
@@ -546,6 +552,12 @@ class BeliefStateBidder:
             core_res = decide_suit_1_response(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok)
         if core_res is None and self.rule_flags.get("core_slam_rkcb", False):
             core_res = decide_slam_rkcb(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_quantitative_4nt", False):
+            core_res = decide_quantitative_4nt(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_control_cuebid", False):
+            core_res = decide_control_cuebid(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
+        if core_res is None and self.rule_flags.get("core_slam_corridor", False):
+            core_res = decide_slam_corridor(hand, hand_feats, state, view, hist_list, my_seat, dealer, last_bid, x_ok, xx_ok, base_call)
         if core_res is None and self.rule_flags.get("core_resp1_no_pass", False):
             core_res = decide_resp1_no_pass(hand, hand_feats, state, view, hist_list, my_seat, last_bid, x_ok, xx_ok, base_call)
         if core_res is None and self.rule_flags.get("core_comp_entry", False):

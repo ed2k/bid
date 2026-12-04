@@ -19,6 +19,11 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from bid.models import Call, CallType, Seat, Strain, Suit
 from bid.scoring import Vulnerability
+from bid.conventions_fsm import (
+    classify_4nt_intent,
+    detect_forcing_pass,
+    rkcb_interference,
+)
 
 SUIT_NAMES: Dict[int, str] = {0: "C", 1: "D", 2: "H", 3: "S"}
 STRAIN_NAMES: Dict[int, str] = {0: "C", 1: "D", 2: "H", 3: "S", 4: "NT"}
@@ -182,6 +187,10 @@ class AuctionBeliefState:
     last_double_meaning: str = "NONE"
     last_double_seat: Optional[Seat] = None
     sequence_log: List[BidMeaning] = field(default_factory=list)
+    # History-only slam state (see `bid.conventions_fsm`).
+    four_nt_intent: str = "NONE"
+    rkcb_interfered: bool = False
+    rkcb_interference_call: Optional[Call] = None
 
     @classmethod
     def from_auction(
@@ -201,6 +210,10 @@ class AuctionBeliefState:
             sides=sides,
         )
         state._interpret_all()
+        state.four_nt_intent = classify_4nt_intent(state.history, state.dealer)
+        state.rkcb_interfered, state.rkcb_interference_call = rkcb_interference(
+            state.history, state.dealer
+        )
         return state
 
     def _interpret_all(self) -> None:
@@ -1440,6 +1453,12 @@ class AuctionBeliefState:
             "opp_combined_hcp_min": lb.hcp_lo + rb.hcp_lo,
             "opp_combined_hcp_max": min(40, lb.hcp_hi + rb.hcp_hi),
             "opp_threat_level": op_side.threat_level(lb, rb),
+            "four_nt_intent": self.four_nt_intent,
+            "rkcb_interfered": self.rkcb_interfered,
+            "rkcb_interference_call": self.rkcb_interference_call,
+            "forcing_pass": detect_forcing_pass(
+                self.history, my_seat, self.dealer
+            ),
         }
 
     def to_seat_constraints(self, hcp_slack: int = 0) -> Dict[Seat, Dict[str, Any]]:
