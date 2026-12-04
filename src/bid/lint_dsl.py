@@ -190,7 +190,55 @@ def _is_num(v):
         return False
 
 
+def lint_tree_file(path: str) -> Tuple[List[str], List[str]]:
+    """Lint a `.tdsl` tree DSL file with node-scoped rule & reachability checks."""
+    from bid.tree_dsl import FALLBACK_NODE_NAME, load_tree_dsl
+
+    tree = load_tree_dsl(path, load_fallback=False)
+    issues: List[str] = []
+    warnings: List[str] = []
+
+    # Check transitions & reachability from root
+    visited = set()
+    queue = [tree.root_name] if tree.root_name in tree.nodes else []
+    while queue:
+        cur = queue.pop(0)
+        if cur in visited:
+            continue
+        visited.add(cur)
+        node = tree.nodes[cur]
+        for tok, tgt in node.transitions.items():
+            if tgt != FALLBACK_NODE_NAME and tgt not in tree.nodes:
+                issues.append(f"[{cur}] ON {tok}: unknown target node {tgt!r}")
+            elif tgt in tree.nodes and tgt not in visited:
+                queue.append(tgt)
+
+    for n_name in tree.nodes:
+        if n_name not in visited:
+            warnings.append(f"unreachable node from {tree.root_name}: {n_name}")
+
+    for n_name, node in tree.nodes.items():
+        node_views = [
+            RuleView(
+                r.rule_id,
+                r.call,
+                int(r.priority),
+                bool(r.is_negative),
+                [(c.key, c.op, str(c.value)) for c in r.conditions],
+                idx + 1,
+            )
+            for idx, r in enumerate(node.rules)
+        ]
+        n_issues, n_warnings = lint_rules(node_views)
+        issues.extend(f"[{n_name}] {msg}" for msg in n_issues)
+        warnings.extend(f"[{n_name}] {msg}" for msg in n_warnings)
+
+    return issues, warnings
+
+
 def lint_file(path: str) -> Tuple[List[str], List[str]]:
+    if str(path).lower().endswith(".tdsl"):
+        return lint_tree_file(path)
     with open(path) as f:
         return lint_rules(parse_rules(f.read()))
 

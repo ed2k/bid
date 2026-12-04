@@ -38,6 +38,7 @@ from bid.belief_state import (
 from bid.decision_net import DecisionNet
 from bid.diff_dsl_net import BidExplanation, DiffDSLNet
 from bid.eval_vs_dds import load_decision_net_dsl, parse_call
+from bid.tree_dsl import TreeDSL, load_tree_dsl
 from bid.features import BridgeFeatures
 from bid.models import (
     Call,
@@ -113,14 +114,29 @@ class BeliefStateBidder:
 
     def __init__(
         self,
-        dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]] = None,
+        dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet, TreeDSL]] = None,
         weights_path: Optional[str] = None,
         device: str = "cpu",
         rule_flags: Optional[Dict[str, bool]] = None,
         name: str = "belief_state_bidder",
     ):
         path_or_net = dsl_or_net or _default_dsl_path()
-        if isinstance(path_or_net, DiffDSLNet):
+        self.tree_dsl: Optional[TreeDSL] = None
+        if isinstance(path_or_net, TreeDSL) or (
+            isinstance(path_or_net, str) and path_or_net.lower().endswith(".tdsl")
+        ):
+            self.tree_dsl = (
+                path_or_net
+                if isinstance(path_or_net, TreeDSL)
+                else load_tree_dsl(path_or_net)
+            )
+            self.decision_net = (
+                self.tree_dsl.fallback_net
+                if self.tree_dsl.fallback_net is not None
+                else load_decision_net_dsl(_default_dsl_path())
+            )
+            self.diff_net = DiffDSLNet(self.decision_net, device=device)
+        elif isinstance(path_or_net, DiffDSLNet):
             self.diff_net = path_or_net
             self.decision_net = path_or_net.to_decision_net()
         elif isinstance(path_or_net, DecisionNet):
@@ -618,7 +634,11 @@ class BeliefStateBidder:
         hand_feats = BridgeFeatures.extract_hand_features(hand)
         last_bid, x_ok, xx_ok = auction_legality_flags(hist_list, my_seat, dealer)
 
-        base_exp = self.diff_net.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+        base_exp = (
+            self.tree_dsl.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+            if self.tree_dsl is not None
+            else self.diff_net.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+        )
         base_call = parse_call(base_exp.call_str)
         if not self._is_legal(base_call, last_bid, x_ok, xx_ok):
             base_call = Call(CallType.PASS)
@@ -681,7 +701,11 @@ class BeliefStateBidder:
         call, exp = self.choose_call(hand, history, my_seat, dealer, vuln)
         base = exp.fallback_explanation
         if base is None:
-            base = self.diff_net.explain_hand(hand, history, my_seat, dealer, vuln)
+            base = (
+                self.tree_dsl.explain_hand(hand, history, my_seat, dealer, vuln)
+                if self.tree_dsl is not None
+                else self.diff_net.explain_hand(hand, history, my_seat, dealer, vuln)
+            )
         result = BidResultWithExplanation.from_explanation(base)
         result.bid = str(call)
         if exp.source != "dsl_fallback":

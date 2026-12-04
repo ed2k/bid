@@ -53,6 +53,32 @@ class BidResultWithExplanation:
             },
         )
 
+    @classmethod
+    def from_tree_explanation(cls, exp: Any) -> "BidResultWithExplanation":
+        """Build the same result shape from a `TreeBidExplanation`."""
+        conds = [str(c) for c in getattr(exp, "conditions", [])]
+        requires = " and ".join(conds)
+        fallback = str(getattr(exp, "source", "")) in ("dsl_fallback",
+                                                       "tree_default_pass")
+        rule_id = str(getattr(exp, "rule_id", "") or "")
+        priority = float(getattr(exp, "priority", 0.0) or 0.0)
+        means = ("FALLBACK_PASS" if fallback else
+                 "%s (priority %g)" % (rule_id, priority))
+        explanation = "%s :: %s" % (means, requires) if requires else means
+        return cls(
+            bid=str(getattr(exp, "call_str", "PASS")),
+            means=means,
+            requires=requires,
+            explanation=explanation,
+            rule_id=rule_id,
+            priority=priority,
+            fallback=fallback,
+            raw={"conditions": conds, "node": getattr(exp, "node_name", ""),
+                 "source": getattr(exp, "source", ""),
+                 "path": list(getattr(exp, "path_tokens", [])),
+                 "vetoed_calls": list(getattr(exp, "vetoed_calls", []))},
+        )
+
     def to_dict(self) -> Dict[str, Any]:
         """JSON-friendly view, parallel to `BidResult.raw` plus our metadata."""
         return {

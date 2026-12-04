@@ -206,8 +206,13 @@ class SeatApiEngine:
     """Stateless decision engine behind the HTTP endpoints."""
 
     def __init__(self, dsl: str = DEFAULT_DSL, use_bayes: bool = False):
-        from bid.diff_dsl_net import DiffDSLNet
-        self.diff = DiffDSLNet.from_dsl(dsl, device="cpu")
+        self.tree = None
+        if str(dsl).lower().endswith(".tdsl"):
+            from bid.tree_dsl import load_tree_dsl
+            self.tree = load_tree_dsl(dsl)
+        else:
+            from bid.diff_dsl_net import DiffDSLNet
+            self.diff = DiffDSLNet.from_dsl(dsl, device="cpu")
         self.use_bayes = use_bayes
         if use_bayes:
             from bid.bayesian_search import BayesianSingleDummyBidder
@@ -221,6 +226,17 @@ class SeatApiEngine:
         if self.use_bayes:
             result = self.bayes.bid_with_explanation(hand, list(calls), seat,
                                                       dealer, vuln)
+        elif self.tree is not None:
+            from bid.bid_result import BidResultWithExplanation
+            call, exp = self.tree.choose_call(hand, list(calls), seat, dealer, vuln)
+            result = BidResultWithExplanation.from_tree_explanation(exp)
+            return {
+                "bid": to_ctx([call]),
+                "alert": False,
+                "explanation": str(result.means)[:300],
+                "model": MODEL,
+                "candidates": [{"bid": to_ctx([call]), "score": 1.0}],
+            }
         else:
             result = self.diff.bid_with_explanation(hand, list(calls), seat,
                                                      dealer, vuln)

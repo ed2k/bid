@@ -51,7 +51,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src"))
 
 from bid.arena import BiddingArena                              # noqa: E402
-from bid.eval_vs_dds import (build_deals, load_decision_net_dsl,  # noqa: E402
+from bid.eval_vs_dds import (build_deals, load_bidding_system,  # noqa: E402
                              seed_board)
 from bid.scoring import diff_to_imps                            # noqa: E402
 
@@ -277,15 +277,18 @@ def main():
         from bid.epbot_adapter import BENPyTorchBidder
         a = BENPyTorchBidder.from_checkpoint(args.ben_weights, name="BEN-21GF")
     else:
-        a = load_decision_net_dsl(args.a)
+        a = load_bidding_system(args.a)
         a.name = os.path.splitext(os.path.basename(args.a))[0]
-    b = load_decision_net_dsl(args.b)
+    b = load_bidding_system(args.b)
     b.name = os.path.splitext(os.path.basename(args.b))[0]
     if args.bayes_b:
         from bid.bayesian_search import BayesianSingleDummyBidder
         from bid.decision_net import DecisionNet
+        from bid.tree_dsl import TreeDSL
+        if not isinstance(b, (DecisionNet, TreeDSL)):
+            raise SystemExit(f"--bayes-b does not support {type(b).__name__}")
         if args.opp_prior == "auto":
-            opp_model = a if isinstance(a, DecisionNet) else "auto"
+            opp_model = a if isinstance(a, (DecisionNet, TreeDSL)) else "auto"
         elif args.opp_prior == "brill":
             opp_model = os.path.join(SYSTEM_DIR, "brill_distilled.dsl") if os.path.exists(os.path.join(SYSTEM_DIR, "brill_distilled.dsl")) else None
         elif args.opp_prior == "ben":

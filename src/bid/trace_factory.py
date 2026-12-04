@@ -20,7 +20,7 @@ from bid.sampling import Deal, PartialState
 from bid.features import BridgeFeatures
 from bid.pidm import PIDMEngine
 
-from bid.eval_vs_dds import build_deals, load_decision_net_dsl, SYSTEM_DIR
+from bid.eval_vs_dds import build_deals, load_bidding_system, SYSTEM_DIR
 
 FEATURE_KEYS = ["hcp", "total_points", "spade_len", "heart_len",
                 "diamond_len", "club_len", "is_balanced", "is_opening",
@@ -101,10 +101,12 @@ def generate(net, engine, deals, seed, out_path):
                     break
                 feats = BridgeFeatures.extract_all(
                     deal.hands[curr], history, curr, deal.dealer, deal.vuln)
-                matched = [r for r in net.rules
-                           if r.matches(BridgeFeatures.extract_all(
-                               deal.hands[curr], history, curr,
-                               deal.dealer, deal.vuln))]
+                if hasattr(net, "matched_rules"):
+                    matched = net.matched_rules(
+                        deal.hands[curr], history, curr, deal.dealer, deal.vuln
+                    )
+                else:
+                    matched = [r for r in net.rules if r.matches(feats)]
                 candidates = net.actions(deal.hands[curr], history, curr,
                                          deal.dealer, deal.vuln)
                 call, values = engine.decide(ps, models)
@@ -156,7 +158,7 @@ def main():
     args = ap.parse_args()
 
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
-    net = load_decision_net_dsl(args.dsl)
+    net = load_bidding_system(args.dsl)
     engine = PIDMEngine()
 
     # generation is only valid against the exact rule set used

@@ -40,7 +40,7 @@ from bid.scoring import Vulnerability, score as compute_duplicate_score
 from bid.lin import LinParser, LinDeal, clean_alert
 from bid.system_identifier import BiddingSystemIdentifier, SystemIdentificationResult
 
-from bid.eval_vs_dds import build_deals, load_decision_net_dsl, SYSTEM_DIR, contract_string
+from bid.eval_vs_dds import build_deals, load_bidding_system, SYSTEM_DIR, contract_string
 
 EVAL_SEED = 1234
 
@@ -243,8 +243,8 @@ def main():
         if os.path.isfile(alt):
             dsl_path = alt
 
-    net = load_decision_net_dsl(dsl_path)
-    opp_net = (load_decision_net_dsl(args.opp_dsl) if args.opp_dsl else net)
+    net = load_bidding_system(dsl_path)
+    opp_net = (load_bidding_system(args.opp_dsl) if args.opp_dsl else net)
     models = {Seat.NORTH: net, Seat.SOUTH: net, Seat.EAST: opp_net, Seat.WEST: opp_net}
 
     engine = PIDMEngine(sampler=None, max_lookahead_depth=1)
@@ -282,8 +282,8 @@ def main():
             auto_dsl, reason = select_reference_dsl(sys_res, dsl_path)
             if auto_dsl != dsl_path:
                 dsl_path = auto_dsl
-                net = load_decision_net_dsl(dsl_path)
-                opp_net = (load_decision_net_dsl(args.opp_dsl) if args.opp_dsl else net)
+                net = load_bidding_system(dsl_path)
+                opp_net = (load_bidding_system(args.opp_dsl) if args.opp_dsl else net)
                 models = {Seat.NORTH: net, Seat.SOUTH: net, Seat.EAST: opp_net, Seat.WEST: opp_net}
             sys_note = f" [{reason}]"
 
@@ -329,17 +329,21 @@ def main():
                 deal.hands[curr], history, curr, deal.dealer, deal.vuln
             )
 
-            matched = []
-            for r in net.rules:
-                try:
-                    if r.matches(feats):
-                        matched.append(r)
-                except Exception:
-                    pass
+            if hasattr(net, "matched_rules"):
+                matched = net.matched_rules(deal.hands[curr], history, curr, deal.dealer, deal.vuln)
+            else:
+                matched = []
+                for r in net.rules:
+                    try:
+                        if r.matches(feats):
+                            matched.append(r)
+                    except Exception:
+                        pass
 
             matched_rule_names = sorted({r.rule_id for r in matched})
-            if net.wrapped_system is not None:
-                sys_rule = net.wrapped_system.get_bid(history, deal.hands[curr])
+            wrapped = getattr(net, "wrapped_system", None)
+            if wrapped is not None:
+                sys_rule = wrapped.get_bid(history, deal.hands[curr])
                 if sys_rule:
                     matched_rule_names.append(f"sys_{sys_rule.description or str(sys_rule.call)}")
 
@@ -476,13 +480,16 @@ def main():
             .BridgeFeatures.extract_all(deal.hands[curr], history, curr,
                                         deal.dealer, deal.vuln)
 
-        matched = []
-        for r in net.rules:
-            try:
-                if r.matches(feats):
-                    matched.append(r)
-            except Exception:
-                pass
+        if hasattr(net, "matched_rules"):
+            matched = net.matched_rules(deal.hands[curr], history, curr, deal.dealer, deal.vuln)
+        else:
+            matched = []
+            for r in net.rules:
+                try:
+                    if r.matches(feats):
+                        matched.append(r)
+                except Exception:
+                    pass
         candidates = net.actions(deal.hands[curr], history, curr,
                                  deal.dealer, deal.vuln)
 

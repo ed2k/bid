@@ -31,6 +31,8 @@ from bid.epbot_adapter import EPBotAdapter, hand_satisfies_rkcb
 from bid.opp_policy_nn import OpponentPolicyNet, extract_recent_calls
 from bid.single_dummy_nn import SingleDummyContractEvaluator
 from bid.eval_vs_dds import load_decision_net_dsl, parse_call
+from bid.tree_dsl import TreeDSL, load_tree_dsl
+from bid.tree_gpu import TensorTreeDecisionNet
 from bid.features import BridgeFeatures
 from bid.models import (
     Call,
@@ -87,7 +89,7 @@ class BayesianSingleDummyBidder:
 
     def __init__(
         self,
-        dsl_or_net: Union[str, DecisionNet, DiffDSLNet],
+        dsl_or_net: Union[str, DecisionNet, DiffDSLNet, TreeDSL],
         num_worlds: int = 20,
         pool_size: int = 240,
         min_imp_margin: float = 1.65,
@@ -95,7 +97,7 @@ class BayesianSingleDummyBidder:
         seed: int = 42,
         device: Union[str, torch.device] = "cpu",
         weights_path: Optional[str] = None,
-        opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]] = "auto",
+        opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet, TreeDSL]] = "auto",
         min_sample_quality: float = 0.18,
         adjust_x_trim_frac: float = 0.25,
         epbot_adapter: Optional[EPBotAdapter] = None,
@@ -112,7 +114,25 @@ class BayesianSingleDummyBidder:
         use_belief_rollouts: bool = False,
         belief_rollout_stage_b_only: bool = True,
     ):
-        if isinstance(dsl_or_net, DiffDSLNet):
+        repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.device = torch.device(device)
+        self.tree_dsl: Optional[TreeDSL] = None
+        if isinstance(dsl_or_net, TreeDSL) or (
+            isinstance(dsl_or_net, str) and dsl_or_net.lower().endswith(".tdsl")
+        ):
+            self.tree_dsl = (
+                dsl_or_net
+                if isinstance(dsl_or_net, TreeDSL)
+                else load_tree_dsl(dsl_or_net)
+            )
+            head_dsl_path = os.path.join(repo_dir, "system", "brill_jps_diff.dsl")
+            self.decision_net = (
+                self.tree_dsl.fallback_net
+                if self.tree_dsl.fallback_net is not None
+                else load_decision_net_dsl(head_dsl_path)
+            )
+            self.diff_net = DiffDSLNet(self.decision_net, device=device)
+        elif isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net
             self.decision_net = dsl_or_net.to_decision_net()
         elif isinstance(dsl_or_net, DecisionNet):
@@ -122,31 +142,42 @@ class BayesianSingleDummyBidder:
             self.decision_net = load_decision_net_dsl(dsl_or_net)
             self.diff_net = DiffDSLNet(self.decision_net, device=device)
 
-        if weights_path is None and isinstance(dsl_or_net, str) and "brill_jps_diff" in os.path.basename(dsl_or_net):
-            cand_w = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.abspath(dsl_or_net))),
-                "data",
-                "diff_dsl_jps.pt",
+        need_default_weights = (
+            weights_path is None
+            and (
+                self.tree_dsl is not None
+                or (isinstance(dsl_or_net, str) and "brill_jps_diff" in os.path.basename(dsl_or_net))
             )
-            if os.path.exists(cand_w):
+        )
+        if need_default_weights:
+            cand_w = (
+                os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(dsl_or_net))), "data", "diff_dsl_jps.pt")
+                if isinstance(dsl_or_net, str)
+                else ""
+            )
+            repo_w = os.path.join(repo_dir, "data", "diff_dsl_jps.pt")
+            if cand_w and os.path.exists(cand_w):
                 weights_path = cand_w
-            else:
-                repo_w = os.path.join(
-                    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                    "data",
-                    "diff_dsl_jps.pt",
-                )
-                if os.path.exists(repo_w):
-                    weights_path = repo_w
+            elif os.path.exists(repo_w):
+                weights_path = repo_w
         if weights_path:
             self.diff_net.load_weights_if_available(weights_path)
 
-        self.name = f"{self.diff_net.name}_bayes_sd"
-        self.device = torch.device(device)
+        base_name = self.tree_dsl.name if self.tree_dsl is not None else self.diff_net.name
+        self.name = f"{base_name}_bayes_sd"
         self.t_net = self.diff_net.to_tensor_decision_net()
-        self.opp_t_net: Optional[ga.TensorDecisionNet] = None
-        self.opp_t_nets: List[ga.TensorDecisionNet] = []
-        self._active_opp_t_net: Optional[ga.TensorDecisionNet] = None
+        self.tree_t_net: Optional[TensorTreeDecisionNet] = (
+            TensorTreeDecisionNet(
+                self.tree_dsl,
+                device=self.device,
+                fallback_t_net=(self.t_net if self.tree_dsl.fallback_net is not None else None),
+            )
+            if self.tree_dsl is not None
+            else None
+        )
+        self.opp_t_net: Optional[Union[ga.TensorDecisionNet, TensorTreeDecisionNet]] = None
+        self.opp_t_nets: List[Union[ga.TensorDecisionNet, TensorTreeDecisionNet]] = []
+        self._active_opp_t_net: Optional[Union[ga.TensorDecisionNet, TensorTreeDecisionNet]] = None
         self._opp_mode: Optional[str] = None
         self._active_opp_style: int = 0
         self.use_comp_constraints = bool(use_comp_constraints)
@@ -159,12 +190,14 @@ class BayesianSingleDummyBidder:
         self.use_belief_rollouts = bool(use_belief_rollouts)
         self.belief_rollout_stage_b_only = bool(belief_rollout_stage_b_only)
         self.belief_bidder: Optional[BeliefStateBidder] = (
-            BeliefStateBidder(self.diff_net, rule_flags=belief_rule_flags)
+            BeliefStateBidder(
+                self.tree_dsl if self.tree_dsl is not None else self.diff_net,
+                rule_flags=belief_rule_flags,
+            )
             if self.use_belief_bidder
             else None
         )
         self.set_opponent(opp_dsl_or_net)
-        repo_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.comp_constraints: Dict[str, Dict[str, Any]] = {}
         if self.use_comp_constraints:
             cand_cc = os.path.join(repo_dir, "system", "brill_comp_constraints.json")
@@ -198,7 +231,7 @@ class BayesianSingleDummyBidder:
         self.base_seed = int(seed)
         self.last_explanation: Optional[BidExplanation] = None
 
-    def set_opponent(self, opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet]]) -> None:
+    def set_opponent(self, opp_dsl_or_net: Optional[Union[str, DecisionNet, DiffDSLNet, TreeDSL]]) -> None:
         """Configure opponent prior policy (or `'auto'` multi-opponent pool) for LHO/RHO replay & rollouts."""
         self.opp_t_nets = []
         self._opp_mode = None
@@ -213,6 +246,21 @@ class BayesianSingleDummyBidder:
                     net = load_decision_net_dsl(p)
                     self.opp_t_nets.append(ga.TensorDecisionNet(net, device=self.device))
             self.opp_t_net = self.opp_t_nets[0] if self.opp_t_nets else None
+        elif isinstance(opp_dsl_or_net, TreeDSL) or (
+            isinstance(opp_dsl_or_net, str) and opp_dsl_or_net.lower().endswith(".tdsl")
+        ):
+            if isinstance(opp_dsl_or_net, str):
+                bname = os.path.basename(opp_dsl_or_net).lower()
+                if "brill" in bname:
+                    self._opp_mode = "brill"
+                elif "ben" in bname:
+                    self._opp_mode = "ben"
+                opp_tree = load_tree_dsl(opp_dsl_or_net)
+            else:
+                opp_tree = opp_dsl_or_net
+            t_o = TensorTreeDecisionNet(opp_tree, device=self.device)
+            self.opp_t_nets = [t_o]
+            self.opp_t_net = t_o
         elif isinstance(opp_dsl_or_net, DiffDSLNet):
             t_o = opp_dsl_or_net.to_tensor_decision_net()
             self.opp_t_nets = [t_o]
@@ -394,6 +442,33 @@ class BayesianSingleDummyBidder:
 
         return buckets[0], buckets[1], buckets[2]
 
+    @staticmethod
+    def _eval_tensor_policy(
+        policy: Union[ga.TensorDecisionNet, TensorTreeDecisionNet],
+        node_t: Optional[torch.Tensor],
+        X: torch.Tensor,
+        lmask: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        if isinstance(policy, TensorTreeDecisionNet):
+            assert node_t is not None
+            return policy.call_scores(X, node_t, lmask)
+        return policy.call_scores(X, lmask)
+
+    def _self_policy(self) -> Union[ga.TensorDecisionNet, TensorTreeDecisionNet]:
+        return self.tree_t_net if self.tree_t_net is not None else self.t_net
+
+    @staticmethod
+    def _step_policy_node(
+        policy: Optional[Union[ga.TensorDecisionNet, TensorTreeDecisionNet]],
+        node_t: Optional[torch.Tensor],
+        calls: torch.Tensor,
+        active: Optional[torch.Tensor] = None,
+    ) -> Optional[torch.Tensor]:
+        if not isinstance(policy, TensorTreeDecisionNet) or node_t is None:
+            return None
+        nxt = policy.step_nodes(node_t, calls)
+        return torch.where(active, nxt, node_t) if active is not None else nxt
+
     def _sample_consistent_worlds(
         self,
         my_seat: Seat,
@@ -560,6 +635,21 @@ class BayesianSingleDummyBidder:
         }
         nn_nonpass: Dict[int, float] = {s_id: 0.0 for s_id in nn_styles}
 
+        self_policy = self._self_policy()
+        self_node = (
+            torch.full((len(shortlist),), self_policy.root_idx, dtype=torch.long, device=self.device)
+            if isinstance(self_policy, TensorTreeDecisionNet)
+            else None
+        )
+        opp_nodes: List[Optional[torch.Tensor]] = [
+            (
+                torch.full((len(shortlist),), m.root_idx, dtype=torch.long, device=self.device)
+                if isinstance(m, TensorTreeDecisionNet)
+                else None
+            )
+            for m in cand_opp_nets
+        ]
+
         for actual_call in history[:MAX_AUCTION_CALLS]:
             X_t, seat_t = env.build_features()
             lmask_t = env.legal_mask(seat_t)
@@ -568,7 +658,7 @@ class BayesianSingleDummyBidder:
             if turn_s != my_seat.value:
                 is_partner_turn = turn_s == my_seat.partner.value
                 if is_partner_turn:
-                    cand_mask, best_c = self.t_net.call_scores(X_t, lmask_t)
+                    cand_mask, best_c = self._eval_tensor_policy(self_policy, self_node, X_t, lmask_t)
                     step_hit = torch.where(
                         best_c == act_code,
                         torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
@@ -579,7 +669,7 @@ class BayesianSingleDummyBidder:
                 else:
                     opp_turns += 1
                     if n_opp_models == 0:
-                        cand_mask, best_c = self.t_net.call_scores(X_t, lmask_t)
+                        cand_mask, best_c = self._eval_tensor_policy(self_policy, self_node, X_t, lmask_t)
                         step_hit = torch.where(
                             best_c == act_code,
                             torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
@@ -588,7 +678,7 @@ class BayesianSingleDummyBidder:
                         opp_hits_list[0] = opp_hits_list[0] + step_hit
                     else:
                         for m_i, opp_net_m in enumerate(cand_opp_nets):
-                            cand_mask, best_c = opp_net_m.call_scores(X_t, lmask_t)
+                            cand_mask, best_c = self._eval_tensor_policy(opp_net_m, opp_nodes[m_i], X_t, lmask_t)
                             step_hit = torch.where(
                                 best_c == act_code,
                                 torch.ones(len(shortlist), dtype=torch.float32, device=self.device),
@@ -606,6 +696,9 @@ class BayesianSingleDummyBidder:
                             if act_code != ga.IDX_PASS:
                                 nn_nonpass[s_id] += float(nn_step.mean().item())
             step_c = torch.full((len(shortlist),), act_code, dtype=torch.long, device=self.device)
+            self_node = self._step_policy_node(self_policy, self_node, step_c)
+            for m_i, opp_net_m in enumerate(cand_opp_nets):
+                opp_nodes[m_i] = self._step_policy_node(opp_net_m, opp_nodes[m_i], step_c)
             env.step(step_c)
 
         if n_opp_models > 1:
@@ -800,7 +893,8 @@ class BayesianSingleDummyBidder:
         if not is_open and not partner_forcing:
             _add("PASS")
 
-        for c_obj in self.decision_net.actions(hand, list(history), my_seat, dealer, vuln)[:3]:
+        action_policy = self.tree_dsl if self.tree_dsl is not None else self.decision_net
+        for c_obj in action_policy.actions(hand, list(history), my_seat, dealer, vuln)[:3]:
             if c_obj == Call(CallType.PASS) and partner_forcing:
                 continue
             if _is_creeping_rescue(c_obj):
@@ -986,6 +1080,7 @@ class BayesianSingleDummyBidder:
         """Roll out `eval_cands` across `worlds_k` and score with SD, DD, or 50/50 hybrid."""
         K = bundle_k.num_boards
         my_side_is_ns = (my_seat.value % 2) == 0
+        self_policy = self._self_policy()
         apply_belief_rollout = (
             self.use_belief_rollouts
             and self.belief_bidder is not None
@@ -996,11 +1091,27 @@ class BayesianSingleDummyBidder:
         for cand_call in eval_cands:
             env = ga.BatchedAuctionEnv(bundle_k)
             env.passes_since_last_np = torch.zeros(K, dtype=torch.long, device=self.device)
+            cand_node = (
+                torch.full((K,), self_policy.root_idx, dtype=torch.long, device=self.device)
+                if isinstance(self_policy, TensorTreeDecisionNet)
+                else None
+            )
+            opp_node = (
+                torch.full((K,), opp_policy.root_idx, dtype=torch.long, device=self.device)
+                if isinstance(opp_policy, TensorTreeDecisionNet)
+                else None
+            )
             for past_c in history[: MAX_AUCTION_CALLS - 1]:
                 c_code = ga.CALL_TO_IDX.get(str(past_c), ga.IDX_PASS)
-                env.step(torch.full((K,), c_code, dtype=torch.long, device=self.device))
+                step_t = torch.full((K,), c_code, dtype=torch.long, device=self.device)
+                cand_node = self._step_policy_node(self_policy, cand_node, step_t)
+                opp_node = self._step_policy_node(opp_policy, opp_node, step_t)
+                env.step(step_t)
             cand_code = ga.CALL_TO_IDX.get(str(cand_call), ga.IDX_PASS)
-            env.step(torch.full((K,), cand_code, dtype=torch.long, device=self.device))
+            cand_t = torch.full((K,), cand_code, dtype=torch.long, device=self.device)
+            cand_node = self._step_policy_node(self_policy, cand_node, cand_t)
+            opp_node = self._step_policy_node(opp_policy, opp_node, cand_t)
+            env.step(cand_t)
             world_hists: Optional[List[List[Call]]] = (
                 [list(history[: MAX_AUCTION_CALLS - 1]) + [cand_call] for _ in range(K)]
                 if apply_belief_rollout
@@ -1020,11 +1131,11 @@ class BayesianSingleDummyBidder:
                             X_r, lmask_r, rc_r, style_id=self._active_opp_style
                         )
                     elif opp_policy is not None:
-                        _, next_calls = opp_policy.call_scores(X_r, lmask_r)
+                        _, next_calls = self._eval_tensor_policy(opp_policy, opp_node, X_r, lmask_r)
                     else:
-                        _, next_calls = self.t_net.call_scores(X_r, lmask_r)
+                        _, next_calls = self._eval_tensor_policy(self_policy, cand_node, X_r, lmask_r)
                 else:
-                    _, next_calls = self.t_net.call_scores(X_r, lmask_r)
+                    _, next_calls = self._eval_tensor_policy(self_policy, cand_node, X_r, lmask_r)
                     if world_hists is not None and self.belief_bidder is not None:
                         done_flags = env.done.tolist()
                         next_codes = next_calls.tolist()
@@ -1051,6 +1162,9 @@ class BayesianSingleDummyBidder:
                     for w_i in range(K):
                         if not done_flags[w_i]:
                             world_hists[w_i].append(parse_call(ga.CALL_NAMES[int(step_codes[w_i])]))
+                active = ~env.done
+                cand_node = self._step_policy_node(self_policy, cand_node, next_calls, active=active)
+                opp_node = self._step_policy_node(opp_policy, opp_node, next_calls, active=active)
                 env.step(next_calls)
 
             if use_sd and self.sd_evaluator is not None:
@@ -1109,7 +1223,11 @@ class BayesianSingleDummyBidder:
                 self.last_explanation = exp
                 return b_call, exp
         else:
-            base_exp = self.diff_net.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+            base_exp = (
+                self.tree_dsl.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+                if self.tree_dsl is not None
+                else self.diff_net.explain_hand(hand, hist_list, my_seat, dealer, vuln)
+            )
 
         feats = BridgeFeatures.extract_all(hand, hist_list, my_seat, dealer, vuln)
         cands, should_search = self._generate_candidates(

@@ -114,6 +114,19 @@ class ResolvedCallClassifier:
         return self.call
 
 
+def load_bidding_system(path: str):
+    """Load a bidding system from either a flat `.dsl` or a tree `.tdsl`."""
+    path = str(path)
+    if path.lower().endswith(".tdsl"):
+        from bid.tree_dsl import load_tree_dsl
+        sys_net = load_tree_dsl(path)
+        sys_net.name = os.path.splitext(os.path.basename(path))[0]
+        return sys_net
+    sys_net = load_decision_net_dsl(path)
+    sys_net.name = os.path.splitext(os.path.basename(path))[0]
+    return sys_net
+
+
 def load_decision_net_dsl(path: str) -> DecisionNet:
     """Loads both exported formats:
     one-line:  RULE <id> PRIORITY <n> ACTION <call> WHEN c1, c2, ...
