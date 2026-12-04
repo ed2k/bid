@@ -112,6 +112,7 @@ _STRAIN_CODED_FEATURES = {
     "shortest_suit",
     "agreed_trump",
     "effective_trump",
+    "last_bid_strain",
     "partner_last_bid_strain",
     "current_contract_strain",
     "opening_strain",
