@@ -327,6 +327,33 @@ intent module correcting base-DSL RKCB answers:
 The 9+ fit probe also fired on the fresh set.  The gate therefore **passes**
 (≥20 IMP and non-zero slam firing).
 
+### Independent rerun and attribution
+
+A second unseen gate on `90101 / 90102 / 90103` scored **+36 IMP over 144
+boards** (`90101 +25`, `90102 +13`, `90103 −2`; mean +0.250, t +1.41), so the
+improvement replicates.  Running the arms separately on both gates gives:
+
+| gate | all five flags | slam flags only | `core_suit_1_resp` only |
+|---|---:|---:|---:|
+| `80101-80103` | +28 | +21 | +7 |
+| `90101-90103` | +36 | 0 | +36 |
+| **combined (288)** | **+64** | **+21** | **+43** |
+
+Both components contribute and the arms are additive.  The slam flags carry
+the quantitative-`4NT` wins on the first gate; on the second gate neither side
+made a slam call and the whole gain is response improvements:
+
+- `90101/2` — control `1S-2D-2S-3NT` −100; candidate `1S-1NT-2H-4H` +420
+  (**+11 IMP**).
+- `90102/14` — control `1D-2D-3NT` −200; candidate `1D-1S-3S-4S` +650
+  (**+13 IMP**).
+
+The slam layer is therefore real but still seed-dependent; the larger and
+more general win is `core_suit_1_resp`.  That module is the strongest lever
+found so far (+43 over 288 unseen boards) and is the natural candidate to
+promote to default-on in a separate change, with the slam flags kept additive
+behind their own gate.
+
 Replay status on the observed big-loss boards (candidate side):
 
 - `44256/37` — still `1NT-P-3NT-P-P-P`: the base NT response never shows the
