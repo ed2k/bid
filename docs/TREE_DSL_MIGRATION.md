@@ -32,29 +32,29 @@ Status of the prefix-tree bidding engine (`TreeDSL` / `.tdsl`) and migration fro
 
 ## `system/brill_jps_diff.tdsl` Migration Progress
 
-Expanded [`system/brill_jps_diff.tdsl`](file:///Users/admin/Documents/GitHub/bid/system/brill_jps_diff.tdsl) from its initial starter (`58` nodes / `159` rules) to **`392` nodes, `1275` rules** (`149` compiled GPU atoms, `0` lint issues / `0` warnings):
-- **Uncontested openings & responses**: Full 3-round uncontested `1S`, `1H`, `1D`, `1C` subtrees plus `1NT`/`2NT`/`2C` and shared `NODE`s (`r3_op_1nt`, `r3_op_2nt_18`, `r3_1m_rebid_2x`, `r3_1m_rebid_3x`, `r3_over_reverse`), Weak `2D/2H/2S`, and `3H/3S` responses.
+Expanded [`system/brill_jps_diff.tdsl`](file:///Users/admin/Documents/GitHub/bid/system/brill_jps_diff.tdsl) from its initial starter (`58` nodes / `159` rules) and incorporated the expanded competitive/response continuations from `../bridge/web/assets/systems/brill_jps_diff.tdsl` (with the dead `adv_mich_hs` alias removed) to **`679` nodes, `1828` rules** (`176` compiled GPU atoms, `0` lint issues / `0` warnings):
+- **Uncontested openings & responses**: Full 3-round uncontested `1S`, `1H`, `1D`, `1C` subtrees plus `1NT`/`2NT`/`2C` and shared `NODE`s (`r3_op_1nt`, `r3_op_2nt_18`, `r3_1m_1h_1s`, `r3_1m_rebid_2x`, `r3_1m_rebid_3x`, `r3_over_reverse`, `op_accept_3h`, `op_accept_3s`, `op_after_3m_3nt`), Weak `2D/2H/2S` (including `resp_w2h_comp` / `resp_w2s_comp`), and `3H/3S` responses.
 - **Direct-seat overcalls (`1S`, `1H`, `1D`, `1C`, `1NT`, `2D/2H/2S/3H/3S`)**: `1NT`, Michaels, Unusual `2NT`, takeout/power `X`, 1- and 2-level suit overcalls (`5+` / `6+` suits with LTC / honor guards), weak jump overcalls (`6+` / `7+` cards, `5–10` HCP), and natural overcalls / doubles over opponent `1NT` (`COMP_1NT_*`).
-- **Advancer subtrees (shared DAG `NODE`s)**: Systems-on over partner `1NT` overcall (`adv_over_1nt`), takeout `X` advancer over `1`-level and preempt openings (`adv_tko_vs_1s/1h/1d/1c/2d/2h/2s/3h/3s`), Michaels / Unusual `2NT` advancer (`adv_u2nt_cd`, `adv_mich_hs`), simple suit overcall advancer + overcaller rebids (`adv_over_1s_oc/1h_oc/1d_oc/2c_oc/2d_oc/2h_oc`, `adv_wjo_2s/2h`).
+- **Advancer subtrees (shared DAG `NODE`s)**: Systems-on over partner `1NT` overcall (`adv_over_1nt`) and balancing `1NT` (`adv_over_bal_1nt`), takeout `X` advancer over `1`-level and preempt openings (`adv_tko_vs_1s/1h/1d/1c/2d/2h/2s/3h/3s`), Michaels / Unusual `2NT` advancer (`adv_u2nt_cd`, `adv_mich_hs_adv`), simple suit overcall advancer + overcaller rebids (`adv_over_1s_oc/1h_oc/1d_oc/2c_oc/2d_oc/2h_oc`, `adv_wjo_2s/2h`).
 - **Responder vs interference subtrees**: Responses over `X` (Jordan `2NT` + opener continuations, `XX`, preemptive/competitive raises, free 1-level majors), over 1-/2-/3-level overcalls (negative `X` + opener rebids, competitive/limit/game raises + opener 9-fit jumps, free new suits, NT stoppers), and over `1NT` interference (`X` systems-on, `2C` stolen-bid `X`/transfers, `2D/2H/2S` competitive `X` + natural/GF bids + advancer raises).
 - **Balancing seat & opener reopening**: Shared 4th-seat balancing nodes after `1X - PASS - PASS` (`bal_vs_1s/1h/1d/1c/1nt`) plus opener reopening rebids after `1H/1S - 2C/2D - PASS - PASS` (`bal_open_1s`, `bal_open_1h`, plus `1H - 2C - PASS - PASS` 5-5 `2D`).
-- **GPU literal compliance & selective fallback**: All RHS comparisons use numeric/boolean literals. Marginal contested decisions that do not match a positive rule in `.tdsl` fall through cleanly to `FALLBACK system/brill_jps_diff.dsl` (`0` regression vs JPS-tuned `BD_later_cont_*` rules).
+- **GPU literal compliance & selective fallback**: All RHS comparisons use numeric/boolean literals. Marginal contested decisions that do not match a positive rule in `.tdsl` fall through cleanly to `FALLBACK system/brill_jps_diff.dsl`.
 
 ### Coverage & Tuning Benchmark (`35607`, `15332`, `83587` — `144` boards vs `remote_brill`)
 | System | Brill IMP (`144` bds) | Cont / Uncont | Seed Breakdown | Paired Delta vs `det` Baseline (`+262`) | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `brill_jps_diff.tdsl` (raw) | **`+178`** (`17.2s`) | `+119` / `+59` | `35607: 26, 15332: 42, 83587: 110` | **`-84` IMP** | `tree_rule`: `540/1359` (`39.7%`), `fallback`: `819/1359` (`60.3%`) |
-| `BeliefState(brill_jps_diff.tdsl)` | **`+57`** (`10.6s`) | `+30` / `+27` | `35607: -16, 15332: 20, 83587: 53` | **`-205` IMP** | Contextual guards + native contested subtrees |
+| `brill_jps_diff.tdsl` (raw) | **`+160`** (`60.6s`) | `+112` / `+48` | `35607: 32, 15332: 31, 83587: 97` | **`-102` IMP** | `tree_rule`: `546/1368` (`39.9%`), `fallback`: `822/1368` (`60.1%`) |
+| `BeliefState(brill_jps_diff.tdsl)` | **`+70`** (`34.3s`) | `+49` / `+21` | `35607: 16, 15332: 14, 83587: 40` | **`-192` IMP** | Contextual guards + native contested subtrees |
 
 ---
 
 ## Verification Status
 - **Linter**: `lint_file("system/brill_jps_diff.tdsl")` -> `0 issue(s), 0 warning(s)`
-- **Unit tests**: `tests/test_tree_dsl.py`, `tests/test_bid_result.py`, `tests/test_seat_api.py`, `tests/test_lint_dsl.py` -> `25 tests in 61.511s — OK`
-- **GPU compilation & CPU parity**: `TensorTreeDecisionNet(load_tree_dsl("system/brill_jps_diff.tdsl"))` (`149` atoms) + bit-for-bit parity check passed (`test_exact_bit_for_bit_cpu_vs_gpu_parity`).
+- **Unit tests**: `tests/test_tree_dsl.py`, `tests/test_bid_result.py`, `tests/test_seat_api.py`, `tests/test_lint_dsl.py` -> `25 tests in 151.446s — OK`
+- **GPU compilation & CPU parity**: `TensorTreeDecisionNet(load_tree_dsl("system/brill_jps_diff.tdsl"))` (`176` atoms) + bit-for-bit parity check passed (`test_exact_bit_for_bit_cpu_vs_gpu_parity`).
 
 ---
 
 ## Next / Remaining Work
-1. Migrate deeper round-3+ contested sequences (e.g. `4th`-seat competitive continuations after uncontested `1S - PASS - 1NT`, 4+/5-level competitive sacrifices, and RKCB follow-ups) currently handled by the `60.3%` `brill_jps_diff.dsl` fallback (`BD_later_cont_*` / `P1_*` / `P2_*`).
+1. Migrate deeper round-3+ contested sequences currently handled by the `60.1%` `brill_jps_diff.dsl` fallback (`BD_later_cont_*` / `P1_*` / `P2_*`).
 2. Evaluate `BayesianSingleDummyBidder("system/brill_jps_diff.tdsl", ...)` on tuning and held-out validation blocks.
