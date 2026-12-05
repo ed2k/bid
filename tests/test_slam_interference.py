@@ -18,6 +18,7 @@ from bid.belief_modules import (
     decide_quantitative_4nt,
     decide_slam_rkcb,
     decide_slam_veto,
+    decide_strong_2c,
 )
 from bid.belief_state import AuctionBeliefState
 from bid.conventions_fsm import (
@@ -397,6 +398,69 @@ class TestQuantitative4Nt(unittest.TestCase):
             ("1S", "PASS", "3S", "PASS", "4NT", "PASS"),
             Seat.SOUTH,
         )
+        self.assertIsNone(res)
+
+
+class TestSlamProbeThreshold(unittest.TestCase):
+    """The 9+ fit probe must not ask with a weak trump suit."""
+
+    def _run(self, hand_text, tokens, my_seat):
+        hist = _calls(*tokens)
+        state = AuctionBeliefState.from_auction(hist, dealer=Seat.NORTH)
+        hand = Hand.from_string(hand_text)
+        feats = BridgeFeatures.extract_all(hand, hist, my_seat, Seat.NORTH, 0)
+        view = state.for_seat(my_seat)
+        last_bid = next(c for c in reversed(hist) if c.type == CallType.BID)
+        return decide_slam_rkcb(
+            hand, feats, state, view, hist, my_seat, Seat.NORTH,
+            last_bid, False, False, _pass(),
+        )
+
+    def test_probes_with_four_keycards_and_nine_card_fit(self):
+        # 1S-3S: 17 HCP, six spades and four keycards; 6S/7S are cold.
+        res = self._run(
+            "SAKQ976 HA4 DA76 C53",
+            ("1S", "PASS", "3S", "PASS"),
+            Seat.NORTH,
+        )
+        self.assertIsNotNone(res)
+        call, rid, _ = res
+        self.assertEqual(rid, "BS_SLAM_RKCB_ASK")
+        self.assertEqual(call, Call(CallType.BID, 4, Strain.NT))
+
+    def test_does_not_probe_with_one_keycard(self):
+        # 1H-3H: 16 HCP but only one keycard; 4NT would get the pair too high.
+        res = self._run(
+            "SKQJ HJT643 DAKQJ C2",
+            ("1H", "PASS", "3H", "PASS"),
+            Seat.NORTH,
+        )
+        self.assertIsNone(res)
+
+
+class TestStrong2cQuantitative(unittest.TestCase):
+    """2C-2NT-3NT should not be passed out with 32 combined HCP."""
+
+    def _run(self, hand_text):
+        hist = _calls("2C", "PASS", "2NT", "PASS", "3NT", "PASS")
+        state = AuctionBeliefState.from_auction(hist, dealer=Seat.NORTH)
+        hand = Hand.from_string(hand_text)
+        feats = BridgeFeatures.extract_all(hand, hist, Seat.SOUTH, Seat.NORTH, 0)
+        view = state.for_seat(Seat.SOUTH)
+        return decide_strong_2c(
+            hand, feats, state, view, hist, Seat.SOUTH,
+            Call(CallType.BID, 3, Strain.NT), False, False,
+        )
+
+    def test_responder_invites_over_3nt_with_maximum(self):
+        res = self._run("SK74 HKT3 DA972 C632")
+        self.assertIsNotNone(res)
+        call, rid, _ = res
+        self.assertEqual(rid, "BS_2C_2NT_3NT_4NT")
+        self.assertEqual(call, Call(CallType.BID, 4, Strain.NT))
+
+    def test_responder_passes_with_minimum(self):
+        res = self._run("SJ74 HQ73 DQ972 C632")
         self.assertIsNone(res)
 
 

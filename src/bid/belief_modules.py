@@ -1489,10 +1489,12 @@ def decide_slam_rkcb(
     # 27, yet 6M/7M can be cold with 9 trumps and four controls.
     comb_lo = int(hand.hcp) + int(partner.hcp_lo)
     fit_len = _suit_len(hand, tr) + int(partner.min_len[tr]) if tr is not None else 0
+    my_kc = _keycards(Suit(tr))[0] if tr is not None else 0
     slam_worthy = comb_lo >= 31 or (
         fit_len >= 9
         and int(hand.hcp) >= 16
         and int(hand.controls) >= 4
+        and my_kc >= 3
         and _suit_len(hand, tr) >= 5
         and int(partner.hcp_lo) >= 10
     )

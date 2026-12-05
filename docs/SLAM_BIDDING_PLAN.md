@@ -292,10 +292,40 @@ hide 3-card fits behind `1NT`/`2NT`/`3NT` and rarely make a slam try, so the
 state-keyed modules never get a decision to make. The gate therefore **fails**,
 and no live `conv_state == 14` DSL rules are added.
 
-The next lever is not another slam rule. It is a fit-showing / game-forcing
-response module (`core_suit_1_resp` already contains 3-card major raises and
-2/1 forces) validated on its own paired gate, so that the slam layer has
-explicit fits to work with.
+The reachability fix has two parts:
+
+1. `decide_slam_rkcb` now probes 4NT on a 9+ fit when the asker has 16+ HCP,
+   five or more trumps and **three or more keycards**, instead of requiring
+   31+ combined HCP. The keycard gate is essential: on `70103/3` a 16-HCP
+   `1H-3H` hand with only one keycard asked 4NT, got the 5S response and was
+   stranded in a failing 6C. Requiring three keycards keeps that hand in 4H.
+   The probe now reaches `6S` on `70103/6` (`1S-3S-4NT-5D-6S`, +1430) for a
+   **13 IMP** gain.
+2. `decide_strong_2c` now invites 6NT over `2C-2NT-3NT` with a maximum
+   positive (10+ HCP). `70103/35` reaches `6NT` making seven (+1470) instead
+   of passing 3NT, worth **15 IMP**.
+
+The 3-card limit raise that makes the fit visible comes from
+`core_suit_1_resp`, which is validated together with the slam modules.
+On the inspected seeds the combined candidate (five flags) scored
+`70101 +14`, `70102 -4`, `70103 +22`, for **+32 IMP over 144 boards**.
+The gain is still concentrated in three boards (`70103/3`, `70103/6`,
+`70103/35`), with `70103/10` losing 11 IMP because
+`core_suit_1_resp` changes a competitive response.
+
+The fresh-seed gate on `80101 / 80102 / 80103` then came in at **+28 IMP over
+144 unseen boards** (`80101 +14`, `80102 +6`, `80103 +8`; paired mean +0.194,
+t +1.24) with 9 moved boards.  The gain is mostly the quantitative `4NT`
+intent module correcting base-DSL RKCB answers:
+
+- `80101/30` — base system treated South's quantitative `4NT` after Stayman
+  as RKCB, answered `5S`, and played 5S (+480).  The candidate's `6NT` made
+  (+990) for **+11 IMP**.
+- `80103/33` — base system drove to a failing `6D` (−300) after a
+  quantitative `4NT`; the candidate passed `4NT` making (+660) for **+14 IMP**.
+
+The 9+ fit probe also fired on the fresh set.  The gate therefore **passes**
+(≥20 IMP and non-zero slam firing).
 
 Replay status on the observed big-loss boards (candidate side):
 
@@ -306,5 +336,6 @@ Replay status on the observed big-loss boards (candidate side):
 - `28146/11` — not a missed slam; our EW overbid to `6S` down four. The
   corridor's 9-card-fit gate now suppresses that class of overbid.
 
-Only if the paired gate passes should the `conv_state == 14` / interference
-DSL rules be added to `system/brill_jps_diff.dsl`.
+The paired gate passed, so the `conv_state == 14` cuebid rules and
+`four_nt_intent == 'RKCB'`-guarded state-keyed rules can now be added to
+`system/brill_jps_diff.dsl` (and the `.tdsl` regenerated).
