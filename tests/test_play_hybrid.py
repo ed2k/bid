@@ -1,10 +1,11 @@
 """Tests for the hybrid (likelihood-weighted PIMC) play chooser."""
 
 import unittest
+from unittest import mock
 
 from bid.dds import DDSolver
 from bid.eval_vs_dds import build_deals
-from bid.models import Call, CallType, Card, Rank, Seat, Strain, Suit
+from bid.models import Call, CallType, Card, Hand, Rank, Seat, Strain, Suit
 from bid.play_hybrid import (PlayContext, assign_seats, auction_log_likelihood,
                              choose_card, choose_lead, completed_tricks,
                              hand_metrics, legal_cards_to_play,
@@ -221,6 +222,64 @@ class TestDdsBackedPlay(unittest.TestCase):
         b = choose_lead(ctx, num_worlds=2, seed=17)
         self.assertEqual(a.card, b.card)
         self.assertEqual(a.per_card.keys(), b.per_card.keys())
+
+    def test_solve_board_cards_expands_touching_equals(self):
+        hands = {
+            Seat.NORTH: Hand.from_string("SAKQJ HAKQ DAKQ C432").cards,
+            Seat.EAST: Hand.from_string("S987 H987 D987 C9876").cards,
+            Seat.SOUTH: Hand.from_string("S654 H654 D654 CAKQJ").cards,
+            Seat.WEST: Hand.from_string("ST32 HJT32 DJT32 CT5").cards,
+        }
+        scores = DDSolver.solve_board_cards(
+            hands, DDSolver.strain_to_dds_index(Strain.NT), Seat.NORTH.value, []
+        )
+        if scores is None:
+            self.skipTest("libdds SolveBoardPBN unavailable")
+        returned = {Card(Suit(3 - s), Rank(r)) for s, r, _ in scores}
+        self.assertEqual(returned, set(hands[Seat.NORTH]))
+
+        ctx = PlayContext(
+            known_hands=hands, to_play=Seat.NORTH, level=1,
+            strain=Strain.NT, declarer=Seat.SOUTH,
+        )
+        res = choose_lead(ctx, num_worlds=1, seed=1)
+        self.assertIsNotNone(res)
+        self.assertEqual(set(res.per_card.keys()), set(hands[Seat.NORTH]))
+
+    def test_defensive_tie_breaker_minimizes_declarer_tricks(self):
+        # Construct two legal defensive choices in West (SA, S2) with identical
+        # expected_score (= 0.0) across two weighted 1NT-VUL worlds (weights 10, 9):
+        #   - S2: 7 tricks (-90) & 6 tricks (+100)  -> avg score 0.0, avg tricks 6.526
+        #   - SA: 10 tricks (-180) & 5 tricks (+200) -> avg score 0.0, avg tricks 7.632
+        # Defense must prefer S2 (fewer declarer tricks) on the score tie.
+        w_cards = make_hand([
+            "SA", "S2", "HK", "HQ", "H2", "DK", "DQ", "D2", "CK", "CQ", "C5", "C4", "C3"
+        ])
+        world = {
+            Seat.WEST: list(w_cards),
+            Seat.NORTH: make_hand(["S9", "S8", "S7", "HJ", "H9", "H8", "DJ", "D9", "D8", "CJ", "C9", "C8", "C7"]),
+            Seat.EAST: make_hand(["SK", "SQ", "ST", "HT", "H7", "H6", "DT", "D7", "D6", "CT", "C6", "C2", "S6"]),
+            Seat.SOUTH: make_hand(["SJ", "S5", "S4", "S3", "HA", "H5", "H4", "H3", "DA", "D5", "D4", "D3", "CA"]),
+        }
+        ctx = PlayContext(
+            known_hands={Seat.WEST: list(w_cards)},
+            to_play=Seat.WEST, level=1, strain=Strain.NT, declarer=Seat.SOUTH,
+            vuln=2,  # EW non-vul? Wait: South NV vs VUL -> bit 1 is NS vul
+        )
+        # Ensure South (NS) is vulnerable cleanly via NS=1 bit in Vulnerability
+        ctx.vuln = 1
+        # DDS suit 0 = Spades; Rank 14 = Ace, Rank 2 = Two.
+        mock_scores = [
+            [(0, 14, 13 - 10), (0, 2, 13 - 7)],  # World 1 (w=10): SA allows 10, S2 allows 7
+            [(0, 14, 13 - 5),  (0, 2, 13 - 6)],  # World 2 (w=9):  SA allows 5,  S2 allows 6
+        ]
+        with mock.patch("bid.play_hybrid.sample_worlds", return_value=[(world, 10.0), (world, 9.0)]), \
+             mock.patch.object(DDSolver, "solve_board_cards", side_effect=mock_scores):
+            res = choose_lead(ctx, num_worlds=2, seed=1)
+        self.assertIsNotNone(res)
+        self.assertAlmostEqual(res.per_card[card("SA")]["expected_score"], 0.0, places=6)
+        self.assertAlmostEqual(res.per_card[card("S2")]["expected_score"], 0.0, places=6)
+        self.assertEqual(res.card, card("S2"))
 
 
 if __name__ == "__main__":

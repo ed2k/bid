@@ -797,12 +797,13 @@ def evaluate(ctx: PlayContext,
     if not evaluated:
         return None
 
+    tie_sign = 1.0 if actor_is_declarer else -1.0
     best = max(
         evaluated.items(),
         key=lambda item: (
             item[1]["expected_score"],
-            item[1]["make_probability"],
-            item[1]["expected_declarer_tricks"],
+            tie_sign * item[1]["make_probability"],
+            tie_sign * item[1]["expected_declarer_tricks"],
         ),
     )
     return PlaySearchResult(

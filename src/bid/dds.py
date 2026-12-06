@@ -477,7 +477,21 @@ class DDSolver:
             rc = lib.SolveBoardPBN(deal, -1, 3, 1, ctypes.byref(fut))
             if rc != 1:
                 return None
-            return [(int(fut.suit[i]), int(fut.rank[i]), int(fut.score[i]))
-                    for i in range(int(fut.cards))]
+            out = []
+            seen = set()
+            for i in range(int(fut.cards)):
+                s_idx = int(fut.suit[i])
+                top_r = int(fut.rank[i])
+                sc = int(fut.score[i])
+                eq_mask = int(fut.equals[i])
+                # SolveBoardPBN(solutions=3) emits the top card of each touching
+                # equivalence class and encodes lower equivalent ranks in `equals`.
+                for r in range(14, 1, -1):
+                    if r == top_r or (eq_mask & (1 << r)):
+                        key = (s_idx, r)
+                        if key not in seen:
+                            seen.add(key)
+                            out.append((s_idx, r, sc))
+            return out
         finally:
             cls._cleanup_error_dump()
