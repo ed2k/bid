@@ -450,6 +450,14 @@ def decide_suit_1_response(
         if op_st == 2 and s_len >= 5:
             return _ret(Call(CallType.BID, 1, Strain.SPADES), "BS_1H_1S", f"1S response over 1H ({s_len}S, {hcp} HCP)")
 
+        # A strong balanced hand with no real fit should describe its strength
+        # with 2NT/3NT, not force a 2/1 minor that buries it.  The 1m path
+        # already defers 18+ balanced hands to the base system (see below), so
+        # mirror that here; this keeps the notrump anchor the slam machinery
+        # needs.  With 4+ trumps the Jacoby branch above still wins.
+        if hcp >= 18 and sup_len <= 3 and _is_true_balanced(hand_feats):
+            return None
+
         # 2/1 GF in lower suit (if 12+ and unpassed) — prefer 2/1 with 12+ & 3 trumps so we establish GF
         if hcp >= 12 and not passed_hand:
             cands_21: List[int] = []
@@ -583,6 +591,11 @@ def _decide_1suit_round1(
 
         if op_st == 2 and s_len >= 5:
             return _ret(Call(CallType.BID, 1, Strain.SPADES), "BS_1H_1S", f"1S response over 1H ({s_len}S, {hcp} HCP)")
+
+        # Strong balanced, no fit: keep the notrump anchor (see the identical
+        # guard in decide_suit_1_response).
+        if hcp >= 18 and sup_len <= 3 and _is_true_balanced(hand_feats):
+            return None
 
         if hcp >= 12 and not passed_hand:
             cands_21 = [
@@ -1777,6 +1790,15 @@ def decide_slam_corridor(
         return None
     fit_len = _suit_len(hand, tr) + int(partner.min_len[tr])
     if fit_len < 9:
+        return None
+
+    # Require the same 3-keycard floor as the direct slam probe.  A 31+ HCP
+    # corridor with only two keycards cannot make a slam and turns a making
+    # game into a failing five-level contract.
+    my_kc = int(hand.ace_count) + (
+        1 if (hand.suit_masks[Suit(tr)] & (1 << 11)) else 0
+    )
+    if my_kc < 3:
         return None
 
     choice = _cheapest_forcing_call(hand, history, dealer, last_bid, tr, x_ok, xx_ok)

@@ -346,6 +346,14 @@ class TestBeliefStateEngine(unittest.TestCase):
         c_2d, _ = core_bidder.choose_call(Hand.from_string("S94 HKQ3 DAKJ82 C832"), _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
         self.assertEqual(str(c_2d), "2D")
 
+        # Strong balanced hand with no fit over 1M: defer to the base natural
+        # 2NT instead of forcing a 2/1 minor that hides 18 HCP.
+        c_bal_2nt, e_bal_2nt = core_bidder.choose_call(
+            Hand.from_string("SAKQ2 H83 DAQ4 CK832"), _calls("1H", "PASS"), Seat.SOUTH, Seat.NORTH
+        )
+        self.assertEqual(str(c_bal_2nt), "2NT")
+        self.assertEqual(e_bal_2nt.source, "dsl_fallback")
+
         c_1nt_r, _ = core_bidder.choose_call(Hand.from_string("S94 HK832 DQ942 CJ32"), _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
         self.assertEqual(str(c_1nt_r), "1NT")
 

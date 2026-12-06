@@ -87,6 +87,19 @@ class TestSlamCorridor(_SlamModuleCase):
         )
         self.assertIsNone(res)
 
+    def test_does_not_fire_with_only_two_keycards(self):
+        # 31+ HCP and 5 controls but only two keycards (SA, HA; no SK):
+        # launching RKCB would turn a making game into a failing five-level
+        # contract.  The corridor needs the same 3-keycard floor as the probe.
+        res = self.run_module(
+            decide_slam_corridor,
+            "SAQJ32 HAK2 DKQ2 C32",
+            ("1S", "PASS", "3S", "PASS", "4S", "PASS"),
+            Seat.SOUTH,
+            _bid(4, Strain.SPADES),
+        )
+        self.assertIsNone(res)
+
     def test_does_not_override_existing_slam_try(self):
         for base in (_bid(4, Strain.NT), _bid(6, Strain.SPADES)):
             res = self.run_module(

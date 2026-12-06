@@ -366,3 +366,51 @@ Replay status on the observed big-loss boards (candidate side):
 The paired gate passed, so the `conv_state == 14` cuebid rules and
 `four_nt_intent == 'RKCB'`-guarded state-keyed rules can now be added to
 `system/brill_jps_diff.dsl` (and the `.tdsl` regenerated).
+
+### Gate 5-7: the slam layer starves; `1M-1NT` is the recurring gap
+
+Three more unseen gates (`100101-100103`, `110101-110103`, `120101-120103`)
+scored **+16, +23 and −10 IMP**, so the improvement does not replicate
+reliably.  The attribution is the important part:
+
+| gate | all five flags | slam flags only | response only |
+|---|---:|---:|---:|
+| `100101-100103` | +16 | 0 | +16 |
+| `110101-110103` | +23 | −10 | +33 |
+| `120101-120103` | −10 | 0 | −10 |
+| **combined (432)** | **+29** | **−10** | **+39** |
+
+The slam layer made only one move across these 432 boards: `110101/10`
+bid RKCB from a 9-card fit with only two keycards and turned a making 4S
+(+420) into a failing 5S (−50).  `decide_slam_corridor` now applies the same
+3-keycard floor as `decide_slam_rkcb`, and the replay stays in 4S.  `slam-only`
+is therefore neutral on the later gates.  The remaining slam gap is
+reachability: on `120103` Brill made eight slam calls and we made none.
+
+The response layer is the only thing moving boards, and its gains are not
+robust (pooled response-only **+82 over 720 unseen boards**, about +16/144).
+Two board patterns explain most of the losses:
+
+1. **`1M-1NT` continuation.**  `100101/39` (12 HCP, 6 hearts jumped to 4H
+   over 1NT, down), `120101/0` (13 HCP, 5 spades passed 1NT, down three) and
+   `120103/37` (13 HCP, 5 spades rebid a 4-card heart suit over 1NT, down
+   three).  The base system has no sound rule for opener's rebid after a
+   semi-forcing 1NT.
+2. **Three-card limit raise.**  `120103/34` raised 1S to 3S on a 5-3 fit
+   with 11 HCP opposite 12, and went down in 4S.  The 3-level limit raise
+   should require four trumps; with three trumps bid 2M.
+
+Concrete next change (not yet implemented):
+
+- Add a `1M-1NT` opener-rebid module: 5+ trumps and 12-14 HCP -> 2M;
+  6+ trumps and 16-17 total -> 3M; 18+ total or 7+ trumps -> 4M; 15-17
+  balanced -> 2NT; 18-19 balanced -> 3NT.  Never pass 1NT or jump to 4M with
+  a 12-14 HCP five-card major.
+- Change `BS_1M_LIMIT_3M_3` to bid 2M; keep 3M for 4+ trumps only.
+- Keep `core_suit_1_resp` default-off until those two rules make it net
+  positive; the pooled evidence does not justify promoting it yet.
+
+`110101/45` (18 HCP balanced over 1H forced 2D instead of natural 2NT) is
+fixed by deferring strong balanced no-fit hands to the base system, and
+`100101/45` replays as `1H-2NT-3S-4NT-5C-6H` (+1010).  That fix is kept, but
+it is not enough to carry a gate by itself.
