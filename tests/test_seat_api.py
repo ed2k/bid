@@ -74,6 +74,30 @@ class TestSeatApi(unittest.TestCase):
                              seat_from_letter("N"), 2)
         self.assertTrue(r["boardOver"])
 
+    def test_hybrid_lead_and_dummy_play_are_legal(self):
+        previous = self.engine.play_mode
+        self.engine.play_mode = "hybrid"
+        try:
+            r = self.engine.lead(parse_hand(E), parse_ctx(AUCTION),
+                                 seat_from_letter("E"),
+                                 seat_from_letter("N"), 2)
+            self.assertIn(r["card"],
+                          [s + rk for s, chunk in zip("SHDC", E.split("."))
+                           for rk in chunk])
+            # E led HK; dummy (South) must follow suit.
+            r = self.engine.play(parse_hand(N), parse_hand(S),
+                                 parse_played("HK"), parse_ctx(AUCTION),
+                                 seat_from_letter("N"),
+                                 seat_from_letter("N"), 2)
+            self.assertIn(r["card"], ["H7", "H6", "H2"])
+        finally:
+            self.engine.play_mode = previous
+
+    def test_hybrid_mode_is_opt_in(self):
+        from bid.seat_api import SeatApiEngine
+        with self.assertRaises(ValueError):
+            SeatApiEngine("ignored.dsl", play_mode="bogus")
+
 
 if __name__ == "__main__":
     unittest.main()

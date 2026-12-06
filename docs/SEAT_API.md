@@ -10,6 +10,7 @@ hands).
 ```bash
 PYTHONPATH=src .venv/bin/python3 -m bid.seat_api --port 8090
 # add --bayes to bid with BayesianSingleDummyBidder (40 worlds / 480 pool)
+# add --play hybrid for likelihood-weighted PIMC card play (see below)
 ```
 
 Binds `127.0.0.1` by default. For a public daily-event entry, put it behind
@@ -43,21 +44,31 @@ GET /play N, played=<52 cards>          -> {"boardOver":true}
 ```
 
 All card choices are legal and follow suit. Tests: `tests/test_seat_api.py`
-(7 passed), plus a live curl run against the spec's example.
+(9 passed), plus a live curl run against the spec's example.
 
 ## Card policy
 
-- Opening lead: top card of the longest non-trump suit (trump allowed for declarer).
-- During play: follow suit; if partner is winning, play lowest; otherwise play
-  the lowest card that wins the trick, else lowest. Discards are lowest cards.
-- The led suit is derived from the current trick; played cards are subtracted
-  from the **original** 13-card hands, as the spec requires.
+The default policy is the fast heuristic; `--play hybrid` opts into the bridge
+port in [`src/bid/play_hybrid.py`](../src/bid/play_hybrid.py).
 
-This is a deliberately simple, legal policy. The repo has a stronger
-single-dummy/PIMC search (`src/bid/sds.py:PlaySearcher`,
-`src/bid/single_dummy_nn.py:SingleDummyContractEvaluator`) that can replace
-`choose_card`/`choose_lead` later; it needs sampled opponent hands, which the
-Seat API deliberately does not send.
+- **Heuristic (default)**: opening lead is the top card of the longest
+  non-trump suit (trump allowed for declarer). During play: follow suit; if
+  partner is winning, play lowest; otherwise play the lowest card that wins the
+  trick, else lowest. Discards are lowest cards.
+- **Hybrid (`--play hybrid`)**: complete the unseen hands from the cards not
+  visible in the request, weight each world by `auction_log_likelihood` +
+  `play_log_likelihood` (opening-lead/carding inference), and evaluate every
+  legal card with one libdds `SolveBoardPBN` call per world. If libdds is
+  unavailable, the engine silently falls back to the heuristic. Tune with
+  `--play-samples` (default 12) and `--play-seed` (default 2024).
+
+Either way the led suit is derived from the current trick, played cards are
+subtracted from the **original** 13-card hands as the spec requires, and the
+hybrid path is checked against the request's legal-card set before returning.
+
+The deeper two-hand Pareto search in `src/bid/sds.py:PlaySearcher` remains
+available; a follow-up can feed its likelihood-weighted worlds directly into
+that search.
 
 ## Conformance status
 

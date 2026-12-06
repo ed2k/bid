@@ -21,11 +21,14 @@ class ddTableDealPBN(ctypes.Structure):
     _fields_ = [("cards", ctypes.c_char * 80)]
 
 class dealPBN(ctypes.Structure):
-    _fields_ = [("remainCards", ctypes.c_char * 80),
-                ("trump", ctypes.c_int),
+    # IMPORTANT: libdds's struct DealPBN puts the card string last.  The
+    # original ordering here (remainCards first) made SolveBoardPBN return
+    # -99 "invalid deal" for every call.
+    _fields_ = [("trump", ctypes.c_int),
                 ("first", ctypes.c_int),
                 ("currentTrickSuit", ctypes.c_int * 3),
-                ("currentTrickRank", ctypes.c_int * 3)]
+                ("currentTrickRank", ctypes.c_int * 3),
+                ("remainCards", ctypes.c_char * 80)]
 
 class futureTricks(ctypes.Structure):
     _fields_ = [("nodes", ctypes.c_int),
@@ -433,5 +436,48 @@ class DDSolver:
                 current_trick_suit=ts, current_trick_rank=tr,
                 target=-1, solutions=1, mode=2, context=ctx)
             return int(fut["score"][0])
+        finally:
+            cls._cleanup_error_dump()
+
+    @classmethod
+    def solve_board_cards(cls, hands: Dict[Seat, list], trump: int, first: int,
+                          trick: list = None) -> Optional[list]:
+        """Per-card double-dummy future tricks for the side on turn.
+
+        This is the libdds ``SolveBoardPBN`` counterpart to the dds3-only
+        :meth:`solve_position`.  One call returns the optimal result for every
+        legal card in the position, which is what the hybrid play search needs:
+
+            [(dds_suit, rank, tricks_for_actor_side), ...]
+
+        ``hands`` are the *remaining* cards (the cards already played in the
+        current trick are **not** part of them), ``trump`` uses the DDS
+        0=S,1=H,2=D,3=C,4=NT index, and ``trick`` is ``[(Seat, Card), ...]``
+        for the cards already played in the current trick.  ``first`` is the
+        leader of that trick (its first entry), not the seat on turn; the
+        returned tricks are for the *side of the seat that plays next* (the
+        actor), which matters when a trick is already in progress.
+        """
+        lib = cls._find_and_load_lib()
+        if lib is None:
+            return None
+        order = [Seat.NORTH, Seat.EAST, Seat.SOUTH, Seat.WEST]
+        pbn = "N:" + " ".join(cls._cards_to_pbn_suits(hands[s]) for s in order)
+        trick = list(trick or [])
+        deal = dealPBN()
+        deal.trump = int(trump)
+        deal.first = int(first)
+        for i, (_, card) in enumerate(trick[:3]):
+            # DDS suits are S,H,D,C; repo Suit is C,D,H,S.
+            deal.currentTrickSuit[i] = 3 - int(card.suit.value)
+            deal.currentTrickRank[i] = int(card.rank.value)
+        deal.remainCards = pbn.encode()
+        fut = futureTricks()
+        try:
+            rc = lib.SolveBoardPBN(deal, -1, 3, 1, ctypes.byref(fut))
+            if rc != 1:
+                return None
+            return [(int(fut.suit[i]), int(fut.rank[i]), int(fut.score[i]))
+                    for i in range(int(fut.cards))]
         finally:
             cls._cleanup_error_dump()

@@ -203,9 +203,23 @@ def choose_card(hand: Sequence[Card], trick: Sequence[Tuple[Seat, Card]],
 
 
 class SeatApiEngine:
-    """Stateless decision engine behind the HTTP endpoints."""
+    """Stateless decision engine behind the HTTP endpoints.
 
-    def __init__(self, dsl: str = DEFAULT_DSL, use_bayes: bool = False):
+    ``play_mode="hybrid"`` routes `/lead` and `/play` through
+    :mod:`bid.play_hybrid` (likelihood-weighted worlds + one DDS solve per
+    world) and silently falls back to the local heuristic when libdds is not
+    available.  The default remains ``"heuristic"`` so existing callers are
+    unaffected.
+    """
+
+    def __init__(self, dsl: str = DEFAULT_DSL, use_bayes: bool = False,
+                 play_mode: str = "heuristic", play_samples: int = 12,
+                 play_seed: int = 2024):
+        if play_mode not in ("heuristic", "hybrid"):
+            raise ValueError("play_mode must be 'heuristic' or 'hybrid'")
+        self.play_mode = play_mode
+        self.play_samples = max(1, int(play_samples))
+        self.play_seed = int(play_seed)
         self.tree = None
         if str(dsl).lower().endswith(".tdsl"):
             from bid.tree_dsl import load_tree_dsl
@@ -220,6 +234,53 @@ class SeatApiEngine:
                 dsl, opp_dsl_or_net="auto", eval_mode="hybrid",
                 num_worlds=40, pool_size=480,
                 min_imp_margin=1.50, min_t_stat=1.30)
+
+    def _hybrid_lead(self, hand: Any, calls: Sequence[Call], seat: Seat,
+                     dealer: Seat, vuln: int, level: int, strain: Strain,
+                     declarer: Seat, doubled: int) -> Optional[Card]:
+        from bid.play_hybrid import PlayContext, choose_lead as hybrid_choose
+
+        try:
+            ctx = PlayContext(
+                known_hands={seat: list(hand.cards)},
+                to_play=seat, level=level, strain=strain, declarer=declarer,
+                doubled=doubled, vuln=vuln, calls=list(calls), dealer=dealer,
+            )
+            result = hybrid_choose(ctx, num_worlds=self.play_samples,
+                                   seed=self.play_seed)
+        except (KeyError, ValueError) as exc:
+            sys.stderr.write("hybrid lead fallback: %s\n" % exc)
+            return None
+        return result.card if result is not None else None
+
+    def _hybrid_card(self, hand: Any, dummy: Any, played: Sequence[Card],
+                     calls: Sequence[Call], seat: Seat, dealer: Seat,
+                     vuln: int, to_play: Seat,
+                     trick: Sequence[Tuple[Seat, Card]], level: int,
+                     strain: Strain, declarer: Seat, doubled: int,
+                     dummy_seat: Seat) -> Optional[Card]:
+        from bid.play_hybrid import (PlayContext, assign_seats,
+                                     choose_card as hybrid_choose)
+
+        known = {seat: list(hand.cards)}
+        if dummy is not None:
+            known[dummy_seat] = list(dummy.cards)
+        if to_play not in known:
+            return None
+        try:
+            ctx = PlayContext(
+                known_hands=known, to_play=to_play, level=level,
+                strain=strain, declarer=declarer, doubled=doubled, vuln=vuln,
+                calls=list(calls), dealer=dealer,
+                played=assign_seats(played, declarer, strain),
+                trick=list(trick),
+            )
+            result = hybrid_choose(ctx, num_worlds=self.play_samples,
+                                   seed=self.play_seed)
+        except (KeyError, ValueError) as exc:
+            sys.stderr.write("hybrid play fallback: %s\n" % exc)
+            return None
+        return result.card if result is not None else None
 
     def bid(self, hand: Any, calls: Sequence[Call], seat: Seat,
             dealer: Seat, vuln: int) -> Dict[str, Any]:
@@ -254,8 +315,13 @@ class SeatApiEngine:
         con = contract_of(calls, dealer, vuln)
         if con is None:
             raise ValueError("cannot lead on a passed-out board")
-        _, strain, declarer, _ = con
-        card = choose_lead(list(hand.cards), declarer, strain)
+        level, strain, declarer, doubled = con
+        card = None
+        if self.play_mode == "hybrid":
+            card = self._hybrid_lead(hand, calls, seat, dealer, vuln, level,
+                                     strain, declarer, doubled)
+        if card is None:
+            card = choose_lead(list(hand.cards), declarer, strain)
         return {"card": card_str(card), "model": MODEL}
 
     def play(self, hand: Any, dummy: Optional[Any], played: Sequence[Card],
@@ -264,7 +330,7 @@ class SeatApiEngine:
         con = contract_of(calls, dealer, vuln)
         if con is None or len(played) >= 52:
             return {"boardOver": True, "model": MODEL}
-        _, strain, declarer, _ = con
+        level, strain, declarer, doubled = con
         dummy_seat = declarer.partner
         to_play, trick = derive_play(played, declarer, strain)
         if to_play == dummy_seat:
@@ -283,7 +349,17 @@ class SeatApiEngine:
             raise ValueError("request for %s but %s owes a card"
                              % (seat.name, to_play.name))
         avail = remaining(source.cards, played)
-        card = choose_card(avail, trick, to_play, strain, declarer)
+        card = None
+        if self.play_mode == "hybrid":
+            card = self._hybrid_card(hand, dummy, played, calls, seat, dealer,
+                                     vuln, to_play, trick, level, strain,
+                                     declarer, doubled, dummy_seat)
+            if card is not None and card not in legal_cards(avail, trick):
+                # Hybrid worlds can (rarely) disagree with the request's
+                # visibility; never emit an illegal card.
+                card = None
+        if card is None:
+            card = choose_card(avail, trick, to_play, strain, declarer)
         return {"card": card_str(card), "model": MODEL}
 
 
@@ -363,10 +439,20 @@ def main() -> int:
     ap.add_argument("--dsl", default=DEFAULT_DSL)
     ap.add_argument("--bayes", action="store_true",
                     help="use BayesianSingleDummyBidder for /bid")
+    ap.add_argument("--play", choices=("heuristic", "hybrid"),
+                    default="heuristic",
+                    help="card-play policy for /lead and /play")
+    ap.add_argument("--play-samples", type=int, default=12,
+                    help="worlds sampled per hybrid play decision")
+    ap.add_argument("--play-seed", type=int, default=2024,
+                    help="deterministic seed for hybrid play sampling")
     args = ap.parse_args()
-    SeatApiHandler.engine = SeatApiEngine(args.dsl, use_bayes=args.bayes)
-    print("seat api on http://%s:%d (dsl=%s, bayes=%s)"
-          % (args.host, args.port, args.dsl, args.bayes), flush=True)
+    SeatApiHandler.engine = SeatApiEngine(
+        args.dsl, use_bayes=args.bayes, play_mode=args.play,
+        play_samples=args.play_samples, play_seed=args.play_seed)
+    print("seat api on http://%s:%d (dsl=%s, bayes=%s, play=%s)"
+          % (args.host, args.port, args.dsl, args.bayes, args.play),
+          flush=True)
     ThreadingHTTPServer((args.host, args.port), SeatApiHandler).serve_forever()
     return 0
 
