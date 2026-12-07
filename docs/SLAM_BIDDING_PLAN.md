@@ -415,6 +415,26 @@ Concrete next change (implemented, default-off):
 - Keep `core_suit_1_resp` default-off until those two rules make it net
   positive; the pooled evidence does not justify promoting it yet.
 
+### Gate 8: P2/P3 fail; P2 is neutral, the response module carries the loss
+
+The combined candidate (`core_opener_rebid_game=true` + `core_suit_1_resp=true`)
+scored **−23 IMP over 144 paired unseen boards** (`170101-170103`: −14 / −6 /
+−3, all 95% CIs overlapping zero), so neither module was promoted.
+Decomposing the arms on the same seeds (control = default belief flags) gives:
+
+| arm | total (144) | t |
+|---|---:|---:|
+| `core_opener_rebid_game` only (P2) | **+1** | +0.08 |
+| `core_suit_1_resp` only (P3) | **−30** | −1.85 |
+| both | **−23** | −1.17 |
+
+P2 fires rarely — twice in 1,227 local decisions across the 144 boards — and
+is effectively neutral; the response module carries the noise and the loss,
+consistent with its earlier failure to replicate.  Both stay default-off.  The
+P3 correctness fix (three trumps -> 2M, never 3M) is kept behind the flag
+because the board evidence is unambiguous, but promoting `core_suit_1_resp`
+needs a genuinely positive fresh-seed gate first.
+
 `110101/45` (18 HCP balanced over 1H forced 2D instead of natural 2NT) is
 fixed by deferring strong balanced no-fit hands to the base system, and
 `100101/45` replays as `1H-2NT-3S-4NT-5C-6H` (+1010).  That fix is kept, but
