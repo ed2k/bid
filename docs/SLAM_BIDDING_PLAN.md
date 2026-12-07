@@ -400,13 +400,18 @@ Two board patterns explain most of the losses:
    with 11 HCP opposite 12, and went down in 4S.  The 3-level limit raise
    should require four trumps; with three trumps bid 2M.
 
-Concrete next change (not yet implemented):
+Concrete next change (implemented, default-off):
 
-- Add a `1M-1NT` opener-rebid module: 5+ trumps and 12-14 HCP -> 2M;
-  6+ trumps and 16-17 total -> 3M; 18+ total or 7+ trumps -> 4M; 15-17
-  balanced -> 2NT; 18-19 balanced -> 3NT.  Never pass 1NT or jump to 4M with
-  a 12-14 HCP five-card major.
-- Change `BS_1M_LIMIT_3M_3` to bid 2M; keep 3M for 4+ trumps only.
+- A `1M-1NT` opener-rebid module now lives in `decide_opener_rebid_game`
+  (`core_opener_rebid_game`): 5+ trumps and 12-14 HCP -> 2M; 6+ trumps and
+  16-17 total -> 3M; 18+ total or 7+ trumps -> 4M; 15-17 balanced -> 2NT;
+  18+ balanced -> 3NT.  It never passes 1NT or jumps to 4M with a 12-14 HCP
+  five-card major, and it deliberately overrides a base pass *or* overjump.
+- The 3-card raise branches in `core_suit_1_resp` and `core_1suit_system`
+  now bid 2M; 3M is reserved for 4+ trumps.  The old `BS_1M_LIMIT_3M_3` rule
+  is gone.
+- Both remain default-off until they clear the paired unseen-seed gate; the
+  candidate flag set is `core_opener_rebid_game=true` + `core_suit_1_resp=true`.
 - Keep `core_suit_1_resp` default-off until those two rules make it net
   positive; the pooled evidence does not justify promoting it yet.
 

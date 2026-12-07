@@ -430,6 +430,48 @@ class TestBeliefStateEngine(unittest.TestCase):
             )
         self.assertEqual((str(c_reb), e_reb.rule_id), ("4S", "BS_REBID_1M_2M_4M"))
 
+    def test_p2_p3_1m_1nt_rebid_and_three_card_raise(self):
+        # P2: opener's rebid over a semi-forcing 1NT must not pass or overjump
+        # a 12-14 HCP five-card major.
+        rebid_bidder = BeliefStateBidder(
+            self.diff_net, rule_flags={"core_opener_rebid_game": True}
+        )
+
+        def rebid(hand, hist):
+            c, e = rebid_bidder.choose_call(
+                Hand.from_string(hand), _calls(*hist), Seat.NORTH, Seat.NORTH
+            )
+            return str(c), e.rule_id
+
+        # 12 HCP, six hearts (the 100101/39 pattern) -> 2H, not 4H/PASS.
+        self.assertEqual(rebid("SA2 HKQJ973 DQ2 C32", ("1H", "PASS", "1NT", "PASS")),
+                         ("2H", "BS_1M_1NT_2M"))
+        # 13 HCP, five spades (120101/0) -> 2S, not PASS.
+        self.assertEqual(rebid("SAKJ84 HQJ2 DQ2 C43", ("1S", "PASS", "1NT", "PASS")),
+                         ("2S", "BS_1M_1NT_2M"))
+        # 6 trumps, 16 total -> 3M.
+        self.assertEqual(rebid("SAKQ984 HA2 DQ3 C32", ("1S", "PASS", "1NT", "PASS")),
+                         ("3S", "BS_1M_1NT_3M"))
+        # 7 trumps -> 4M.
+        self.assertEqual(rebid("SAKQJ973 HA2 D32 C32", ("1S", "PASS", "1NT", "PASS")),
+                         ("4S", "BS_1M_1NT_4M"))
+        # Balanced 15-17 -> 2NT; 18+ -> 3NT.
+        self.assertEqual(rebid("SAKQ84 HA2 DQ32 C432", ("1S", "PASS", "1NT", "PASS")),
+                         ("2NT", "BS_1M_1NT_2NT"))
+        self.assertEqual(rebid("SAKQ84 HA2 DKQ2 C432", ("1S", "PASS", "1NT", "PASS")),
+                         ("3NT", "BS_1M_1NT_3NT"))
+
+        # P3: a 3-card raise is a simple 2M, never a 3M limit raise.
+        resp_bidder = BeliefStateBidder(
+            self.diff_net, rule_flags={"core_suit_1_resp": True}
+        )
+        three_card = Hand.from_string("SQ83 HAQ2 D8432 CK2")  # 11 HCP, 3 spades
+        c_raise, e_raise = resp_bidder.choose_call(
+            three_card, _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH
+        )
+        self.assertEqual((str(c_raise), e_raise.rule_id),
+                         ("2S", "BS_1M_RAISE_2M_3"))
+
     def test_phase5_direct_comp_slam_veto_belief_search_and_prefix_rules(self):
         p5_bidder = BeliefStateBidder(
             self.diff_net,

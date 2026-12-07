@@ -479,8 +479,8 @@ def decide_suit_1_response(
             return _ret(Call(CallType.BID, 1, Strain.SPADES), "BS_1H_1S", f"1S response over 1H ({s_len}S, {hcp} HCP)")
 
         if sup_len == 3:
-            if hcp >= 10:
-                return _ret(Call(CallType.BID, 3, op_strain), "BS_1M_LIMIT_3M_3", f"3-card limit raise 3{op_strain} ({hcp} HCP)")
+            # A limit raise promises four trumps.  With only three, show the
+            # fit at the two level and let opener invite.
             return _ret(Call(CallType.BID, 2, op_strain), "BS_1M_RAISE_2M_3", f"3-card raise 2{op_strain} ({hcp} HCP)")
 
         if hcp >= 13 and _is_true_balanced(hand_feats):
@@ -615,8 +615,8 @@ def _decide_1suit_round1(
             return _ret(Call(CallType.BID, 1, Strain.SPADES), "BS_1H_1S", f"1S response over 1H ({s_len}S, {hcp} HCP)")
 
         if sup_len == 3:
-            if hcp >= 10:
-                return _ret(Call(CallType.BID, 3, op_strain), "BS_1M_LIMIT_3M_3", f"3-card limit raise 3{op_strain} ({hcp} HCP)")
+            # A limit raise promises four trumps.  With only three, show the
+            # fit at the two level and let opener invite.
             if hcp >= 6 or (hcp == 5 and has_short and tot_pts >= 6):
                 return _ret(Call(CallType.BID, 2, op_strain), "BS_1M_RAISE_2M_3", f"3-card raise 2{op_strain} ({hcp} HCP, tot={tot_pts})")
 
@@ -1980,8 +1980,8 @@ def decide_opener_rebid_game(
     xx_ok: bool,
     base_call: Call,
 ) -> Optional[Tuple[Call, str, str]]:
-    """Invite or bid game after simple 2M/2m raise or partner's weak two when base passes."""
-    if base_call.type != CallType.PASS or last_bid is None:
+    """Invite or bid game after a simple raise, weak two, or `1M - 1NT`."""
+    if last_bid is None:
         return None
     if view["opp_side"].bid_count > 0 or state.last_double_seat is not None:
         return None
@@ -2003,7 +2003,38 @@ def decide_opener_rebid_game(
         c = _legal(call_obj, last_bid, x_ok, xx_ok)
         return (c, rid, reason) if c is not None else None
 
-    # 1. Opener after 1x - P - 2x - P
+    # 1. Opener after `1M - P - 1NT - P` (semi-forcing 1NT).
+    #    The base system can pass or overjump here; rebid the major soundly:
+    #    5+ trumps / 12-14 -> 2M, 6+ trumps / 16-17 total -> 3M,
+    #    7+ trumps or 18+ total -> 4M, 15-17 balanced -> 2NT, 18+ balanced -> 3NT.
+    if (
+        my_seat == state.opening_seat
+        and opening.level == 1
+        and opening.strain in (Strain.HEARTS, Strain.SPADES)
+        and len(my_bids) == 1
+        and p_bids == [Call(CallType.BID, 1, Strain.NT)]
+    ):
+        op_st = opening.strain
+        op_len = _suit_len(hand, int(op_st.value))
+        is_bal = _is_true_balanced(hand_feats)
+        if is_bal and 15 <= hcp <= 17:
+            return _ret(Call(CallType.BID, 2, Strain.NT), "BS_1M_1NT_2NT", f"Balanced 15-17 over 1NT ({hcp} HCP)")
+        if is_bal and hcp >= 18:
+            return _ret(Call(CallType.BID, 3, Strain.NT), "BS_1M_1NT_3NT", f"Balanced 18+ over 1NT ({hcp} HCP)")
+        if op_len >= 7 or (op_len >= 5 and tot_pts >= 18):
+            return _ret(Call(CallType.BID, 4, op_st), "BS_1M_1NT_4M", f"Rebid 4{op_st} over 1NT ({op_len} trumps, {tot_pts} total)")
+        if op_len >= 6 and 16 <= tot_pts <= 17:
+            return _ret(Call(CallType.BID, 3, op_st), "BS_1M_1NT_3M", f"Rebid 3{op_st} over 1NT ({op_len} trumps, {tot_pts} total)")
+        if op_len >= 5 and hcp >= 12:
+            return _ret(Call(CallType.BID, 2, op_st), "BS_1M_1NT_2M", f"Rebid 2{op_st} over 1NT ({op_len} trumps, {hcp} HCP)")
+        if op_len >= 6:
+            return _ret(Call(CallType.BID, 2, op_st), "BS_1M_1NT_2M", f"Rebid 2{op_st} over 1NT ({op_len} trumps, {hcp} HCP)")
+
+    # The remaining sections only rescue a base pass.
+    if base_call.type != CallType.PASS:
+        return None
+
+    # 2. Opener after 1x - P - 2x - P
     if (
         my_seat == state.opening_seat
         and opening.level == 1
