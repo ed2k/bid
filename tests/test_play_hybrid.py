@@ -89,6 +89,68 @@ class TestAuctionLikelihood(unittest.TestCase):
         bad = auction_log_likelihood(self._world(OPENER_6), calls, Seat.NORTH)
         self.assertGreater(good, bad)
 
+    def _world_at(self, seat, hand):
+        world = {s: list(FILLER) for s in Seat}
+        world[seat] = hand
+        return world
+
+    def test_one_nt_overcall_requires_a_heart_stopper(self):
+        calls = [Call(CallType.BID, 1, Strain.HEARTS),
+                 Call(CallType.BID, 1, Strain.NT),
+                 Call(CallType.PASS), Call(CallType.PASS),
+                 Call(CallType.PASS)]
+        with_stop = make_hand([
+            "S4", "S3", "S2", "HA", "H3", "H2",
+            "DQ", "DJ", "D2", "CA", "CK", "CQ", "C3",
+        ])
+        without_stop = make_hand([
+            "SA", "S3", "S2", "H4", "H3", "H2",
+            "DQ", "DJ", "D2", "CA", "CK", "CQ", "C3",
+        ])
+        good = auction_log_likelihood(self._world_at(Seat.EAST, with_stop),
+                                      calls, Seat.NORTH)
+        bad = auction_log_likelihood(self._world_at(Seat.EAST, without_stop),
+                                     calls, Seat.NORTH)
+        self.assertGreater(good, bad)
+
+    def test_natural_two_nt_over_weak_two_requires_a_stopper(self):
+        calls = [Call(CallType.BID, 2, Strain.SPADES),
+                 Call(CallType.BID, 2, Strain.NT),
+                 Call(CallType.PASS), Call(CallType.PASS),
+                 Call(CallType.PASS)]
+        with_stop = make_hand([
+            "SA", "S3", "S2", "HQ", "HJ", "H2",
+            "D4", "D3", "D2", "CA", "CK", "CQ", "C3",
+        ])
+        without_stop = make_hand([
+            "S4", "S3", "S2", "HQ", "HJ", "H2",
+            "DA", "D3", "D2", "CA", "CK", "CQ", "C3",
+        ])
+        good = auction_log_likelihood(self._world_at(Seat.EAST, with_stop),
+                                      calls, Seat.NORTH)
+        bad = auction_log_likelihood(self._world_at(Seat.EAST, without_stop),
+                                     calls, Seat.NORTH)
+        self.assertGreater(good, bad)
+
+    def test_weak_jump_overcall_prefers_seven_card_suit(self):
+        calls = [Call(CallType.BID, 1, Strain.SPADES),
+                 Call(CallType.BID, 3, Strain.HEARTS),
+                 Call(CallType.PASS), Call(CallType.PASS),
+                 Call(CallType.PASS)]
+        long_hearts = make_hand([
+            "S2", "S3", "HK", "HQ", "HJ", "HT", "H9", "H8", "H7",
+            "D2", "D3", "D4", "D5",
+        ])
+        short_hearts = make_hand([
+            "S2", "S3", "HK", "HQ", "HJ", "H9", "H8",
+            "D2", "D3", "D4", "D5", "C2", "C3",
+        ])
+        good = auction_log_likelihood(self._world_at(Seat.EAST, long_hearts),
+                                      calls, Seat.NORTH)
+        bad = auction_log_likelihood(self._world_at(Seat.EAST, short_hearts),
+                                     calls, Seat.NORTH)
+        self.assertGreater(good, bad)
+
 
 class TestPlayLikelihood(unittest.TestCase):
     def _world(self, west):
@@ -115,6 +177,31 @@ class TestPlayLikelihood(unittest.TestCase):
         allows = play_log_likelihood(self._world(without_ace),
                                      Strain.NT, played)
         self.assertGreater(allows, denies)
+
+    def test_fourth_hand_cheap_win_denies_touching_honor(self):
+        # North leads S5, East covers with ST, South plays S4, West wins with
+        # SQ.  If West still holds SJ the cheap queen should be unlikely.
+        played = [(Seat.NORTH, card("S5")), (Seat.EAST, card("ST")),
+                  (Seat.SOUTH, card("S4")), (Seat.WEST, card("SQ"))]
+        with_jack = make_hand([
+            "SQ", "SJ", "S9", "S2",
+            "HA", "HK", "HQ", "HJ",
+            "DA", "DK", "CA", "CK", "C2",
+        ])
+        without_jack = make_hand([
+            "SQ", "S9", "S8", "S2",
+            "HA", "HK", "HQ", "HJ",
+            "DA", "DK", "CA", "CK", "C2",
+        ])
+
+        def likelihood(west):
+            return play_log_likelihood(
+                self._world(west), Strain.HEARTS, played,
+                declarer=Seat.SOUTH, visible={Seat.NORTH},
+                actor=Seat.EAST,
+            )
+
+        self.assertGreater(likelihood(without_jack), likelihood(with_jack))
 
 
 class TestWorldSampling(unittest.TestCase):

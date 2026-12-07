@@ -57,7 +57,9 @@ port in [`src/bid/play_hybrid.py`](../src/bid/play_hybrid.py).
   trick, else lowest. Discards are lowest cards.
 - **Hybrid (`--play hybrid`)**: complete the unseen hands from the cards not
   visible in the request, weight each world by `auction_log_likelihood` +
-  `play_log_likelihood` (opening-lead/carding inference), and evaluate every
+  `play_log_likelihood` (opening-lead/carding inference, including the
+  `596f259` 1NT/2NT stopper and weak-jump-overcall auction reads, plus
+  mid-hand third-/fourth-hand card reading), and evaluate every
   legal card with one libdds `SolveBoardPBN` call per world. If libdds is
   unavailable, the engine silently falls back to the heuristic. Tune with
   `--play-samples` (default 12) and `--play-seed` (default 2024).

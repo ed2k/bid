@@ -333,14 +333,82 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                     log_l -= (hcp - 16.5) ** 2 / 4.0
                     if not semi_balanced:
                         log_l -= 1.6
+                    if highest is not None and highest[2] < 4:
+                        opp_ranks = [int(c.rank.value) for c in world[seat]
+                                     if c.suit == Suit(highest[2])]
+                        n = len(opp_ranks)
+                        has_stop = (
+                            14 in opp_ranks
+                            or (13 in opp_ranks and n >= 2)
+                            or (12 in opp_ranks and n >= 3)
+                            or (11 in opp_ranks and n >= 4)
+                        )
+                        if not has_stop:
+                            log_l -= 1.4
+                elif denom == 4 and level >= 2:
+                    # Natural 2NT/3NT overcall (e.g. 3NT over a weak two).
+                    if level == 2:
+                        log_l -= (hcp - 19.5) ** 2 / 4.5
+                        if not semi_balanced:
+                            log_l -= 1.4
+                    else:
+                        if hcp < 16:
+                            log_l -= (16 - hcp) * 0.7
+                        elif hcp > 22:
+                            log_l -= (hcp - 22) * 0.45
+                    if highest is not None and highest[2] < 4:
+                        opp_ranks = [int(c.rank.value) for c in world[seat]
+                                     if c.suit == Suit(highest[2])]
+                        n = len(opp_ranks)
+                        has_a = 14 in opp_ranks
+                        has_k = 13 in opp_ranks
+                        has_q = 12 in opp_ranks
+                        has_j = 11 in opp_ranks
+                        basic_stop = (
+                            has_a
+                            or (has_k and n >= 2)
+                            or (has_q and n >= 3)
+                            or (has_j and n >= 4)
+                        )
+                        solid_stop = (
+                            (has_a and (has_k or has_q
+                                       or (has_j and n >= 3)))
+                            or (has_k and has_q and n >= 2)
+                            or (has_k and has_j and n >= 3)
+                        )
+                        if not basic_stop:
+                            log_l -= 3.2 if level >= 3 else 2.2
+                        elif level >= 3:
+                            if solid_stop:
+                                log_l += 0.7
+                            elif not has_a and n <= 2:
+                                log_l -= 1.2
                 elif denom < 4:
-                    min_hcp = 8 if level == 1 else 10
-                    if hcp < min_hcp:
-                        log_l -= (min_hcp - hcp) * 0.45
-                    if shape[denom] <= 3:
-                        log_l -= 2.4
-                    elif shape[denom] == 4:
-                        log_l -= 1.0
+                    min_legal_level = (
+                        (highest[1] if denom > highest[2] else highest[1] + 1)
+                        if highest is not None else 1
+                    )
+                    jump_levels = level - min_legal_level
+                    if jump_levels >= 1:
+                        # Weak / preemptive jump overcall.
+                        expected_len = 8 if level >= 4 else (
+                            7 if level == 3 else 6)
+                        if shape[denom] < expected_len:
+                            log_l -= (expected_len - shape[denom]) * 1.4
+                        else:
+                            log_l += 0.6
+                        if hcp > 11:
+                            log_l -= (hcp - 11) * 0.65
+                        elif hcp < 3:
+                            log_l -= (3 - hcp) * 0.3
+                    else:
+                        min_hcp = 8 if level == 1 else 10
+                        if hcp < min_hcp:
+                            log_l -= (min_hcp - hcp) * 0.45
+                        if shape[denom] <= 3:
+                            log_l -= 2.4
+                        elif shape[denom] == 4:
+                            log_l -= 1.0
 
             else:
                 partner_opened_nt = bool(
@@ -547,13 +615,22 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
 # --------------------------------------------------------------------------- #
 
 def play_log_likelihood(world: Dict[Seat, List[Card]], strain: Strain,
-                        played: Sequence[Tuple[Seat, Card]]) -> float:
-    """Heuristic log-likelihood of the opening lead / carding shown so far."""
+                        played: Sequence[Tuple[Seat, Card]], *,
+                        declarer: Optional[Seat] = None,
+                        calls: Optional[Sequence[Call]] = None,
+                        dealer: Seat = Seat.NORTH,
+                        visible: Optional[Iterable[Seat]] = None,
+                        actor: Optional[Seat] = None) -> float:
+    """Heuristic log-likelihood of the opening lead / carding shown so far.
+
+    ``played`` is the complete history, including the current trick.  The
+    optional context (declarer, auction, visible hands, actor) enables the
+    inference blocks that need to know who is hidden.
+    """
     if not played:
         return 0.0
     log_l = 0.0
-    # ``played`` is the complete history, including the current trick, so the
-    # opening lead is always its first card.
+    # The opening lead is always the first card of the history.
     leader, lead_card = played[0]
     suit = lead_card.suit
     rank = int(lead_card.rank.value)
@@ -562,93 +639,323 @@ def play_log_likelihood(world: Dict[Seat, List[Card]], strain: Strain,
     def has(target: int) -> bool:
         return target in suit_ranks
 
-    if strain != Strain.NT:
-        if suit == Suit(strain.value):
-            return 0.0
-        if rank == 14:                       # Ace lead
-            if has(13) or len(suit_ranks) == 1:
-                log_l += 0.8
-            else:
-                log_l -= 0.7
-        elif rank == 13:                     # King lead
-            if has(12) or has(14):
-                log_l += 1.0
-            else:
-                log_l -= 1.2
-        elif rank == 12:                     # Queen lead
-            if has(13):
-                log_l -= 1.8
-            if has(11):
-                log_l += 0.8
-        elif rank <= 9:                      # low lead
-            if has(14):
-                log_l -= 1.4
-            if has(13) and has(12):
-                log_l -= 1.5
-            if len(suit_ranks) == 1:
-                log_l += 0.95
-            elif len(suit_ranks) == 2 and all(r <= rank for r in suit_ranks):
-                log_l += 0.4
-        return log_l
+    trump = int(strain.value)
+    is_nt = strain == Strain.NT
+    decl_side = _side(declarer) if declarer is not None else None
+    dummy_seat = (Seat((declarer.value + 2) % 4)
+                  if declarer is not None else None)
+    auction = list(calls or [])
 
-    # Notrump opening-lead inference.
-    if rank == 12:                           # Queen
-        if has(13):
-            log_l -= 2.4
-        if has(11):
-            log_l += 0.9
-        else:
-            log_l -= 0.8
-        if has(14) and not has(11):
-            log_l -= 1.4
-    elif rank == 11:                         # Jack
-        if has(12):
-            log_l -= 2.2
-        if has(10):
-            log_l += 0.7
-    elif rank == 13:                         # King
-        if has(12):
-            log_l += 1.0
-        elif has(14):
-            log_l += 0.7
-        else:
-            log_l -= 1.2
-    elif rank == 14:                         # Ace
-        if has(13):
-            log_l += 1.0
-        elif len(suit_ranks) < 5:
-            log_l -= 0.8
+    def call_seat(index: int) -> Seat:
+        return Seat((dealer.value + index) % 4)
 
-    # Trick-2 same-suit honor continuation (e.g. Q then J denies the ace).
-    # It is the lead of the second trick, whether that trick is complete
-    # (``played[4]``) or still in progress.
-    second_lead: Optional[Tuple[Seat, Card]] = None
-    if len(played) >= 8:
-        second_lead = played[4]
-    elif len(played) >= 5:
-        partial = len(played) % 4
-        if partial:
-            second_lead = played[len(played) - partial]
-    if second_lead is not None:
-        lead2_seat, lead2_card = second_lead
-        if lead2_seat == leader and lead2_card.suit == suit:
-            rank2 = int(lead2_card.rank.value)
-            if rank == 12 and rank2 == 11:
-                if has(14):
-                    log_l -= 3.2
-                if has(10):
-                    log_l += 1.0
-                if len(suit_ranks) >= 4:
+    if not is_nt:
+        # Suit-contract opening-lead inference (non-trump side-suit leads).
+        if int(suit.value) != trump:
+            if rank == 14:                   # Ace lead
+                if has(13) or len(suit_ranks) == 1:
                     log_l += 0.8
                 else:
-                    log_l -= 1.0
-            elif rank == 13 and rank2 == 12:
-                if has(14) and not has(11):
-                    log_l -= 1.4
+                    log_l -= 0.7
+            elif rank == 13:                 # King lead
+                if has(12) or has(14):
+                    log_l += 1.0
+                elif len(suit_ranks) == 1:
+                    log_l += 1.5
+                elif len(suit_ranks) == 2:
+                    log_l += 0.5
+                else:
+                    log_l -= 1.2
+            elif rank == 12:                 # Queen lead
+                if has(13):
+                    log_l -= 1.8
                 if has(11):
                     log_l += 0.8
+            elif rank <= 9:                  # low lead
+                if has(14):
+                    log_l -= 1.4
+                if has(13) and has(12):
+                    log_l -= 1.5
+                if len(suit_ranks) == 1:
+                    log_l += 0.95
+                elif (len(suit_ranks) == 2
+                      and all(r <= rank for r in suit_ranks)):
+                    log_l += 0.4
+    else:
+        # Notrump opening honor-lead inference.
+        if rank == 12:                       # Queen
+            if has(13):
+                log_l -= 2.4
+            if has(11):
+                log_l += 0.9
+            else:
+                log_l -= 0.8
+            if has(14) and not has(11):
+                log_l -= 1.4
+        elif rank == 11:                     # Jack
+            if has(12):
+                log_l -= 2.2
+            if has(10):
+                log_l += 0.7
+        elif rank == 13:                     # King
+            if has(12):
+                log_l += 1.0
+            elif has(14):
+                log_l += 0.7
+            else:
+                log_l -= 1.2
+        elif rank == 14:                     # Ace
+            if has(13):
+                log_l += 1.0
+            elif len(suit_ranks) < 5:
+                log_l -= 0.8
+        elif rank <= 9:                      # low lead
+            decl_bid_led_suit = any(
+                call.type == CallType.BID and call.strain is not None
+                and decl_side is not None
+                and _side(call_seat(i)) == decl_side
+                and int(call.strain) == int(suit.value)
+                and int(call.level) <= 3
+                for i, call in enumerate(auction)
+            )
+            higher_count = sum(1 for r in suit_ranks if r > rank)
+            top_honors = sum(1 for r in suit_ranks if r >= 11)
+            major_honor = has(14) or has(13) or has(12)
+            fourth_best = (rank <= 7 and not decl_bid_led_suit
+                           or higher_count == 3)
+            if fourth_best and higher_count >= 2:
                 if len(suit_ranks) >= 4:
-                    log_l += 0.6
+                    log_l += 0.85
+                    if len(suit_ranks) >= 5:
+                        log_l += 0.3
+                if higher_count == 3:
+                    log_l += 0.65
+                elif higher_count >= 5:
+                    log_l -= 0.7
+                if major_honor:
+                    log_l += 0.7
+                elif top_honors >= 1:
+                    log_l += 0.25
+                else:
+                    log_l -= 0.55
+            elif rank >= 8 and higher_count <= 1:
+                # Passive / top-of-nothing / MUD lead (e.g. 8 from 982).
+                if len(suit_ranks) <= 3:
+                    log_l += 0.45
+                elif len(suit_ranks) >= 5:
+                    log_l -= 0.75
+                if major_honor:
+                    log_l -= 0.75
+            elif rank <= 7 and not decl_bid_led_suit:
+                if len(suit_ranks) <= 2:
+                    log_l -= 0.9
+
+        # Unled partner-suit inference against NT.
+        partner = Seat((leader.value + 2) % 4)
+        partner_natural_suit: Optional[int] = None
+        leader_opened_nt = False
+        for i, call in enumerate(auction):
+            if call.type != CallType.BID or call.strain is None:
+                continue
+            seat = call_seat(i)
+            if (seat == leader and int(call.strain) == 4
+                    and int(call.level) <= 2):
+                leader_opened_nt = True
+            if (seat == partner and int(call.strain) < 4
+                    and int(call.level) <= 3):
+                is_artificial_2c = (
+                    int(call.level) == 2 and int(call.strain) == 0)
+                if not leader_opened_nt and not is_artificial_2c:
+                    partner_natural_suit = int(call.strain)
+                    break
+        if (partner_natural_suit is not None
+                and partner_natural_suit != int(suit.value)):
+            partner_ranks = [
+                int(c.rank.value) for c in world[leader]
+                if int(c.suit.value) == partner_natural_suit
+            ]
+            if len(partner_ranks) >= 3:
+                log_l -= 1.8
+            elif len(partner_ranks) == 2:
+                honor = any(r >= 11 for r in partner_ranks)
+                log_l -= 1.6 if honor else 0.7
+            else:
+                log_l += 0.6
+
+        # Trick-2 same-suit honor continuation (e.g. Q then J denies the ace).
+        tricks = [list(played[i:i + 4])
+                  for i in range(0, len(played), 4)]
+        if len(tricks) >= 2 and tricks[1]:
+            t2_seat, t2_card = tricks[1][0]
+            if t2_seat == leader and t2_card.suit == suit:
+                rank2 = int(t2_card.rank.value)
+                if rank == 12 and rank2 == 11:
+                    if has(14):
+                        log_l -= 3.2
+                    if has(10):
+                        log_l += 1.0
+                    if len(suit_ranks) >= 4:
+                        log_l += 0.8
+                    else:
+                        log_l -= 1.0
+                elif rank == 13 and rank2 == 12:
+                    if has(14) and not has(11):
+                        log_l -= 1.4
+                    if has(11):
+                        log_l += 0.8
+                    if len(suit_ranks) >= 4:
+                        log_l += 0.6
+
+    # Mid-hand card reading across played tricks.
+    if declarer is None or visible is None:
+        return log_l
+    visible_seats = set(visible)
+    all_tricks = [list(played[i:i + 4])
+                  for i in range(0, len(played), 4)]
+    seen_by_seat: Dict[Seat, set] = {seat: set() for seat in Seat}
+    led_suits: set = set()
+
+    def is_hidden(seat: Seat) -> bool:
+        return (seat not in visible_seats and seat != actor
+                and seat != dummy_seat)
+
+    def held_at_trick(seat: Seat, target_suit: Suit) -> List[int]:
+        return [int(c.rank.value) for c in world[seat]
+                if c.suit == target_suit and c not in seen_by_seat[seat]]
+
+    for ti, plays in enumerate(all_tricks[:8]):
+        if not plays:
+            continue
+        lead_seat, lead_play = plays[0]
+        lead_suit = lead_play.suit
+        lead_rank = int(lead_play.rank.value)
+
+        # 1. Mid-hand fresh-suit honor leads and defensive switches.
+        if ti >= 1 and lead_suit not in led_suits and is_hidden(lead_seat):
+            rem_ranks = held_at_trick(lead_seat, lead_suit)
+            if is_nt:
+                if lead_rank == 13 and len(rem_ranks) >= 2:
+                    if 12 in rem_ranks:
+                        log_l += 1.3
+                    elif 11 in rem_ranks:
+                        log_l += 0.4
+                    elif 14 not in rem_ranks:
+                        log_l -= 1.6
+                elif lead_rank == 12 and len(rem_ranks) >= 2:
+                    if 13 in rem_ranks:
+                        log_l -= 1.8
+                    if 11 in rem_ranks:
+                        log_l += 1.0
+                    elif 10 not in rem_ranks:
+                        log_l -= 0.8
+                elif (_side(lead_seat) != decl_side and lead_rank <= 7):
+                    higher = sum(1 for r in rem_ranks if r > lead_rank)
+                    has_major = any(r >= 12 for r in rem_ranks)
+                    has_honor = any(r >= 11 for r in rem_ranks)
+                    if len(rem_ranks) >= 4 and has_honor:
+                        log_l += 1.1
+                        if has_major:
+                            log_l += 0.35
+                    elif (len(rem_ranks) == 3 and has_major
+                          and higher >= 1):
+                        log_l += 0.3
+                    elif len(rem_ranks) <= 2:
+                        log_l -= 1.2
+                    elif not has_honor:
+                        log_l -= 0.7
+            elif (int(lead_suit.value) != trump
+                  and _side(lead_seat) != decl_side and ti <= 5):
+                # Early low side-suit switch suggests a singleton/doubleton
+                # ruff rather than underleading an unsupported honor.
+                dummy_ranks = held_at_trick(dummy_seat, lead_suit)
+                dummy_strong = (
+                    any(r >= 12 for r in dummy_ranks)
+                    or sum(1 for r in dummy_ranks if r >= 11) >= 2
+                )
+                if lead_rank == 13 and len(rem_ranks) >= 2:
+                    if 12 in rem_ranks or 14 in rem_ranks:
+                        log_l += 1.0
+                    else:
+                        log_l -= 1.2
+                elif lead_rank == 12 and len(rem_ranks) >= 2:
+                    if 13 in rem_ranks:
+                        log_l -= 1.8
+                    if 11 in rem_ranks:
+                        log_l += 0.9
+                elif lead_rank <= 10:
+                    if 14 in rem_ranks:
+                        log_l -= 1.5
+                    if 13 in rem_ranks and 12 in rem_ranks:
+                        log_l -= 1.6
+                    if len(rem_ranks) == 1:
+                        log_l += 2.1 if dummy_strong else 1.3
+                    elif (len(rem_ranks) == 2
+                          and all(r <= lead_rank for r in rem_ranks)):
+                        log_l += 0.65 if dummy_strong else 0.35
+                    elif dummy_strong and len(rem_ranks) >= 3:
+                        log_l -= 1.4 if 13 in rem_ranks else 0.45
+
+        # 2. Third-hand lowest-of-touching-honors inference.
+        if len(plays) >= 3:
+            p2_seat, p2_card = plays[1]
+            p3_seat, p3_card = plays[2]
+            r3 = int(p3_card.rank.value)
+            if (p3_card.suit == lead_suit and is_hidden(p3_seat)
+                    and 11 <= r3 <= 13):
+                p2_below = (p2_card.suit != lead_suit
+                            or int(p2_card.rank.value) < r3 - 1)
+                if (lead_rank < r3 and p2_below
+                        and (r3 - 1) in held_at_trick(p3_seat, lead_suit)):
+                    log_l -= 1.6
+
+        # 3. Fourth-hand cheapest-winner and finesse-loss inferences.
+        if len(plays) == 4:
+            p4_seat, p4_card = plays[3]
+            r4 = int(p4_card.rank.value)
+            if p4_card.suit == lead_suit and is_hidden(p4_seat):
+                ruffed = (
+                    not is_nt and int(lead_suit.value) != trump
+                    and any(card.suit == Suit(trump)
+                            for _, card in plays[:3])
+                )
+                if not ruffed:
+                    max_prev = 0
+                    max_prev_seat: Optional[Seat] = None
+                    for seat, card in plays[:3]:
+                        if card.suit == lead_suit:
+                            r_prev = int(card.rank.value)
+                            if r_prev > max_prev:
+                                max_prev = r_prev
+                                max_prev_seat = seat
+                    rem4 = held_at_trick(p4_seat, lead_suit)
+                    if (11 <= r4 <= 14 and r4 > max_prev
+                            and r4 - 1 > max_prev):
+                        if (r4 - 1) in rem4:
+                            log_l -= 2.2
+                    elif (r4 < max_prev and max_prev_seat is not None
+                          and _side(max_prev_seat) != _side(p4_seat)
+                          and max_prev < 14):
+                        higher_non_ace = any(max_prev < r < 14
+                                             for r in rem4)
+                        has_ace = 14 in rem4
+                        if not is_nt and int(lead_suit.value) == trump:
+                            if higher_non_ace:
+                                log_l -= 2.8
+                            if has_ace:
+                                log_l -= 2.4 if max_prev >= 9 else 1.6
+                        else:
+                            if higher_non_ace:
+                                log_l -= 2.4 if max_prev >= 9 else 1.4
+                            if has_ace:
+                                if max_prev <= 11:
+                                    log_l -= 1.1 if is_nt else 1.7
+                                else:
+                                    log_l -= 0.65 if is_nt else 1.3
+
+        led_suits.add(lead_suit)
+        for seat, card in plays:
+            seen_by_seat[seat].add(card)
+
     return log_l
 
 
@@ -700,8 +1007,14 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
             take = need[seat]
             world[seat] = list(played_by_seat[seat]) + pool[offset:offset + take]
             offset += take
-        log_l = (auction_log_likelihood(world, ctx.calls, ctx.dealer)
-                 + play_log_likelihood(world, ctx.strain, ctx.played))
+        log_l = (
+            auction_log_likelihood(world, ctx.calls, ctx.dealer)
+            + play_log_likelihood(
+                world, ctx.strain, ctx.played,
+                declarer=ctx.declarer, calls=ctx.calls, dealer=ctx.dealer,
+                visible=set(ctx.known_hands), actor=ctx.to_play,
+            )
+        )
         worlds.append((world, log_l))
 
     best = max((score for _, score in worlds), default=0.0)

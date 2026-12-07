@@ -149,6 +149,11 @@ class BridgeFeatures:
         for suit, n in ((Suit.CLUBS, c_len), (Suit.DIAMONDS, d_len),
                         (Suit.HEARTS, h_len), (Suit.SPADES, s_len)):
             features[f"{str(suit).lower()}_is_longest"] = (n == longest)
+        # The bridge TDSL spells these out in full (`spade_is_longest`), so
+        # expose both spellings.
+        for name, n in (("club", c_len), ("diamond", d_len),
+                        ("heart", h_len), ("spade", s_len)):
+            features[f"{name}_is_longest"] = (n == longest)
         # "best major"/"best minor" = the longer of the two, ties included.
         features["h_is_best_major"] = h_len >= s_len
         features["s_is_best_major"] = s_len >= h_len
@@ -186,6 +191,10 @@ class BridgeFeatures:
         # includes the king of trump. That needs `agreed_trump` and lives in
         # `keycard_count_agreed` (see extract_auction_features).
         features["keycard_count_1430"] = hand.ace_count # Base aces
+        # Trump-specific keycard counts for the two agreed majors.  The TDSL
+        # uses these when the RKCB auction already fixes hearts or spades.
+        features["rkcb_h_kc"] = hand.ace_count + (1 if (h_mask >> 11) & 1 else 0)
+        features["rkcb_s_kc"] = hand.ace_count + (1 if (s_mask >> 11) & 1 else 0)
 
         # 5. Suit specific honors
         for suit, mask, s_len in ((Suit.CLUBS, c_mask, c_len),

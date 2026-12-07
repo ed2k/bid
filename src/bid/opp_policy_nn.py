@@ -18,6 +18,20 @@ from bid.models import MAX_AUCTION_CALLS
 
 PAD_CALL_ID: int = 38
 
+# Feature columns added to `BridgeFeatures` after the released opponent-policy
+# checkpoints were trained (they store `num_features=158` without a key list).
+# Old checkpoints are mapped onto the current canonical layout by name so the
+# wider feature vector keeps working; the extra columns are simply not fed to
+# the pretrained first layer.
+_POST_CHECKPOINT_FEATURES = frozenset({
+    "club_is_longest",
+    "diamond_is_longest",
+    "heart_is_longest",
+    "spade_is_longest",
+    "rkcb_h_kc",
+    "rkcb_s_kc",
+})
+
 
 def extract_recent_calls(
     env: ga.BatchedAuctionEnv,
@@ -62,11 +76,16 @@ class OpponentPolicyNet(nn.Module):
         hist_len: int = 8,
         num_styles: int = 2,
         hidden_dim: int = 256,
+        input_feature_keys: Optional[Sequence[str]] = None,
     ):
         super().__init__()
         self.num_features = int(num_features)
         self.hist_len = int(hist_len)
         self.num_styles = int(num_styles)
+        self.input_feature_keys = (
+            tuple(input_feature_keys) if input_feature_keys is not None else None
+        )
+        self._input_index: Optional[torch.Tensor] = None
         self.feat_norm = nn.LayerNorm(self.num_features)
         self.call_emb = nn.Embedding(PAD_CALL_ID + 1, 16)
         self.style_emb = nn.Embedding(self.num_styles, 8)
@@ -88,6 +107,7 @@ class OpponentPolicyNet(nn.Module):
     ) -> torch.Tensor:
         """Compute raw `(B, 38)` logits for `(X, recent_calls, style_id)`."""
         B = X.shape[0]
+        X = self._select_input_features(X)
         x_n = self.feat_norm(X.to(torch.float32))
         c_e = self.call_emb(recent_calls.clamp(0, PAD_CALL_ID)).reshape(B, -1)
         if isinstance(style_id, int):
@@ -99,6 +119,23 @@ class OpponentPolicyNet(nn.Module):
         s_e = self.style_emb(st_t.clamp(0, self.num_styles - 1))
         h = torch.cat([x_n, c_e, s_e], dim=-1)
         return self.net(h)
+
+    def _select_input_features(self, X: torch.Tensor) -> torch.Tensor:
+        """Map the current canonical feature matrix onto the checkpoint layout."""
+        if self.input_feature_keys is None or X.shape[-1] == self.num_features:
+            return X
+        if self._input_index is None or self._input_index.device != X.device:
+            missing = [k for k in self.input_feature_keys if k not in ga.FEAT_TO_COL]
+            if missing:
+                raise KeyError(
+                    f"checkpoint feature keys no longer exist: {missing}"
+                )
+            self._input_index = torch.tensor(
+                [ga.FEAT_TO_COL[k] for k in self.input_feature_keys],
+                dtype=torch.long,
+                device=X.device,
+            )
+        return X.index_select(-1, self._input_index)
 
     @torch.no_grad()
     def predict_probs(
@@ -137,6 +174,16 @@ class OpponentPolicyNet(nn.Module):
             num_styles=int(meta.get("num_styles", 2)),
             hidden_dim=int(meta.get("hidden_dim", 256)),
         )
+        feature_keys = meta.get("feature_keys")
+        if feature_keys is None and model.num_features != ga.NUM_FEATURES:
+            # Legacy checkpoint without a key list: derive the layout it was
+            # trained on by removing the features added since.
+            legacy = [k for k in ga.FEATURE_KEYS
+                      if k not in _POST_CHECKPOINT_FEATURES]
+            if len(legacy) == model.num_features:
+                feature_keys = legacy
+        if feature_keys is not None and tuple(feature_keys) != tuple(ga.FEATURE_KEYS):
+            model.input_feature_keys = tuple(feature_keys)
         model.load_state_dict(sd, strict=True)
         model = model.to(device)
         model.eval()

@@ -107,6 +107,26 @@ class TestTreeDSLAndGPUJPS(unittest.TestCase):
         self.assertEqual(e_fb.source, "dsl_fallback")
         self.assertEqual(e_fb.node_name, FALLBACK_NODE_NAME)
 
+    def test_preempt_and_rkcb_use_full_suit_longest_features(self):
+        # 8-card spade preempt depends on `spade_is_longest`, the bridge TDSL
+        # spelling of the feature (our short alias is `s_is_longest`).
+        h_preempt = Hand.from_string("SAKQJT987 H2 D32 C32")
+        call, expl = self.tree.choose_call(h_preempt, [], Seat.NORTH,
+                                           Seat.NORTH)
+        self.assertEqual((str(call), expl.rule_id), ("4S", "OPEN_4S_8"))
+
+        # Heart RKCB 1430 step responses use the new rkcb_h_kc feature.
+        rkcb_prefix = _calls("1D", "PASS", "1H", "PASS", "3H", "PASS",
+                             "4NT", "PASS")
+        h_two = Hand.from_string("SK HAK32 DQ432 C5432")       # 2, no HQ
+        c_two, e_two = self.tree.choose_call(h_two, rkcb_prefix,
+                                             Seat.NORTH, Seat.NORTH)
+        self.assertEqual((str(c_two), e_two.rule_id), ("5H", "RKCB_H_5H_2"))
+        h_two_q = Hand.from_string("SK HAKQ2 DQ432 C5432")     # 2 + HQ
+        c_q, e_q = self.tree.choose_call(h_two_q, rkcb_prefix,
+                                         Seat.NORTH, Seat.NORTH)
+        self.assertEqual((str(c_q), e_q.rule_id), ("5S", "RKCB_H_5S_2Q"))
+
     def test_exact_bit_for_bit_cpu_vs_gpu_parity(self):
         t_tree = TensorTreeDecisionNet(self.tree, device="cpu")
 

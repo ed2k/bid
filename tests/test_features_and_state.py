@@ -22,6 +22,13 @@ class TestFeaturesAndState(unittest.TestCase):
         self.assertEqual(feats["ace_count"], 2)
         self.assertEqual(feats["king_count"], 2)
         self.assertEqual(feats["queen_count"], 1)
+        # RKCB keycard counts include the king of the agreed major.
+        self.assertEqual(feats["rkcb_h_kc"], 3)   # SA, DA, HK
+        self.assertEqual(feats["rkcb_s_kc"], 3)   # SA, DA, SK
+        # The TDSL uses the long suit-name spellings.
+        self.assertTrue(feats["spade_is_longest"])
+        self.assertFalse(feats["heart_is_longest"])
+        self.assertEqual(feats["spade_is_longest"], feats["s_is_longest"])
 
     def test_realsolid_matches_brills_measured_table(self):
         """`realsolid('X')` is Brill's suit-quality gate on 256 slam rows.
