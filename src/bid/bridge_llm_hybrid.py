@@ -68,6 +68,22 @@ def _sample_void_consistent_worlds(
     if sum(need.values()) != len(unseen):
         return sample_worlds(ctx, num_worlds=num_worlds, seed=seed)
 
+    visible_known = set(ctx.known_hands)
+
+    def _score_world(world_map: Dict[Seat, List[Card]]) -> float:
+        return auction_log_likelihood(
+            world_map, ctx.calls, ctx.dealer
+        ) + play_log_likelihood(
+            world_map,
+            ctx.strain,
+            ctx.played,
+            declarer=ctx.declarer,
+            calls=ctx.calls,
+            dealer=ctx.dealer,
+            visible=visible_known,
+            actor=ctx.to_play,
+        )
+
     # Group unseen cards by constrainedness: suits banned in more hidden seats first.
     suit_ban_count = {
         suit: sum(1 for seat in hidden if suit in voids.get(seat, ()))
@@ -106,20 +122,14 @@ def _sample_void_consistent_worlds(
             }
             for seat in hidden:
                 world[seat] = list(played_by_seat[seat]) + assigned[seat]
-            log_l = auction_log_likelihood(
-                world, ctx.calls, ctx.dealer
-            ) + play_log_likelihood(world, ctx.strain, ctx.played)
-            raw_worlds.append((world, log_l))
+            raw_worlds.append((world, _score_world(world)))
 
     if len(raw_worlds) < num_worlds:
         fallback = sample_worlds(
             ctx, num_worlds=num_worlds - len(raw_worlds), seed=seed + 997
         )
         for world, _ in fallback:
-            log_l = auction_log_likelihood(
-                world, ctx.calls, ctx.dealer
-            ) + play_log_likelihood(world, ctx.strain, ctx.played)
-            raw_worlds.append((world, log_l))
+            raw_worlds.append((world, _score_world(world)))
 
     best = max((score for _, score in raw_worlds), default=0.0)
     scale = 0.7 if ctx.calls else 0.45
@@ -153,6 +163,7 @@ class BridgeLLMHybridAgent:
         belief_beta: float = 0.35,
         prior_weight: float = 2.0,
         entropy_threshold: float = 0.0,
+        oversample_mult: int = 3,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ):
@@ -161,6 +172,7 @@ class BridgeLLMHybridAgent:
         self.belief_beta = float(belief_beta)
         self.prior_weight = float(prior_weight)
         self.entropy_threshold = float(entropy_threshold)
+        self.oversample_mult = max(1, int(oversample_mult))
         self.seed = int(seed)
         self.name = name
 
@@ -174,6 +186,7 @@ class BridgeLLMHybridAgent:
         belief_beta: float = 0.35,
         prior_weight: float = 2.0,
         entropy_threshold: float = 0.0,
+        oversample_mult: int = 3,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ) -> "BridgeLLMHybridAgent":
@@ -186,6 +199,7 @@ class BridgeLLMHybridAgent:
             belief_beta=belief_beta,
             prior_weight=prior_weight,
             entropy_threshold=entropy_threshold,
+            oversample_mult=oversample_mult,
             seed=seed,
             name=name,
         )
@@ -305,10 +319,11 @@ class BridgeLLMHybridAgent:
             played=played_list,
             trick=trick,
         )
+        pool_n = max(self.num_worlds, self.num_worlds * self.oversample_mult)
         voids = _infer_shown_voids(played_list)
         sampled = _sample_void_consistent_worlds(
             ctx,
-            num_worlds=self.num_worlds,
+            num_worlds=pool_n,
             voids=voids,
             seed=self.seed + len(played_list) * 31,
         )
@@ -331,14 +346,18 @@ class BridgeLLMHybridAgent:
             ll_nns.append(ll_nn)
 
         best_ll_nn = max(ll_nns, default=0.0)
-        weighted_worlds = [
-            (
-                world,
-                float(w_heur)
-                * math.exp(max(-8.0, min(0.0, self.belief_beta * (ll_nn - best_ll_nn)))),
-            )
-            for (world, w_heur), ll_nn in zip(sampled, ll_nns)
-        ]
+        weighted_worlds = sorted(
+            [
+                (
+                    world,
+                    float(w_heur)
+                    * math.exp(max(-8.0, min(0.0, self.belief_beta * (ll_nn - best_ll_nn)))),
+                )
+                for (world, w_heur), ll_nn in zip(sampled, ll_nns)
+            ],
+            key=lambda item: item[1],
+            reverse=True,
+        )[: self.num_worlds]
 
         res = evaluate_worlds(ctx, legal, weighted_worlds)
         if res is None or not res.per_card:

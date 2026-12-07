@@ -310,6 +310,7 @@ def main() -> int:
     ap.add_argument("--mode", choices=("neural", "hybrid", "both"), default="both")
     ap.add_argument("--baseline-play", choices=("heuristic", "hybrid"), default="heuristic")
     ap.add_argument("--hybrid-worlds", type=int, default=6)
+    ap.add_argument("--oversample-mult", type=int, default=3)
     ap.add_argument("--belief-beta", type=float, default=0.35)
     ap.add_argument("--prior-weight", type=float, default=2.0)
     ap.add_argument("--entropy-threshold", type=float, default=0.0)
@@ -335,6 +336,7 @@ def main() -> int:
             else BridgeLLMHybridAgent(
                 neural=neural_agent,
                 num_worlds=args.hybrid_worlds,
+                oversample_mult=args.oversample_mult,
                 belief_beta=args.belief_beta,
                 prior_weight=args.prior_weight,
                 entropy_threshold=args.entropy_threshold,
