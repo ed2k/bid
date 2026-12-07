@@ -50,6 +50,7 @@ data/brill_dd.[0-9]*
 data/brill_outcomes.[0-9]*
 data/colab_bundle*.pt
 data/diff_dsl*.pt
+data/bridge_llm*.pt
 data/ben_*.pt
 data/opp_policy*.pt
 data/brill_comp_responses.json
