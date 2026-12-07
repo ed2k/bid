@@ -310,6 +310,9 @@ def main() -> int:
     ap.add_argument("--mode", choices=("neural", "hybrid", "both"), default="both")
     ap.add_argument("--baseline-play", choices=("heuristic", "hybrid"), default="heuristic")
     ap.add_argument("--hybrid-worlds", type=int, default=6)
+    ap.add_argument("--belief-beta", type=float, default=0.35)
+    ap.add_argument("--prior-weight", type=float, default=2.0)
+    ap.add_argument("--entropy-threshold", type=float, default=0.0)
     ap.add_argument("--device", default="auto")
     args = ap.parse_args()
 
@@ -329,7 +332,13 @@ def main() -> int:
         cand = (
             neural_agent
             if m == "neural"
-            else BridgeLLMHybridAgent(neural=neural_agent, num_worlds=args.hybrid_worlds)
+            else BridgeLLMHybridAgent(
+                neural=neural_agent,
+                num_worlds=args.hybrid_worlds,
+                belief_beta=args.belief_beta,
+                prior_weight=args.prior_weight,
+                entropy_threshold=args.entropy_threshold,
+            )
         )
         res = evaluate_duplicate_match(
             deals=deals,

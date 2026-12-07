@@ -17,9 +17,14 @@ for _p in (SRC_DIR, RESEARCH_DIR):
         sys.path.insert(0, _p)
 
 from bid.bridge_llm import BridgeLLM, BridgeLLMAgent, BridgeLLMConfig, best_device  # noqa: E402
-from bid.bridge_llm_hybrid import BridgeLLMHybridAgent  # noqa: E402
+from bid.bridge_llm_hybrid import (  # noqa: E402
+    BridgeLLMHybridAgent,
+    _infer_shown_voids,
+    _sample_void_consistent_worlds,
+)
 from bid.eval_vs_dds import build_deals  # noqa: E402
-from bid.models import Call, CallType, Seat, Strain  # noqa: E402
+from bid.models import Call, CallType, Seat, Strain, Suit  # noqa: E402
+from bid.play_hybrid import PlayContext  # noqa: E402
 from bid.seat_api import derive_play, legal_cards  # noqa: E402
 from eval_bridge_llm import evaluate_duplicate_match  # noqa: E402
 from rl_bridge_llm import train_rl_selfplay  # noqa: E402
@@ -128,6 +133,43 @@ class TestBridgeLLMMilestone3(unittest.TestCase):
             self.assertIn("rl_history", extra)
             delta = (loaded.policy_head.weight.detach() - init_weight).abs().max().item()
             self.assertGreater(delta, 0.0)
+
+    def test_shown_voids_respected_by_hybrid_sampler(self):
+        deal = build_deals(1, seed=212, include_stratified=False)[0]
+        w_card = deal.hands[Seat.WEST].cards[0]
+        led_suit = w_card.suit
+        n_card = deal.hands[Seat.NORTH].cards[0]
+        # Construct an off-suit discard by East on West's lead to signal a void.
+        e_card = next(c for c in deal.hands[Seat.EAST].cards if c.suit != led_suit)
+        s_card = deal.hands[Seat.SOUTH].cards[0]
+        played = [
+            (Seat.WEST, w_card),
+            (Seat.NORTH, n_card),
+            (Seat.EAST, e_card),
+            (Seat.SOUTH, s_card),
+        ]
+        voids = _infer_shown_voids(played)
+        self.assertEqual(voids[Seat.EAST], {led_suit})
+
+        ctx = PlayContext(
+            known_hands={
+                Seat.NORTH: list(deal.hands[Seat.NORTH].cards),
+                Seat.SOUTH: list(deal.hands[Seat.SOUTH].cards),
+            },
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            played=played,
+            trick=[],
+        )
+        worlds = _sample_void_consistent_worlds(ctx, num_worlds=8, voids=voids, seed=99)
+        self.assertEqual(len(worlds), 8)
+        for world, _ in worlds:
+            self.assertEqual(len(world[Seat.EAST]), 13)
+            self.assertEqual(len(world[Seat.WEST]), 13)
+            unseen_east = [c for c in world[Seat.EAST] if c != e_card]
+            self.assertFalse(any(c.suit == led_suit for c in unseen_east))
 
 
 if __name__ == "__main__":
