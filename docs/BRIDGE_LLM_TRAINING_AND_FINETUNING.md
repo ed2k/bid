@@ -133,15 +133,27 @@ Stage 2 aligns the SFT policy directly to duplicate IMP scoring without requirin
   - Updates the opponent snapshot every 2 iterations if `rollout_imp > 0.0`.
   - Evaluates greedily on `--eval-boards` held-out duplicate boards against the frozen SFT reference (`ref_greedy`), saving checkpoints whenever `eval_imp > best_eval_imp`.
 
-**CLI command:**
+**Hybrid-aware RL (`--hybrid-fallback`)**: Pass `--hybrid-fallback` (with `--tdsl system/brill_jps_diff.tdsl`) to run rollouts and held-out evaluations inside `BeliefStateBidder(tdsl, fallback_bidder=...)`. PPO then records and optimizes only the unmatched neural fallback steps (`exp.source == "hybrid_fallback"`), matching production `TDSL -> [HYB]` deployment.
+
+**CLI commands:**
 
 ```bash
+# Standalone SFT -> Duplicate Self-Play RL
 .venv/bin/python research/rl_bridge_llm.py \
   --sft-ckpt data/bridge_llm_medium_10k.pt \
   --iters 5 --boards-per-iter 16 --ppo-epochs 2 \
   --batch-size 64 --lr 1e-4 --kl-beta 0.04 --clip-eps 0.2 \
   --eval-boards 16 --eval-every 1 \
   --out data/bridge_llm_medium_rl.pt
+
+# Hybrid-aware RL optimizing only TDSL-unmatched fallback steps (recommended on GPU)
+.venv/bin/python research/rl_bridge_llm.py \
+  --sft-ckpt data/bridge_llm_brill_2500.pt \
+  --tdsl system/brill_jps_diff.tdsl --hybrid-fallback \
+  --iters 50 --boards-per-iter 64 --ppo-epochs 2 --no-play \
+  --batch-size 64 --lr 5e-5 --kl-beta 0.04 --clip-eps 0.2 \
+  --eval-boards 32 --eval-every 5 \
+  --out data/bridge_llm_brill_hybrid_rl.pt
 ```
 
 *(Verified checkpoint result on `data/bridge_llm_medium_rl.pt`: `best_eval_imp = +1.0625` vs frozen SFT reference.)*
@@ -168,15 +180,27 @@ Uses `BrillClient` (with local JSON cache `--cache`, configurable `--concurrency
 
 ### 5.2 Active DAgger (`--mode dagger`)
 
-Plays the current student checkpoint (`--student-ckpt`) against Remote Brill in Open and Closed rooms on each board (`harvest_brill_dagger`). At every student decision step, it queries Remote Brill for the oracle action: whenever the student disagrees, that state is upweighted by repeating the corrective Brill label `--disagreement-repeat 3` times:
+Plays the current student checkpoint (`--student-ckpt`) against Remote Brill in Open and Closed rooms on each board (`harvest_brill_dagger`). At every student decision step, it queries Remote Brill for the oracle action: whenever the student disagrees, that state is upweighted by repeating the corrective Brill label `--disagreement-repeat 3` times.
+
+Use `--tdsl-fallback-only` (with `--tdsl system/brill_jps_diff.tdsl`) to wrap the student in `BeliefStateBidder` and query/collect DAgger examples **only** on steps where TreeDSL has no matching rule (`is_fallback=True`), focusing 100% of fine-tuning capacity on actual `[HYB]` fallback decisions:
 
 ```bash
+# Full-auction DAgger
 .venv/bin/python research/distill_brill_llm.py \
   --mode dagger \
   --student-ckpt data/bridge_llm_medium.pt \
   --boards 48 --seed 35607 \
   --disagreement-repeat 3 \
   --out data/brill_dagger.pt
+
+# Targeted TDSL-unmatched fallback DAgger (recommended)
+.venv/bin/python research/distill_brill_llm.py \
+  --mode dagger \
+  --student-ckpt data/bridge_llm_brill_2500.pt \
+  --tdsl system/brill_jps_diff.tdsl --tdsl-fallback-only \
+  --boards 64 --seed 90210 \
+  --disagreement-repeat 3 \
+  --out data/brill_dagger_fallback.pt
 ```
 
 *(Recorded run on 48 boards: student agreed on `70.5%` of steps (`129` disagreements / `438` steps), `student_mean_dd_imp = -0.42`, yielding `818` DAgger examples.)*
@@ -187,14 +211,14 @@ Because Brill datasets (`brill_500.pt`, `brill_2000.pt`, `brill_dagger.pt`, `bri
 
 For the flagship `bridge_llm_brill_2500.pt` run (`research/train_bridge_llm_colab.ipynb`):
 1. Upload `brill_2500.pt` (26,199 examples = 20,190 from `brill_2000.pt` + 6,009 from `brill_combined.pt`), `bridge_llm_stage1_10k.pt`, `bridge_llm_medium_10k.pt`, and the codebase archive (`bridge_llm_code.tar.gz`) to Google Drive (`/content/drive/MyDrive/bid_llm/`).
-2. Extract code to `/content/bid` on a CUDA GPU runtime and run low-LR replay fine-tuning (`lr=3e-5`, `epochs=6`, `batch_size=128`, `warmup_steps=20`, `6,000` Stage-1 replay examples):
+2. Extract code to `/content/bid` on a CUDA GPU runtime and run low-LR replay fine-tuning (`lr=3e-5`, `epochs=6`, `batch_size=128`, `warmup_steps=20`). Note: the saved `bridge_llm_brill_2500.pt` used `--replay-examples 6000` (where hidden-card `bel_acc` dropped `48.0% -> 38.0%`), so [train_bridge_llm_colab.ipynb](file:///Users/admin/Documents/GitHub/bid/research/train_bridge_llm_colab.ipynb) now recommends `--replay-examples 25000` (~50/50 Stage-1 replay) to preserve card-play and belief accuracy:
 
 ```bash
 PYTHONPATH=/content/bid/src:/content/bid/research python /content/bid/research/distill_brill_llm.py \
   --mode finetune \
   --brill-data /content/drive/MyDrive/bid_llm/brill_2500.pt \
   --replay-data /content/drive/MyDrive/bid_llm/bridge_llm_stage1_10k.pt \
-  --replay-examples 6000 \
+  --replay-examples 25000 \
   --resume /content/drive/MyDrive/bid_llm/bridge_llm_medium_10k.pt \
   --epochs 6 \
   --batch-size 128 \
@@ -278,11 +302,28 @@ In production and evaluation, `BridgeLLM` is deployed via a **symbolic-first, ne
   --boards 24 --seed 12345
 ```
 
-Verified match results (`bridge_llm_brill_2500.pt`):
-- **8-board `--seed 90210` vs Live Remote Brill**:
-  - Guarded `TDSL -> [HYB]` + PIMC play (`n=38` fallbacks): **`+3` IMPs** (`+0.38`/bd, `dd_bid_imp=+2.25`, `W/L/T=3/2/3`, `154.22s`) vs `+4` IMPs (`657.55s`) for standalone `.tdsl` + PIMC play (up from `-30` IMPs prior to guard & endgame fixes).
-- **24-board `--seed 12345` vs `TreeDSL+heuristic`**:
+Verified match results:
+- **8-board `--seed 90210` vs Live Remote Brill (`bridge_llm_brill_2500.pt`)**:
+  - Guarded `TDSL -> [HYB]` + PIMC play (`n=38` fallbacks): **`+3` IMPs** (`+0.38`/bd, `dd_bid_imp=+2.25`, `W/L/T=3/2/3`, `154.22s`) vs `+4` IMPs (`657.55s`) for standalone `.tdsl` + PIMC play.
+- **32-board `--seed 90210` vs Live Remote Brill (`bridge_llm_brill_2500.pt`, `--play-agent hybrid --hybrid-worlds 6`)**:
+  - Guarded `TDSL -> [HYB]` + PIMC play (`n=144` fallbacks): **`-2.81` IMPs/bd** (`tot=-90`, `W/L/T=5/22/5`, `dd_bid_imp=-0.78`, `decl_trk_diff=-0.43`, `def_trk_saved=-0.44`, `2277.52s`).
+  - Primary failure modes exposed at 32-board scale: competitive/partscore/game bidding swings on unmatched sequences (`bd 17` `-13`, `bd 28` `-11`, `bd 23` `-7`, `bd 24` `-6`, `bd 31` `-6` bid IMPs) and declarer/defense play gaps against Remote Brill (`bd 8` `-14`, `bd 26` `-10`, `bd 7` `-7`, `bd 25` `-7` play IMPs), motivating `--tdsl-fallback-only` DAgger and `--hybrid-fallback` RL.
+- **24-board `--seed 12345` vs `TreeDSL+heuristic` (`bridge_llm_brill_2500.pt`)**:
   - Guarded `TDSL -> [HYB]` + PIMC play (`n=76` fallbacks): **`+4.29` IMPs/bd** (`+103` IMPs, `W/L/T=18/4/2`, `dd_bid_imp=+0.21`) vs `+3.96` IMPs/bd (`+95` IMPs, `20/2/2`) for standalone `.tdsl` + PIMC play.
+- **16-board `--seed 12345` Belief-Guided PIMC Sweep vs `TreeDSL+heuristic` (`--hybrid-worlds 6`, `oversample_mult=2` for `llm-hybrid`)**:
+
+| Checkpoint | Play Agent | `belief_beta` | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` | Time |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `bridge_llm_medium_10k.pt` (`n=45`) | `hybrid` | — | **`+5.44`** (`+87`, `13/1/2`) | `+0.88` | `+1.00` | `+0.60` | `120.6s` |
+| `bridge_llm_medium_10k.pt` (`n=45`) | `llm-hybrid` | `0.0` | `+3.56` (`+57`, `11/1/4`) | `+0.88` | `+0.82` | `+0.20` | `239.8s` |
+| `bridge_llm_medium_10k.pt` (`n=45`) | `llm-hybrid` | `0.25` | `+3.12` (`+50`, `13/1/2`) | `+0.88` | `+0.73` | `+0.00` | `241.6s` |
+| `bridge_llm_medium_10k.pt` (`n=45`) | `llm-hybrid` | `0.5` | `+2.56` (`+41`, `12/1/3`) | `+0.88` | `+0.73` | `+0.20` | `255.3s` |
+| `bridge_llm_brill_2500.pt` (`n=47`) | `hybrid` | — | **`+4.88`** (`+78`, `12/2/2`) | `-0.12` | `+1.00` | `+1.71` | `88.8s` |
+| `bridge_llm_brill_2500.pt` (`n=47`) | `llm-hybrid` | `0.0` | `+2.25` (`+36`, `9/2/5`) | `-0.12` | `+0.78` | `+0.57` | `243.6s` |
+| `bridge_llm_brill_2500.pt` (`n=47`) | `llm-hybrid` | `0.25` | `+2.75` (`+44`, `12/2/2`) | `-0.12` | `+0.56` | `+1.29` | `243.5s` |
+| `bridge_llm_brill_2500.pt` (`n=47`) | `llm-hybrid` | `0.5` | `+2.75` (`+44`, `12/3/1`) | `-0.12` | `+0.33` | `+1.43` | `242.0s` |
+
+  **Takeaway:** Pure auction-conditioned PIMC (`--play-agent hybrid`) remains both stronger and ~2.5× faster than `llm-hybrid`, even after `BridgeLLMHybridAgent.choose_card` was updated to preserve `composite_utility` ranking. In addition, `bridge_llm_medium_10k.pt` (`dd_bid_imp=+0.88`, `bel_acc=48.0%`) outperformed `bridge_llm_brill_2500.pt` (`dd_bid_imp=-0.12`, `bel_acc=38.0%`) on these 16 boards, motivating the increased `--replay-examples 25000` recommendation.
 
 ---
 

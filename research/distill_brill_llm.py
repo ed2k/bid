@@ -22,6 +22,7 @@ for _p in (SRC_DIR, RESEARCH_DIR):
         sys.path.insert(0, _p)
 
 from bid.arena import BiddingArena  # noqa: E402
+from bid.belief_bidder import BeliefStateBidder  # noqa: E402
 from bid.brill import BrillClient  # noqa: E402
 from bid.brill.convert import (  # noqa: E402
     SEAT_ORDER,
@@ -487,6 +488,8 @@ def _evaluate_and_harvest_room(
     max_seq_len: int,
     delay: float,
     arena: BiddingArena,
+    tdsl_fallback_only: bool = False,
+    tdsl_matcher: Optional[Any] = None,
 ) -> Tuple[List[Call], float, List[Dict[str, Any]], int, int]:
     calls, ns_score = arena.play_board(deal, ns_bidder, ew_bidder)
     brill_seats = (Seat.NORTH, Seat.SOUTH) if brill_is_ns else (Seat.EAST, Seat.WEST)
@@ -517,8 +520,15 @@ def _evaluate_and_harvest_room(
         curr = Seat((deal.dealer.value + j) % 4)
         if curr in brill_seats:
             continue
-        student_steps += 1
         prefix = list(calls[:j])
+        if tdsl_fallback_only and tdsl_matcher is not None:
+            if not bool(
+                tdsl_matcher.explain_hand(
+                    deal.hands[curr], prefix, curr, deal.dealer, deal.vuln
+                ).is_fallback
+            ):
+                continue
+        student_steps += 1
         try:
             res = client.bid(
                 deal.hands[curr], ctx=auction_ctx(prefix),
@@ -576,11 +586,20 @@ def harvest_brill_dagger(
     disagreement_repeat: int = 3,
     max_seq_len: int = 320,
     delay: float = 0.05,
+    tdsl_fallback_only: bool = False,
+    tdsl_path: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Run Open & Closed matches of ``student_agent`` vs Remote Brill and harvest DAgger data."""
     t0 = time.time()
     arena = BiddingArena(deterministic=True)
     brill_bidder = _RemoteBrillBidder(client=client, delay=delay)
+    tdsl_matcher: Optional[Any] = None
+    student_bidder: Any = student_agent
+    if tdsl_fallback_only:
+        resolved_tdsl = tdsl_path or os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+        wrapped = BeliefStateBidder(resolved_tdsl, fallback_bidder=student_agent)
+        student_bidder = wrapped
+        tdsl_matcher = wrapped.tree_dsl
     all_examples: List[Dict[str, Any]] = []
     total_imp = 0
     wins = losses = ties = 0
@@ -591,7 +610,7 @@ def harvest_brill_dagger(
         # Open Room: Student NS vs Brill EW
         _, open_ns, ex1, d1, s1 = _evaluate_and_harvest_room(
             deal=deal,
-            ns_bidder=student_agent,
+            ns_bidder=student_bidder,
             ew_bidder=brill_bidder,
             brill_is_ns=False,
             client=client,
@@ -600,12 +619,14 @@ def harvest_brill_dagger(
             max_seq_len=max_seq_len,
             delay=delay,
             arena=arena,
+            tdsl_fallback_only=tdsl_fallback_only,
+            tdsl_matcher=tdsl_matcher,
         )
         # Closed Room: Brill NS vs Student EW
         _, closed_ns, ex2, d2, s2 = _evaluate_and_harvest_room(
             deal=deal,
             ns_bidder=brill_bidder,
-            ew_bidder=student_agent,
+            ew_bidder=student_bidder,
             brill_is_ns=True,
             client=client,
             board_id=idx * 2 + 1,
@@ -613,6 +634,8 @@ def harvest_brill_dagger(
             max_seq_len=max_seq_len,
             delay=delay,
             arena=arena,
+            tdsl_fallback_only=tdsl_fallback_only,
+            tdsl_matcher=tdsl_matcher,
         )
         all_examples.extend(ex1)
         all_examples.extend(ex2)
@@ -640,6 +663,7 @@ def harvest_brill_dagger(
         "student_steps": total_steps,
         "agreement_rate": 1.0 - (total_disagree / max(1, total_steps)),
         "examples": len(all_examples),
+        "tdsl_fallback_only": bool(tdsl_fallback_only),
         "elapsed_sec": round(time.time() - t0, 2),
     }
     packed = pack_examples(all_examples, metadata={**summary, "source": "remote_brill_dagger"})
@@ -763,6 +787,10 @@ def main() -> int:
     ap.add_argument("--hybrid-worlds", type=int, default=6)
     ap.add_argument("--jsonl", default=None, help="Optional cached DAgger JSONL to include")
     ap.add_argument("--student-ckpt", default=None, help="Student checkpoint for dagger/eval-brill")
+    ap.add_argument("--tdsl", default=os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl"),
+                    help="TreeDSL file for --tdsl-fallback-only DAgger/eval")
+    ap.add_argument("--tdsl-fallback-only", action="store_true",
+                    help="Harvest/evaluate DAgger only on steps where TreeDSL has no matching rule")
     ap.add_argument("--disagreement-repeat", type=int, default=3)
     ap.add_argument("--brill-data", default=None, help="Packed Brill .pt dataset for finetune")
     ap.add_argument("--replay-data", default=None, help="Optional Stage-1 .pt replay buffer")
@@ -819,6 +847,8 @@ def main() -> int:
                 client=client,
                 disagreement_repeat=args.disagreement_repeat if args.mode == "dagger" else 1,
                 delay=args.delay,
+                tdsl_fallback_only=args.tdsl_fallback_only,
+                tdsl_path=args.tdsl,
             )
         finally:
             client.flush_cache()

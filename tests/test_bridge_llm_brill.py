@@ -32,11 +32,15 @@ from train_bridge_llm import train_stage1  # noqa: E402
 class _MockBrillClient:
     """Offline stand-in for BrillClient."""
 
+    def __init__(self):
+        self.bid_calls = 0
+
     def autobid_hands(self, hands, dealer="N", vul=0, **kw):
         return AutobidResult(auction="1C-P-1H-P-2H-P-P-P")
 
     def bid(self, hand, ctx="", seat=None, dealer=None, vul=0):
         # Always choose legal Pass unless auction just opened (legal 1C).
+        self.bid_calls += 1
         return BidResult(bid="1C" if not ctx else "P")
 
 
@@ -119,6 +123,41 @@ class TestBridgeLLMBrillDistill(unittest.TestCase):
             self.assertTrue(math.isfinite(res["best_val_loss"]))
             reloaded, _ = BridgeLLM.load_checkpoint(ft_ckpt, device="cpu")
             self.assertEqual(reloaded.cfg.d_model, cfg.d_model)
+
+    def test_harvest_dagger_tdsl_fallback_only(self):
+        tdsl_path = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+        if not os.path.exists(tdsl_path):
+            self.skipTest("brill_jps_diff.tdsl not present")
+        torch.manual_seed(17)
+        dev = best_device()
+        cfg = BridgeLLMConfig.from_preset("tiny", max_seq_len=384)
+        model = BridgeLLM(cfg).to(dev)
+        student = BridgeLLMAgent(model, device=dev, temperature=0.0)
+        deals = build_deals(4, seed=404, include_stratified=False)
+
+        c_all = _MockBrillClient()
+        _, sum_all = harvest_brill_dagger(
+            deals=deals,
+            student_agent=student,
+            client=c_all,
+            disagreement_repeat=2,
+            delay=0.0,
+            tdsl_fallback_only=False,
+        )
+        c_fb = _MockBrillClient()
+        _, sum_fb = harvest_brill_dagger(
+            deals=deals,
+            student_agent=student,
+            client=c_fb,
+            disagreement_repeat=2,
+            delay=0.0,
+            tdsl_fallback_only=True,
+            tdsl_path=tdsl_path,
+        )
+        self.assertFalse(sum_all["tdsl_fallback_only"])
+        self.assertTrue(sum_fb["tdsl_fallback_only"])
+        self.assertLess(sum_fb["student_steps"], sum_all["student_steps"])
+        self.assertLess(c_fb.bid_calls, c_all.bid_calls)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Dict, Iterable, Optional, Sequence
+from typing import Dict, Iterable, Optional, Sequence, Tuple
 
 from bid.models import Card, Hand, Rank, Seat, Suit
 
@@ -38,6 +38,7 @@ _MIN_RE = re.compile(r"min number of tricks:\s*(\d+)")
 _MAX_RE = re.compile(r"max number of tricks:\s*(\d+)")
 _TRICK_PCT_RE = re.compile(r"^\s*(\d+)\s+tricks:\s*([0-9.]+)")
 _RESULT_RE = re.compile(r"^\s*Result\s*:\s*([0-9.]+)")
+_PLAY_LEAD_RE = re.compile(r"^\s*([NS]):([AKQJT98765432])\b")
 
 
 def _default_binary_path() -> str:
@@ -283,6 +284,98 @@ class SuitCSolver:
             deal.hands[declarer],
             suit,
             **kwargs,
+        )
+
+    @classmethod
+    @lru_cache(maxsize=4096)
+    def _run_optimal_lead_cached(
+        cls,
+        north_norm: str,
+        south_norm: str,
+        ew_norm: str,
+        leader: str,
+        west_vacant: Optional[int],
+        east_vacant: Optional[int],
+        cutoff: str,
+    ) -> Tuple[Tuple[str, ...], float]:
+        if (
+            not cls.is_available()
+            or ew_norm == "."
+            or (north_norm == "." and south_norm == ".")
+        ):
+            return (), 0.0
+
+        ld = leader.strip().lower()[:1]
+        if ld not in ("n", "s"):
+            return (), 0.0
+
+        cmd = [cls._BIN_PATH, "-pM", "-u", f"-c{cutoff}", f"-L{ld}"]
+        if west_vacant is not None:
+            cmd.append(f"-wv{int(west_vacant)}")
+        if east_vacant is not None:
+            cmd.append(f"-ev{int(east_vacant)}")
+        cmd.extend([north_norm, south_norm, ew_norm])
+
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return (), 0.0
+
+        target_leader = ld.upper()
+        ranks = []
+        expected_tricks = 0.0
+        in_optimal = False
+        in_play_block = False
+        for line in proc.stdout.splitlines():
+            if "The optimal results" in line:
+                in_optimal = True
+                in_play_block = False
+                continue
+            if line.startswith("The optimum play for:"):
+                in_optimal = False
+                in_play_block = True
+                continue
+            if in_optimal:
+                m_res = _RESULT_RE.match(line)
+                if m_res:
+                    expected_tricks = float(m_res.group(1))
+            elif in_play_block:
+                m_lead = _PLAY_LEAD_RE.match(line)
+                if m_lead and m_lead.group(1) == target_leader:
+                    rk = m_lead.group(2)
+                    if rk not in ranks:
+                        ranks.append(rk)
+        return tuple(ranks), expected_tricks
+
+    @classmethod
+    def optimal_lead_ranks(
+        cls,
+        north_cards: str,
+        south_cards: str,
+        ew_cards: str,
+        *,
+        leader: str = "s",
+        west_vacant: Optional[int] = None,
+        east_vacant: Optional[int] = None,
+        cutoff: str = "20k",
+    ) -> Tuple[Tuple[str, ...], float]:
+        """Return optimal leading card rank(s) and expected tricks for NS single-suit lead."""
+        n_norm = cls.normalize_holding(north_cards)
+        s_norm = cls.normalize_holding(south_cards)
+        ew_norm = cls.normalize_holding(ew_cards)
+        return cls._run_optimal_lead_cached(
+            n_norm,
+            s_norm,
+            ew_norm,
+            leader.strip().lower()[:1],
+            west_vacant,
+            east_vacant,
+            cutoff,
         )
 
     @classmethod

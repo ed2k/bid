@@ -18,6 +18,7 @@ SRC_DIR = os.path.join(REPO_ROOT, "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
+from bid.belief_bidder import BeliefStateBidder  # noqa: E402
 from bid.bridge_llm import BridgeLLM, BridgeLLMAgent, best_device  # noqa: E402
 from bid.bridge_tokenizer import (  # noqa: E402
     PAD_ID,
@@ -69,6 +70,26 @@ def collate_rl_batch(
     }
 
 
+class _RecordingFallbackProxy:
+    """Proxy wrapping ``BridgeLLMAgent`` so ``BeliefStateBidder`` exposes ``last_info``."""
+
+    def __init__(self, agent: BridgeLLMAgent):
+        self.agent = agent
+        self.last_info: Optional[Dict[str, Any]] = None
+
+    def choose_call(
+        self,
+        hand: Any,
+        history: Sequence[Call],
+        seat: Seat,
+        dealer: Seat,
+        vuln: int = 0,
+    ) -> Tuple[Call, Dict[str, Any]]:
+        call, info = self.agent.choose_call(hand, history, seat, dealer, vuln)
+        self.last_info = info
+        return call, info
+
+
 def _play_room_rollout(
     deal: Any,
     cand_agent: BridgeLLMAgent,
@@ -76,11 +97,22 @@ def _play_room_rollout(
     cand_is_ns: bool,
     include_play: bool = True,
     max_seq_len: int = 320,
+    tdsl_path: Optional[str] = None,
+    hybrid_fallback: bool = False,
 ) -> Tuple[int, List[Dict[str, Any]]]:
     """Play one table (Open if cand_is_ns else Closed) and record policy steps."""
     history: List[Call] = []
     curr = deal.dealer
     records: List[Dict[str, Any]] = []
+
+    cand_proxy: Optional[_RecordingFallbackProxy] = None
+    cand_tdsl: Optional[BeliefStateBidder] = None
+    opp_tdsl: Optional[BeliefStateBidder] = None
+    if hybrid_fallback:
+        resolved_tdsl = tdsl_path or os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+        cand_proxy = _RecordingFallbackProxy(cand_agent)
+        cand_tdsl = BeliefStateBidder(resolved_tdsl, fallback_bidder=cand_proxy)
+        opp_tdsl = BeliefStateBidder(resolved_tdsl, fallback_bidder=opp_agent)
 
     while True:
         ps = PartialState(curr, deal.hands[curr], history, deal.dealer, deal.vuln)
@@ -88,33 +120,65 @@ def _play_room_rollout(
             break
         actor_is_cand = (curr in (Seat.NORTH, Seat.SOUTH)) == cand_is_ns
         if actor_is_cand:
-            toks = encode_bidding_state(
-                hand=deal.hands[curr],
-                history=history,
-                seat=curr,
-                dealer=deal.dealer,
-                vuln=deal.vuln,
-                max_seq_len=max_seq_len,
-            )
-            mask = legal_bidding_mask(history, curr, deal.dealer)
-            call, info = cand_agent.choose_call(
-                deal.hands[curr], history, curr, deal.dealer, deal.vuln
-            )
-            b_tgt, b_msk = encode_belief_targets(deal.hands, viewer=curr)
-            aid = int(info["action_id"])
-            records.append({
-                "tokens": toks,
-                "legal_mask": mask,
-                "action_target": aid,
-                "old_log_prob": math.log(max(1e-8, float(info["prob"]))),
-                "pred_imp": float(info["expected_imp"]),
-                "belief_target": b_tgt,
-                "belief_mask": b_msk,
-            })
+            if hybrid_fallback and cand_tdsl is not None and cand_proxy is not None:
+                cand_proxy.last_info = None
+                call, exp = cand_tdsl.choose_call(
+                    deal.hands[curr], history, curr, deal.dealer, deal.vuln
+                )
+                if exp.source == "hybrid_fallback" and cand_proxy.last_info is not None:
+                    toks = encode_bidding_state(
+                        hand=deal.hands[curr],
+                        history=history,
+                        seat=curr,
+                        dealer=deal.dealer,
+                        vuln=deal.vuln,
+                        max_seq_len=max_seq_len,
+                    )
+                    mask = legal_bidding_mask(history, curr, deal.dealer)
+                    b_tgt, b_msk = encode_belief_targets(deal.hands, viewer=curr)
+                    info = cand_proxy.last_info
+                    records.append({
+                        "tokens": toks,
+                        "legal_mask": mask,
+                        "action_target": int(info["action_id"]),
+                        "old_log_prob": math.log(max(1e-8, float(info["prob"]))),
+                        "pred_imp": float(info["expected_imp"]),
+                        "belief_target": b_tgt,
+                        "belief_mask": b_msk,
+                    })
+            else:
+                toks = encode_bidding_state(
+                    hand=deal.hands[curr],
+                    history=history,
+                    seat=curr,
+                    dealer=deal.dealer,
+                    vuln=deal.vuln,
+                    max_seq_len=max_seq_len,
+                )
+                mask = legal_bidding_mask(history, curr, deal.dealer)
+                call, info = cand_agent.choose_call(
+                    deal.hands[curr], history, curr, deal.dealer, deal.vuln
+                )
+                b_tgt, b_msk = encode_belief_targets(deal.hands, viewer=curr)
+                aid = int(info["action_id"])
+                records.append({
+                    "tokens": toks,
+                    "legal_mask": mask,
+                    "action_target": aid,
+                    "old_log_prob": math.log(max(1e-8, float(info["prob"]))),
+                    "pred_imp": float(info["expected_imp"]),
+                    "belief_target": b_tgt,
+                    "belief_mask": b_msk,
+                })
         else:
-            call, _ = opp_agent.choose_call(
-                deal.hands[curr], history, curr, deal.dealer, deal.vuln
-            )
+            if hybrid_fallback and opp_tdsl is not None:
+                call, _ = opp_tdsl.choose_call(
+                    deal.hands[curr], history, curr, deal.dealer, deal.vuln
+                )
+            else:
+                call, _ = opp_agent.choose_call(
+                    deal.hands[curr], history, curr, deal.dealer, deal.vuln
+                )
         history.append(call)
         curr = Seat((curr.value + 1) % 4)
 
@@ -236,6 +300,8 @@ def collect_duplicate_rollout(
     opp_agent: BridgeLLMAgent,
     include_play: bool = True,
     max_seq_len: int = 320,
+    tdsl_path: Optional[str] = None,
+    hybrid_fallback: bool = False,
 ) -> Tuple[List[Dict[str, Any]], float]:
     """Run two-table duplicate rollouts and assign exact duplicate IMP advantages."""
     all_records: List[Dict[str, Any]] = []
@@ -245,10 +311,12 @@ def collect_duplicate_rollout(
         open_ns, open_recs = _play_room_rollout(
             deal, policy_agent, opp_agent, cand_is_ns=True,
             include_play=include_play, max_seq_len=max_seq_len,
+            tdsl_path=tdsl_path, hybrid_fallback=hybrid_fallback,
         )
         closed_ns, closed_recs = _play_room_rollout(
             deal, policy_agent, opp_agent, cand_is_ns=False,
             include_play=include_play, max_seq_len=max_seq_len,
+            tdsl_path=tdsl_path, hybrid_fallback=hybrid_fallback,
         )
         dup_imp = float(score_to_imp(open_ns - closed_ns))
         imps.append(dup_imp)
@@ -393,6 +461,8 @@ def train_rl_selfplay(
     seed: int = 123,
     device: Optional[str | torch.device] = None,
     out_path: Optional[str] = None,
+    tdsl_path: Optional[str] = None,
+    hybrid_fallback: bool = False,
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """Run two-table duplicate self-play PPO starting from an SFT checkpoint."""
@@ -444,6 +514,8 @@ def train_rl_selfplay(
             opp_agent=opp_agent,
             include_play=include_play,
             max_seq_len=max_seq_len,
+            tdsl_path=tdsl_path,
+            hybrid_fallback=hybrid_fallback,
         )
 
         metrics_accum: Dict[str, float] = {}
@@ -481,6 +553,8 @@ def train_rl_selfplay(
                 opp_agent=ref_greedy,
                 include_play=include_play,
                 max_seq_len=max_seq_len,
+                tdsl_path=tdsl_path,
+                hybrid_fallback=hybrid_fallback,
             )
             eval_imp = float(eval_imp_val)
 
@@ -542,6 +616,10 @@ def main() -> int:
     ap.add_argument("--eval-every", type=int, default=2)
     ap.add_argument("--seed", type=int, default=123)
     ap.add_argument("--device", default="auto")
+    ap.add_argument("--tdsl", default=os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl"),
+                    help="TreeDSL file for --hybrid-fallback rollouts")
+    ap.add_argument("--hybrid-fallback", action="store_true",
+                    help="Run auctions through BeliefStateBidder(tdsl, fallback=policy) and optimize only fallback steps")
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "data", "bridge_llm_rl.pt"))
     args = ap.parse_args()
 
@@ -560,6 +638,8 @@ def main() -> int:
         seed=args.seed,
         device=args.device,
         out_path=args.out,
+        tdsl_path=args.tdsl,
+        hybrid_fallback=args.hybrid_fallback,
         verbose=True,
     )
     print(f"Done on {res['device']}: iters={len(res['history'])}, saved={args.out}")

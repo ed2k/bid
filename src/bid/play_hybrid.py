@@ -31,6 +31,7 @@ from bid.dds import DDSolver
 from bid.models import Call, CallType, Card, Rank, Seat, Strain, Suit
 from bid.scoring import Vulnerability, calculate_contract_score
 from bid.sds import trick_winner
+from bid.suitc import SuitCSolver
 
 __all__ = [
     "PlayContext",
@@ -1232,10 +1233,91 @@ def _world_remaining(world: Dict[Seat, List[Card]],
     }
 
 
+def _apply_suitc_tiebreak(
+    ctx: PlayContext,
+    evaluated: Dict[Card, Dict[str, float]],
+    best_card: Card,
+    max_trick_gap: float = 0.35,
+) -> Card:
+    """Consult SuitC when declarer/dummy leads to a trick with multiple same-suit choices."""
+    dummy_seat = ctx.declarer.partner
+    if (
+        ctx.trick
+        or ctx.to_play not in (ctx.declarer, dummy_seat)
+        or ctx.declarer not in ctx.known_hands
+        or dummy_seat not in ctx.known_hands
+        or not SuitCSolver.is_available()
+    ):
+        return best_card
+
+    target_suit = best_card.suit
+    suit_cands = [c for c in evaluated if c.suit == target_suit]
+    if len(suit_cands) < 2:
+        return best_card
+
+    voids = infer_shown_voids(ctx.played)
+    lho = Seat((ctx.declarer.value + 1) % 4)
+    rho = Seat((ctx.declarer.value + 3) % 4)
+    if target_suit in voids.get(lho, set()) or target_suit in voids.get(rho, set()):
+        return best_card
+
+    played_set = {c for _, c in ctx.played}
+    decl_all = ctx.known_hands[ctx.declarer]
+    dummy_all = ctx.known_hands[dummy_seat]
+    decl_set = set(decl_all)
+    dummy_set = set(dummy_all)
+
+    decl_rem = [c for c in decl_all if c.suit == target_suit and c not in played_set]
+    dummy_rem = [c for c in dummy_all if c.suit == target_suit and c not in played_set]
+    ew_rem = [
+        Card(target_suit, r)
+        for r in Rank
+        if Card(target_suit, r) not in played_set
+        and Card(target_suit, r) not in decl_set
+        and Card(target_suit, r) not in dummy_set
+    ]
+    if len(ew_rem) < 2 or (len(decl_rem) + len(dummy_rem)) < 3:
+        return best_card
+
+    west_vacant = max(0, 13 - sum(1 for s, _ in ctx.played if s == lho))
+    east_vacant = max(0, 13 - sum(1 for s, _ in ctx.played if s == rho))
+    n_str = SuitCSolver.cards_to_suitc_str(dummy_rem)
+    s_str = SuitCSolver.cards_to_suitc_str(decl_rem)
+    ew_str = SuitCSolver.cards_to_suitc_str(ew_rem)
+    leader = "s" if ctx.to_play == ctx.declarer else "n"
+
+    opt_ranks, _ = SuitCSolver.optimal_lead_ranks(
+        n_str,
+        s_str,
+        ew_str,
+        leader=leader,
+        west_vacant=west_vacant,
+        east_vacant=east_vacant,
+    )
+    if not opt_ranks:
+        return best_card
+
+    if SuitCSolver.cards_to_suitc_str([best_card]) in opt_ranks:
+        return best_card
+
+    matching = [c for c in suit_cands if SuitCSolver.cards_to_suitc_str([c]) in opt_ranks]
+    if not matching:
+        return best_card
+
+    suitc_card = max(matching, key=lambda c: evaluated[c]["composite_utility"])
+    trick_gap = (
+        evaluated[best_card]["expected_declarer_tricks"]
+        - evaluated[suitc_card]["expected_declarer_tricks"]
+    )
+    if trick_gap <= max_trick_gap:
+        return suitc_card
+    return best_card
+
+
 def evaluate(ctx: PlayContext,
              candidates: Sequence[Card],
-             worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]]
-             ) -> Optional[PlaySearchResult]:
+             worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
+             use_suitc: bool = False) -> Optional[PlaySearchResult]:
     """Weighted candidate evaluation using one DDS solve per world."""
     if not candidates:
         return None
@@ -1329,7 +1411,7 @@ def evaluate(ctx: PlayContext,
         trick_comp = math.exp(-max(0.0, best_actor_tricks - actor_tricks) * 1.1)
         values["composite_utility"] = 0.65 * score_comp + 0.25 * goal_comp + 0.10 * trick_comp
 
-    best = max(
+    best_card, best_stats = max(
         evaluated.items(),
         key=lambda item: (
             item[1]["composite_utility"],
@@ -1338,29 +1420,32 @@ def evaluate(ctx: PlayContext,
             tie_sign * item[1]["expected_declarer_tricks"],
         ),
     )
+    if use_suitc:
+        best_card = _apply_suitc_tiebreak(ctx, evaluated, best_card)
+        best_stats = evaluated[best_card]
     return PlaySearchResult(
-        card=best[0],
-        expected_score=best[1]["expected_score"],
-        make_probability=best[1]["make_probability"],
-        expected_declarer_tricks=best[1]["expected_declarer_tricks"],
+        card=best_card,
+        expected_score=best_stats["expected_score"],
+        make_probability=best_stats["make_probability"],
+        expected_declarer_tricks=best_stats["expected_declarer_tricks"],
         per_card=evaluated,
         num_worlds=len(worlds),
     )
 
 
 def choose_card(ctx: PlayContext, num_worlds: int = 12,
-                seed: int = 2024) -> Optional[PlaySearchResult]:
+                seed: int = 2024, use_suitc: bool = False) -> Optional[PlaySearchResult]:
     """Pick the legal card with the best likelihood-weighted duplicate score."""
     candidates = legal_cards_to_play(ctx)
     if not candidates:
         return None
     worlds = sample_worlds(ctx, num_worlds=num_worlds, seed=seed)
-    return evaluate(ctx, candidates, worlds)
+    return evaluate(ctx, candidates, worlds, use_suitc=use_suitc)
 
 
 def choose_lead(ctx: PlayContext, num_worlds: int = 12,
-                seed: int = 2024) -> Optional[PlaySearchResult]:
+                seed: int = 2024, use_suitc: bool = False) -> Optional[PlaySearchResult]:
     """Opening lead (``ctx.trick`` must be empty)."""
     if ctx.trick:
         raise ValueError("choose_lead requires an empty trick")
-    return choose_card(ctx, num_worlds=num_worlds, seed=seed)
+    return choose_card(ctx, num_worlds=num_worlds, seed=seed, use_suitc=use_suitc)

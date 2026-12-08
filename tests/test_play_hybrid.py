@@ -6,11 +6,13 @@ from unittest import mock
 from bid.dds import DDSolver
 from bid.eval_vs_dds import build_deals
 from bid.models import Call, CallType, Card, Hand, Rank, Seat, Strain, Suit
-from bid.play_hybrid import (PlayContext, assign_seats, auction_log_likelihood,
-                             choose_card, choose_lead, completed_tricks,
-                             evaluate, hand_metrics, legal_cards_to_play,
-                             play_log_likelihood, sample_worlds)
+from bid.play_hybrid import (PlayContext, _apply_suitc_tiebreak, assign_seats,
+                             auction_log_likelihood, choose_card, choose_lead,
+                             completed_tricks, evaluate, hand_metrics,
+                             legal_cards_to_play, play_log_likelihood,
+                             sample_worlds)
 from bid.seat_api import derive_play
+from bid.suitc import SuitCSolver
 
 
 _SUIT = {"C": Suit.CLUBS, "D": Suit.DIAMONDS,
@@ -531,6 +533,41 @@ class TestDdsBackedPlay(unittest.TestCase):
         raw_mean = sum(auction_log_likelihood(w, ctx_open.calls, Seat.NORTH) for w, _ in raw_worlds) / 8
         over_mean = sum(auction_log_likelihood(w, ctx_open.calls, Seat.NORTH) for w, _ in over_worlds) / 8
         self.assertGreaterEqual(over_mean, raw_mean)
+
+    def test_suitc_optimal_lead_and_tiebreak(self):
+        if not SuitCSolver.is_available():
+            self.skipTest("bin/SuitC binary unavailable")
+        ranks_full, exp_full = SuitCSolver.optimal_lead_ranks("KT5", "AJ92", "Q87643", leader="s")
+        self.assertIn("2", ranks_full)
+        self.assertAlmostEqual(exp_full, 3.5121, places=3)
+
+        ranks_partial, _ = SuitCSolver.optimal_lead_ranks("KT", "AJ9", "Q87", leader="s")
+        self.assertIn("9", ranks_partial)
+
+        # KT5 (dummy=N) opposite AJ92 (declarer=S) with EW holding Q87643 in Spades
+        s_cards = make_hand(["SA", "SJ", "S9", "S2", "HA", "HK", "H2", "DA", "DK", "D2", "CA", "CK", "C2"])
+        n_cards = make_hand(["SK", "ST", "S5", "HQ", "HJ", "H3", "DQ", "DJ", "D3", "CQ", "CJ", "C3", "C4"])
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: n_cards, Seat.SOUTH: s_cards},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+        )
+        evaluated = {
+            card("SA"): {"composite_utility": 1.00, "expected_declarer_tricks": 9.20, "expected_score": 600.0, "make_probability": 0.9},
+            card("S2"): {"composite_utility": 0.98, "expected_declarer_tricks": 9.10, "expected_score": 590.0, "make_probability": 0.89},
+        }
+        chosen = _apply_suitc_tiebreak(ctx, evaluated, card("SA"), max_trick_gap=0.35)
+        self.assertEqual(chosen, card("S2"))
+
+        # Guard: refuse override when PIMC shows trick loss exceeding max_trick_gap
+        evaluated_big_gap = {
+            card("SA"): {"composite_utility": 1.00, "expected_declarer_tricks": 9.60, "expected_score": 600.0, "make_probability": 0.9},
+            card("S2"): {"composite_utility": 0.80, "expected_declarer_tricks": 9.10, "expected_score": 560.0, "make_probability": 0.8},
+        }
+        kept = _apply_suitc_tiebreak(ctx, evaluated_big_gap, card("SA"), max_trick_gap=0.35)
+        self.assertEqual(kept, card("SA"))
 
 
 if __name__ == "__main__":

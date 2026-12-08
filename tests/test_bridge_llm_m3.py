@@ -27,7 +27,7 @@ from bid.models import Call, CallType, Seat, Strain, Suit  # noqa: E402
 from bid.play_hybrid import PlayContext  # noqa: E402
 from bid.seat_api import derive_play, legal_cards  # noqa: E402
 from eval_bridge_llm import evaluate_duplicate_match  # noqa: E402
-from rl_bridge_llm import train_rl_selfplay  # noqa: E402
+from rl_bridge_llm import collect_duplicate_rollout, train_rl_selfplay  # noqa: E402
 
 
 class TestBridgeLLMMilestone3(unittest.TestCase):
@@ -133,6 +133,50 @@ class TestBridgeLLMMilestone3(unittest.TestCase):
             self.assertIn("rl_history", extra)
             delta = (loaded.policy_head.weight.detach() - init_weight).abs().max().item()
             self.assertGreater(delta, 0.0)
+
+    def test_hybrid_fallback_rl_selfplay(self):
+        tdsl_path = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+        if not os.path.exists(tdsl_path):
+            self.skipTest("brill_jps_diff.tdsl not present")
+        deals = build_deals(4, seed=42, include_stratified=False)
+        full_recs, _ = collect_duplicate_rollout(
+            deals=deals,
+            policy_agent=self.neural,
+            opp_agent=self.neural,
+            include_play=False,
+            hybrid_fallback=False,
+        )
+        fb_recs, _ = collect_duplicate_rollout(
+            deals=deals,
+            policy_agent=self.neural,
+            opp_agent=self.neural,
+            include_play=False,
+            tdsl_path=tdsl_path,
+            hybrid_fallback=True,
+        )
+        self.assertGreater(len(full_recs), 0)
+        self.assertLess(len(fb_recs), len(full_recs))
+
+        with tempfile.TemporaryDirectory() as td:
+            sft_ckpt = os.path.join(td, "tiny_sft.pt")
+            rl_ckpt = os.path.join(td, "tiny_hyb_rl.pt")
+            self.model.save_checkpoint(sft_ckpt)
+            res = train_rl_selfplay(
+                sft_ckpt=sft_ckpt,
+                iters=1,
+                boards_per_iter=4,
+                ppo_epochs=1,
+                batch_size=16,
+                lr=5e-4,
+                kl_beta=0.04,
+                include_play=False,
+                tdsl_path=tdsl_path,
+                hybrid_fallback=True,
+                out_path=rl_ckpt,
+                verbose=False,
+            )
+            self.assertTrue(os.path.exists(rl_ckpt))
+            self.assertEqual(len(res["history"]), 1)
 
     def test_shown_voids_respected_by_hybrid_sampler(self):
         deal = build_deals(1, seed=212, include_stratified=False)[0]

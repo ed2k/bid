@@ -253,15 +253,22 @@ class BridgeLLMHybridAgent:
         if res is None or not res.per_card:
             return neural_card, {**info, "source": "bridge_llm_fast"}
 
-        policy_probs = info["policy_probs"]  # [90]
-        best_card = max(
-            res.per_card.keys(),
-            key=lambda c: res.per_card[c]["expected_score"]
-            + self.prior_weight
-            * math.log(max(1e-4, float(policy_probs[card_to_action_id(c)].item()))),
-        )
-        if best_card not in legal:
+        if self.prior_weight == 0.0:
             best_card = res.card if res.card in legal else neural_card
+        else:
+            policy_probs = info["policy_probs"]  # [90]
+            best_card = max(
+                res.per_card.keys(),
+                key=lambda c: float(
+                    res.per_card[c].get(
+                        "composite_utility", res.per_card[c]["expected_score"]
+                    )
+                )
+                + self.prior_weight
+                * math.log(max(1e-4, float(policy_probs[card_to_action_id(c)].item()))),
+            )
+            if best_card not in legal:
+                best_card = res.card if res.card in legal else neural_card
 
         stats = res.per_card.get(best_card, {})
         out_info = {
