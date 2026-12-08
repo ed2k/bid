@@ -67,7 +67,7 @@ _NON_CONSTRUCTIVE_CATEGORIES = {
 
 def _default_dsl_path() -> str:
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(repo_root, "system", "brill_jps_diff.dsl")
+    return os.path.join(repo_root, "system", "brill_jps_diff.tdsl")
 
 
 @dataclass
@@ -114,6 +114,7 @@ class BeliefStateBidder:
         "core_opener_rebid_game": False,
         "core_direct_comp": False,
         "slam_veto": True,
+        "later_round_guard": True,
         "core_prefix_rules": False,
         "brill_mimic_targeted": False,
     }
@@ -136,12 +137,12 @@ class BeliefStateBidder:
                 if isinstance(path_or_net, TreeDSL)
                 else load_tree_dsl(path_or_net)
             )
-            self.decision_net = (
-                self.tree_dsl.fallback_net
-                if self.tree_dsl.fallback_net is not None
-                else load_decision_net_dsl(_default_dsl_path())
+            self.decision_net = self.tree_dsl.fallback_net
+            self.diff_net = (
+                DiffDSLNet(self.decision_net, device=device)
+                if self.decision_net is not None
+                else None
             )
-            self.diff_net = DiffDSLNet(self.decision_net, device=device)
         elif isinstance(path_or_net, DiffDSLNet):
             self.diff_net = path_or_net
             self.decision_net = path_or_net.to_decision_net()
@@ -152,7 +153,7 @@ class BeliefStateBidder:
             self.decision_net = load_decision_net_dsl(path_or_net)
             self.diff_net = DiffDSLNet(self.decision_net, device=device)
 
-        if weights_path:
+        if weights_path and self.diff_net is not None:
             self.diff_net.load_weights_if_available(weights_path)
 
         self.name = name
@@ -521,6 +522,115 @@ class BeliefStateBidder:
                     )
         return None
 
+    def _check_later_round_guard(
+        self,
+        base_call: Call,
+        base_rule_id: str,
+        base_priority: float,
+        hand: Hand,
+        hand_feats: Dict[str, Any],
+        history: Sequence[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        state: AuctionBeliefState,
+        view: Dict[str, Any],
+        last_bid: Optional[Call],
+        x_ok: bool,
+        xx_ok: bool,
+    ) -> Optional[Tuple[Call, str, str]]:
+        """Guard weak low-priority later-round DSL bids and strong balanced TKO X rebids."""
+        partner = view["partner"]
+        me = view["me"]
+        opp_side = view["opp_side"]
+        my_ns = my_seat.value % 2
+        opp_acted = (
+            opp_side.bid_count > 0
+            or (state.last_double_seat is not None and (state.last_double_seat.value % 2) != my_ns)
+        )
+
+        # A. Strong balanced 1NT rebid (18-20 HCP) after Takeout X and 1-level response
+        if (
+            base_call.type == CallType.BID
+            and base_call.level == 1
+            and base_call.strain != Strain.NT
+            and 18 <= hand.hcp <= 20
+            and hand_feats.get("is_balanced", False)
+            and len(me.meanings) == 1
+            and me.meanings[0].category == "TAKEOUT_X"
+            and partner.meanings
+            and partner.meanings[-1].call.type == CallType.BID
+            and partner.meanings[-1].call.level == 1
+            and partner.meanings[-1].natural_suit is not None
+            and opp_side.last_natural_suit is not None
+        ):
+            opp_suit = int(opp_side.last_natural_suit)
+            partner_suit = int(partner.meanings[-1].natural_suit)
+            c1nt = Call(CallType.BID, 1, Strain.NT)
+            if (
+                self._hand_stopper(hand_feats, opp_suit)
+                and hand.length(Suit(partner_suit)) < 4
+                and self._is_legal(c1nt, last_bid, x_ok, xx_ok)
+            ):
+                return (
+                    c1nt,
+                    "BS_TKO_STRONG_1NT_REBID",
+                    f"1NT rebid after takeout X ({hand.hcp} HCP balanced, {SUIT_NAMES[opp_suit]} stopped, {hand.length(Suit(partner_suit))}-card {SUIT_NAMES[partner_suit]})",
+                )
+
+        # B. Low-priority BD_later_* sanity vetoes
+        if not (base_rule_id.startswith("BD_later_") or base_priority <= 15.0):
+            return None
+        if base_call.type != CallType.BID or base_call.strain is None:
+            return None
+
+        first_p = next(
+            (c for i, c in enumerate(history) if Seat((dealer.value + i) % 4) == my_seat.partner),
+            None,
+        )
+        partner_passed = (
+            (first_p is not None and first_p.type == CallType.PASS)
+            or int(partner.hcp_hi) <= 11
+        )
+        partner_max = min(int(partner.hcp_hi), 11) if partner_passed else int(partner.hcp_hi)
+        comb_max = int(hand.hcp) + partner_max
+
+        if base_call == Call(CallType.BID, 3, Strain.NT) and comb_max < 24 and hand.hcp < 17:
+            return (
+                Call(CallType.PASS),
+                "BS_LATER_3NT_VETO",
+                f"Vetoing {base_rule_id or 'low-priority'} 3NT with comb_max={comb_max} < 24 (HCP={hand.hcp}, partner<={partner_max})",
+            )
+
+        if base_call == Call(CallType.BID, 2, Strain.NT) and opp_acted and hand.hcp < 11 and comb_max < 23:
+            return (
+                Call(CallType.PASS),
+                "BS_LATER_2NT_VETO",
+                f"Vetoing {base_rule_id or 'low-priority'} 2NT in competition with {hand.hcp} HCP, comb_max={comb_max} < 23",
+            )
+
+        opp_opened_suit = any(
+            Seat((dealer.value + i) % 4).value % 2 != my_ns
+            and c.type == CallType.BID
+            and c.level == 1
+            and c.strain == base_call.strain
+            for i, c in enumerate(history)
+        )
+        if (
+            base_call.level == 2
+            and base_call.strain != Strain.NT
+            and opp_acted
+            and hand.hcp <= 11
+            and partner_passed
+            and (int(base_call.strain.value) in view["opp_natural_suits"] or opp_opened_suit)
+        ):
+            return (
+                Call(CallType.PASS),
+                "BS_LATER_OPP_SUIT_VETO",
+                f"Vetoing {base_rule_id or 'low-priority'} 2{STRAIN_NAMES[int(base_call.strain.value)]} into opp suit with {hand.hcp} HCP and passed partner",
+            )
+
+        return None
+
     def _apply_belief_rules(
         self,
         hand: Hand,
@@ -535,6 +645,8 @@ class BeliefStateBidder:
         x_ok: bool,
         xx_ok: bool,
         base_call: Call,
+        base_rule_id: str = "",
+        base_priority: float = 100.0,
     ) -> Optional[Tuple[Call, str, str]]:
         """Run toggleable belief-state subtrees and guards before DSL fallback."""
         core_res: Optional[Tuple[Call, str, str]] = None
@@ -608,6 +720,15 @@ class BeliefStateBidder:
             if res is not None:
                 return res
 
+        # 5. Later-round sanity guard for weak BD_later_* fallbacks & TKO balanced rebids
+        if self.rule_flags.get("later_round_guard", True):
+            res = self._check_later_round_guard(
+                base_call, base_rule_id, base_priority, hand, hand_feats, hist_list,
+                my_seat, dealer, state, view, last_bid, x_ok, xx_ok,
+            )
+            if res is not None:
+                return res
+
         return None
 
     def choose_call_fast(
@@ -656,7 +777,9 @@ class BeliefStateBidder:
             base_call = Call(CallType.PASS)
 
         res = self._apply_belief_rules(
-            hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, base_call
+            hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, base_call,
+            base_rule_id=base_exp.rule_id,
+            base_priority=float(getattr(base_exp, "priority", 100.0)),
         )
         if res is not None:
             c, rid, rsn = res

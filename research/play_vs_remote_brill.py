@@ -131,6 +131,15 @@ def play_table(client, engine, deal, our_seats):
             if opening:
                 card = engine.lead(deal.hands[who], history, who, dealer,
                                    vuln)["card"]
+            elif who == dummy:
+                # Dummy is on lead, so the declarer picks the card.  `hand`
+                # must be the DECLARER's cards here: SeatApiEngine keys
+                # `known_hands` off the seat it is asked about, and it draws
+                # the card itself from `dummy`.  Passing dummy's hand twice
+                # leaves the engine sampling its own cards as if hidden.
+                card = engine.play(deal.hands[actor], deal.hands[dummy],
+                                   played_cards, history, actor, dealer,
+                                   vuln)["card"]
             else:
                 card = engine.play(deal.hands[who], deal.hands[dummy],
                                    played_cards, history, who, dealer,
@@ -245,9 +254,16 @@ def main():
                     default="hybrid")
     ap.add_argument("--samples", type=int, default=12,
                     help="PIMC worlds per card decision (hybrid only)")
+    ap.add_argument("--lead-samples", type=int, default=0,
+                    help="worlds for the opening lead (0 = same as --samples). "
+                         "48 was tried on the five boards of 2026-12-07: it "
+                         "flipped one lead and that one got worse, so it is "
+                         "off by default until a real sample says otherwise")
     ap.add_argument("--team", action="store_true",
                     help="play the board open and closed; our pair holds NS "
                          "at one table and EW at the other")
+    ap.add_argument("--boards", type=int, default=1,
+                    help="play N consecutive deals (seed, seed+1, ...)")
     ap.add_argument("--cache", default="/tmp/brill_fullboard_cache.json")
     ap.add_argument("--out", help="write the transcript(s) as JSON")
     args = ap.parse_args()
@@ -263,42 +279,86 @@ def main():
 
     client = BrillClient(cache_path=args.cache)
     engine = SeatApiEngine(args.system, play_mode=args.play_mode,
-                           play_samples=args.samples)
+                           play_samples=args.samples,
+                           lead_samples=args.lead_samples)
     print("brill %s | engine loaded in %.1fs"
           % (client.version().version, time.time() - t0), flush=True)
 
-    if args.team:
-        open_res = play_table(client, engine, deal, NS)
-        client.flush_cache()
-        closed_res = play_table(client, engine, deal, EW)
-        client.flush_cache()
-        print_table(open_res, "OPEN ROOM  (our pair = NS)", deal, vuln)
-        print_table(closed_res, "CLOSED ROOM  (our pair = EW)", deal, vuln)
-        net = open_res["score_ns"] - closed_res["score_ns"]
-        imp = _imps(net)
-        print("\nTEAM RESULT  open NS=%+d  closed NS=%+d  our net=%+d  IMP=%+d"
-              % (open_res["score_ns"], closed_res["score_ns"], net, imp))
-        print("cache hits/misses %d/%d | %.1fs total"
-              % (client.cache_hits, client.cache_misses, time.time() - t0))
-        payload = {"pbn": DDSolver.deal_to_pbn(deal), "seed": args.seed,
-                   "system": os.path.relpath(args.system, REPO),
-                   "open": _jsonable(open_res), "closed": _jsonable(closed_res),
-                   "net_ns": net, "imp": imp}
-    else:
-        res = play_table(client, engine, deal, (Seat.SOUTH,))
-        client.flush_cache()
-        print_table(res, "SINGLE TABLE  (our engine = South)", deal, vuln)
-        print("cache hits/misses %d/%d | %.1fs total"
-              % (client.cache_hits, client.cache_misses, time.time() - t0))
-        payload = {"pbn": DDSolver.deal_to_pbn(deal), "seed": args.seed,
-                   "system": os.path.relpath(args.system, REPO),
-                   "table": _jsonable(res)}
+    rows = []
+    for k in range(args.boards):
+        seed = args.seed + k
+        d = (deal if k == 0 else
+             build_deals(1, seed=seed, include_stratified=False)[0])
+        dv = int(d.vuln)
+        if args.boards > 1:
+            print("\nboard %d/%d  seed %d  dealer %s  vul %d"
+                  % (k + 1, args.boards, seed, d.dealer.name, dv), flush=True)
+        if args.team:
+            open_res = play_table(client, engine, d, NS)
+            client.flush_cache()
+            closed_res = play_table(client, engine, d, EW)
+            client.flush_cache()
+            net = open_res["score_ns"] - closed_res["score_ns"]
+            imp = _imps(net)
+            if args.boards == 1:
+                print_table(open_res, "OPEN ROOM  (our pair = NS)", d, dv)
+                print_table(closed_res, "CLOSED ROOM  (our pair = EW)", d, dv)
+                print("\nTEAM RESULT  open NS=%+d  closed NS=%+d  our net=%+d  "
+                      "IMP=%+d" % (open_res["score_ns"], closed_res["score_ns"],
+                                   net, imp))
+            else:
+                print("  open    %s" % summarize(open_res, d, dv))
+                print("  closed  %s" % summarize(closed_res, d, dv))
+                print("  NET %+d pts -> %+d IMP" % (net, imp))
+            rows.append({"seed": seed, "pbn": DDSolver.deal_to_pbn(d),
+                         "dealer": d.dealer.name, "vuln": dv,
+                         "open": _jsonable(open_res),
+                         "closed": _jsonable(closed_res),
+                         "net_ns": net, "imp": imp})
+        else:
+            res = play_table(client, engine, d, (Seat.SOUTH,))
+            client.flush_cache()
+            if args.boards == 1:
+                print_table(res, "SINGLE TABLE  (our engine = South)", d, dv)
+            else:
+                print("  solo    %s" % summarize(res, d, dv))
+            rows.append({"seed": seed, "pbn": DDSolver.deal_to_pbn(d),
+                         "dealer": d.dealer.name, "vuln": dv,
+                         "table": _jsonable(res)})
+
+    if args.boards > 1:
+        total = sum(r["imp"] for r in rows if "imp" in r)
+        won = sum(1 for r in rows if r.get("imp", 0) > 0)
+        lost = sum(1 for r in rows if r.get("imp", 0) < 0)
+        print("\n%d BOARDS  total %+d IMP  mean %+.2f  won/lost/tied %d/%d/%d"
+              % (len(rows), total, total / len(rows), won, lost,
+                 len(rows) - won - lost))
+    print("cache hits/misses %d/%d | %.1fs total"
+          % (client.cache_hits, client.cache_misses, time.time() - t0))
 
     if args.out:
+        payload = {"system": os.path.relpath(args.system, REPO),
+                   "mode": "team" if args.team else "solo",
+                   "boards": rows,
+                   "total_imp": sum(r.get("imp", 0) for r in rows)}
         with open(args.out, "w") as fh:
             json.dump(payload, fh, indent=1)
         print("wrote", args.out)
     return 0
+
+
+def summarize(res, deal, vuln):
+    """One compact line: contract, result, DD, par, lead verdict."""
+    if res["passed_out"]:
+        return "passed out"
+    strain, declarer = res["strain"], res["declarer"]
+    dd = DDSolver().solve_dd_table(deal)[(strain, declarer)]
+    par, _ = DDSolver.calculate_par(deal, vuln)
+    lead = lead_quality(deal, res["plays"], strain)
+    lead = lead.split("— ")[-1] if "—" in lead else lead
+    return ("%-5s by %-4s %2d tr (DD %2d)  NS %+5d  par %+5d  lead %s %s"
+            % (res["contract"], declarer.name, res["decl_tricks"], dd,
+               res["score_ns"], par, res["plays"][0]["card"], lead))
 
 
 def _imps(points):
@@ -310,8 +370,11 @@ def _imps(points):
 
 def _jsonable(res):
     out = dict(res)
-    out["declarer"] = res["declarer"].name if res.get("declarer") else None
-    out["strain"] = res["strain"].name if res.get("strain") else None
+    # NB: Seat.NORTH and Strain.CLUBS are 0, so test `is not None`, not truth.
+    out["declarer"] = (res["declarer"].name
+                       if res.get("declarer") is not None else None)
+    out["strain"] = (res["strain"].name
+                     if res.get("strain") is not None else None)
     out["tricks"] = list(res["tricks"])
     return out
 

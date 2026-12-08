@@ -14,11 +14,14 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from bid.arena import BiddingArena  # noqa: E402
+from bid.belief_bidder import BeliefStateBidder  # noqa: E402
+from bid.brill import BrillClient  # noqa: E402
+from bid.brill.convert import auction_ctx, parse_call, parse_card  # noqa: E402
 from bid.bridge_llm import BridgeLLMAgent, best_device  # noqa: E402
-from bid.bridge_llm_hybrid import BridgeLLMHybridAgent  # noqa: E402
+from bid.bridge_llm_hybrid import BridgeLLMHybridAgent, _full_13_cards  # noqa: E402
 from bid.dds import DDSolver  # noqa: E402
 from bid.eval_vs_dds import build_deals, load_bidding_system  # noqa: E402
-from bid.models import Call, Card, Seat, Strain  # noqa: E402
+from bid.models import Call, CallType, Card, Hand, Seat, Strain  # noqa: E402
 from bid.play_hybrid import PlayContext, choose_card as hybrid_choose_card, completed_tricks  # noqa: E402
 from bid.scoring import Vulnerability, calculate_contract_score, score_to_imp  # noqa: E402
 from bid.seat_api import choose_card as heuristic_choose_card, contract_of, derive_play, legal_cards  # noqa: E402
@@ -130,6 +133,136 @@ class HybridPlayPlayer:
         }
 
 
+class RemoteBrillBidder:
+    """Adapter presenting live ``BrillClient.bid`` as a ``DecisionNet`` bidder."""
+
+    def __init__(self, client: BrillClient, delay: float = 0.05):
+        self.client = client
+        self.delay = float(delay)
+        self.name = "remote_brill"
+
+    def actions(
+        self,
+        hand: Any,
+        history: Sequence[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        vuln: int,
+    ) -> List[Call]:
+        res = self.client.bid(
+            hand,
+            ctx=auction_ctx(history),
+            seat=my_seat,
+            dealer=dealer,
+            vul=vuln,
+        )
+        if self.delay > 0 and self.client.cache_misses > 0:
+            time.sleep(self.delay)
+        if res and getattr(res, "bid", None):
+            return [parse_call(res.bid)]
+        return [Call(CallType.PASS)]
+
+    def best_action(
+        self,
+        hand: Any,
+        history: Sequence[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        vuln: int,
+    ) -> Call:
+        return self.actions(hand, history, my_seat, dealer, vuln)[0]
+
+
+class RemoteBrillPlayer:
+    """Adapter calling live ``BrillClient.lead`` / ``BrillClient.play``."""
+
+    def __init__(self, client: BrillClient, delay: float = 0.05):
+        self.client = client
+        self.delay = float(delay)
+
+    def choose_card(
+        self,
+        hand: Sequence[Card],
+        played: Sequence[Tuple[Seat, Card]],
+        calls: Sequence[Call],
+        to_play: Seat,
+        dealer: Seat,
+        declarer: Seat,
+        level: int,
+        strain: Strain,
+        doubled: int = 0,
+        vuln: int = 0,
+        dummy_cards: Optional[Sequence[Card]] = None,
+        viewer: Optional[Seat] = None,
+    ) -> Tuple[Card, Dict[str, Any]]:
+        played_list = list(played)
+        played_cards = [c for _, c in played_list]
+        played_by_seat: Dict[Seat, List[Card]] = {s: [] for s in Seat}
+        for s, c in played_list:
+            played_by_seat[s].append(c)
+
+        avail = [c for c in hand if c not in set(played_by_seat[to_play])]
+        _, trick = derive_play(played_cards, declarer, strain)
+        legal = legal_cards(avail, trick)
+        if len(legal) <= 1:
+            return legal[0], {"source": "remote_brill_forced"}
+
+        dummy_seat = declarer.partner
+        actor = declarer if to_play == dummy_seat else to_play
+        if to_play == dummy_seat:
+            if dummy_cards is None:
+                raise ValueError("RemoteBrillPlayer needs declarer cards when dummy plays")
+            actor_full = _full_13_cards(dummy_cards, played_by_seat[declarer])
+            dummy_full = _full_13_cards(avail, played_by_seat[dummy_seat])
+        else:
+            actor_full = _full_13_cards(avail, played_by_seat[actor])
+            dummy_full = (
+                _full_13_cards(dummy_cards, played_by_seat[dummy_seat])
+                if dummy_cards is not None
+                else None
+            )
+
+        try:
+            if not played_list:
+                res = self.client.lead(
+                    Hand(actor_full),
+                    ctx=auction_ctx(calls),
+                    seat=actor,
+                    dealer=dealer,
+                    vul=vuln,
+                )
+            else:
+                res = self.client.play(
+                    Hand(actor_full),
+                    played=played_cards,
+                    dummy=Hand(dummy_full) if dummy_full is not None else None,
+                    ctx=auction_ctx(calls),
+                    seat=actor,
+                    dealer=dealer,
+                    vul=vuln,
+                )
+            if self.delay > 0:
+                time.sleep(self.delay)
+            card = parse_card(res.card)
+            if card in legal:
+                return card, {"source": "remote_brill"}
+            print(
+                f"  [warn] remote_brill returned illegal {card} vs {legal}; fallback",
+                file=sys.stderr,
+                flush=True,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"  [warn] remote_brill play error ({exc}); fallback",
+                file=sys.stderr,
+                flush=True,
+            )
+
+        return heuristic_choose_card(avail, trick, to_play, strain, declarer), {
+            "source": "remote_brill_fallback"
+        }
+
+
 def play_full_board(
     deal: Any,
     ns_bidder: Any,
@@ -238,12 +371,23 @@ def play_duplicate_board(
     }
 
 
+def _fmt_con(room: Dict[str, Any]) -> str:
+    con = room.get("contract")
+    if con is None:
+        return "PASS"
+    lvl, st, decl, dbl = con
+    st_ch = ("C", "D", "H", "S", "NT")[int(st.value)]
+    x_s = "XX" if dbl == 2 else ("X" if dbl == 1 else "")
+    return f"{lvl}{st_ch}{x_s}({decl.name[0]})"
+
+
 def evaluate_duplicate_match(
     deals: Sequence[Any],
     cand_bidder: Any,
     cand_player: Any,
     base_bidder: Any,
     base_player: Any,
+    verbose_boards: bool = False,
 ) -> Dict[str, Any]:
     """Run a duplicate match across ``deals`` and aggregate IMP & trick metrics."""
     t0 = time.time()
@@ -257,7 +401,7 @@ def evaluate_duplicate_match(
     losses = 0
     ties = 0
 
-    for deal in deals:
+    for idx, deal in enumerate(deals, start=1):
         rec = play_duplicate_board(
             deal, cand_bidder, cand_player, base_bidder, base_player, arena=arena
         )
@@ -272,6 +416,16 @@ def evaluate_duplicate_match(
             ties += 1
 
         open_res = rec["open"]
+        closed_res = rec["closed"]
+        if verbose_boards:
+            print(
+                f"  bd {idx:2d} | open={_fmt_con(open_res):<8} "
+                f"({open_res['realized_tricks']:2d}/{open_res['dd_tricks']:2d} trk, ns={open_res['ns_score']:+5d}) | "
+                f"closed={_fmt_con(closed_res):<8} "
+                f"({closed_res['realized_tricks']:2d}/{closed_res['dd_tricks']:2d} trk, ns={closed_res['ns_score']:+5d}) | "
+                f"bid_imp={rec['dd_bid_imp']:+3d} play_imp={imp - rec['dd_bid_imp']:+3d} tot_imp={imp:+3d}",
+                flush=True,
+            )
         open_par_regret += float(open_res["dd_ns_score"] - rec["par_score"])
         if open_res["contract"] is not None:
             diff = open_res["realized_tricks"] - open_res["dd_tricks"]
@@ -303,61 +457,113 @@ def evaluate_duplicate_match(
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Duplicate IMP evaluation for BridgeLLM")
-    ap.add_argument("--ckpt", required=True, help="Path to trained BridgeLLM checkpoint")
+    ap.add_argument("--candidate", choices=("llm", "belief-tdsl"), default="llm")
+    ap.add_argument("--ckpt", default=None, help="Path to trained BridgeLLM checkpoint")
     ap.add_argument("--boards", type=int, default=32)
     ap.add_argument("--seed", type=int, default=777)
     ap.add_argument("--tdsl", default=os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl"))
+    ap.add_argument("--baseline", choices=("tdsl", "remote-brill"), default="tdsl")
+    ap.add_argument("--brill-cache", default=os.path.join(REPO_ROOT, "data", "brill_full_match_cache.json"))
+    ap.add_argument("--delay", type=float, default=0.05)
     ap.add_argument("--mode", choices=("neural", "hybrid", "both"), default="both")
     ap.add_argument("--baseline-play", choices=("heuristic", "hybrid"), default="heuristic")
     ap.add_argument("--hybrid-worlds", type=int, default=6)
-    ap.add_argument("--oversample-mult", type=int, default=3)
-    ap.add_argument("--belief-beta", type=float, default=0.35)
-    ap.add_argument("--prior-weight", type=float, default=2.0)
+    ap.add_argument("--base-worlds", type=int, default=None,
+                    help="PIMC worlds for baseline hybrid player (defaults to --hybrid-worlds)")
+    ap.add_argument("--oversample-mult", type=int, default=1)
+    ap.add_argument("--belief-beta", type=float, default=0.0)
+    ap.add_argument("--prior-weight", type=float, default=0.0)
     ap.add_argument("--entropy-threshold", type=float, default=0.0)
+    ap.add_argument("--verbose-boards", action="store_true")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args()
 
+    if args.candidate == "llm" and not args.ckpt:
+        raise ValueError("--ckpt is required when --candidate llm")
+
     dev = best_device() if args.device == "auto" else args.device
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
-    base_bidder = load_bidding_system(args.tdsl)
-    base_player = (
-        HybridPlayPlayer(num_worlds=args.hybrid_worlds)
-        if args.baseline_play == "hybrid"
-        else HeuristicPlayPlayer()
-    )
+    base_w = args.hybrid_worlds if args.base_worlds is None else args.base_worlds
 
-    modes = ["neural", "hybrid"] if args.mode == "both" else [args.mode]
-    neural_agent = BridgeLLMAgent.from_checkpoint(args.ckpt, device=dev)
+    brill_client: Optional[BrillClient] = None
+    if args.baseline == "remote-brill":
+        brill_client = BrillClient(cache_path=args.brill_cache)
+        base_bidder = RemoteBrillBidder(client=brill_client, delay=args.delay)
+        base_player = RemoteBrillPlayer(client=brill_client, delay=args.delay)
+        base_label = "RemoteBrill"
+    else:
+        base_bidder = load_bidding_system(args.tdsl)
+        base_player = (
+            HybridPlayPlayer(num_worlds=base_w)
+            if args.baseline_play == "hybrid"
+            else HeuristicPlayPlayer()
+        )
+        base_label = f"TreeDSL+{args.baseline_play}"
 
-    for m in modes:
-        cand = (
-            neural_agent
-            if m == "neural"
-            else BridgeLLMHybridAgent(
-                neural=neural_agent,
-                num_worlds=args.hybrid_worlds,
-                oversample_mult=args.oversample_mult,
-                belief_beta=args.belief_beta,
-                prior_weight=args.prior_weight,
-                entropy_threshold=args.entropy_threshold,
+    try:
+        if args.candidate == "belief-tdsl":
+            cand_bidder = BeliefStateBidder(args.tdsl)
+            cand_player = (
+                HybridPlayPlayer(num_worlds=args.hybrid_worlds)
+                if args.mode in ("hybrid", "both")
+                else HeuristicPlayPlayer()
             )
-        )
-        res = evaluate_duplicate_match(
-            deals=deals,
-            cand_bidder=cand,
-            cand_player=cand,
-            base_bidder=base_bidder,
-            base_player=base_player,
-        )
-        print(
-            f"[{m:<6} vs TreeDSL+{args.baseline_play}] "
-            f"boards={res['boards']} | mean_imp={res['mean_imp']:+.2f} "
-            f"(tot={res['total_imp']:+d}, W/L/T={res['wins']}/{res['losses']}/{res['ties']}) | "
-            f"dd_bid_imp={res['mean_dd_bid_imp']:+.2f} | "
-            f"decl_trk_diff={res['mean_cand_decl_trick_diff']:+.2f} "
-            f"def_trk_saved={res['mean_cand_def_trick_saved']:+.2f} | "
-            f"{res['elapsed_sec']}s"
-        )
+            res = evaluate_duplicate_match(
+                deals=deals,
+                cand_bidder=cand_bidder,
+                cand_player=cand_player,
+                base_bidder=base_bidder,
+                base_player=base_player,
+                verbose_boards=args.verbose_boards,
+            )
+            p_tag = "hybrid" if isinstance(cand_player, HybridPlayPlayer) else "heuristic"
+            print(
+                f"[belief-tdsl+{p_tag} vs {base_label}] "
+                f"boards={res['boards']} | mean_imp={res['mean_imp']:+.2f} "
+                f"(tot={res['total_imp']:+d}, W/L/T={res['wins']}/{res['losses']}/{res['ties']}) | "
+                f"dd_bid_imp={res['mean_dd_bid_imp']:+.2f} | "
+                f"decl_trk_diff={res['mean_cand_decl_trick_diff']:+.2f} "
+                f"def_trk_saved={res['mean_cand_def_trick_saved']:+.2f} | "
+                f"{res['elapsed_sec']}s"
+            )
+            return 0
+
+        modes = ["neural", "hybrid"] if args.mode == "both" else [args.mode]
+        neural_agent = BridgeLLMAgent.from_checkpoint(args.ckpt, device=dev)
+
+        for m in modes:
+            cand = (
+                neural_agent
+                if m == "neural"
+                else BridgeLLMHybridAgent(
+                    neural=neural_agent,
+                    num_worlds=args.hybrid_worlds,
+                    oversample_mult=args.oversample_mult,
+                    belief_beta=args.belief_beta,
+                    prior_weight=args.prior_weight,
+                    entropy_threshold=args.entropy_threshold,
+                )
+            )
+            res = evaluate_duplicate_match(
+                deals=deals,
+                cand_bidder=cand,
+                cand_player=cand,
+                base_bidder=base_bidder,
+                base_player=base_player,
+                verbose_boards=args.verbose_boards,
+            )
+            print(
+                f"[{m:<6} vs {base_label}] "
+                f"boards={res['boards']} | mean_imp={res['mean_imp']:+.2f} "
+                f"(tot={res['total_imp']:+d}, W/L/T={res['wins']}/{res['losses']}/{res['ties']}) | "
+                f"dd_bid_imp={res['mean_dd_bid_imp']:+.2f} | "
+                f"decl_trk_diff={res['mean_cand_decl_trick_diff']:+.2f} "
+                f"def_trk_saved={res['mean_cand_def_trick_saved']:+.2f} | "
+                f"{res['elapsed_sec']}s"
+            )
+    finally:
+        if brill_client is not None:
+            brill_client.flush_cache()
     return 0
 
 

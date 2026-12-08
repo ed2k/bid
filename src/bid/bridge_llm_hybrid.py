@@ -2,142 +2,34 @@
 from __future__ import annotations
 
 import math
-import random
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from bid.bridge_llm import BridgeLLMAgent
 from bid.bridge_tokenizer import card_to_action_id, card_to_id52
-from bid.models import Card, Rank, Seat, Suit
+from bid.models import Card, Seat, Suit
 from bid.play_hybrid import (
     PlayContext,
-    auction_log_likelihood,
     evaluate as evaluate_worlds,
-    play_log_likelihood,
+    infer_shown_voids,
     sample_worlds,
 )
 from bid.seat_api import derive_play, legal_cards
 
 
-_ALL_CARDS: Tuple[Card, ...] = tuple(
-    Card(suit, Rank(rank))
-    for suit in Suit
-    for rank in range(2, 15)
-)
-
-
 def _infer_shown_voids(played: Sequence[Tuple[Seat, Card]]) -> Dict[Seat, Set[Suit]]:
     """Infer guaranteed suit voids for any seat that failed to follow suit."""
-    voids: Dict[Seat, Set[Suit]] = {s: set() for s in Seat}
-    for i in range(0, len(played), 4):
-        trick = played[i:i + 4]
-        if not trick:
-            continue
-        led_suit = trick[0][1].suit
-        for seat, card in trick[1:]:
-            if card.suit != led_suit:
-                voids[seat].add(led_suit)
-    return voids
+    return infer_shown_voids(played)
 
 
 def _sample_void_consistent_worlds(
     ctx: PlayContext,
     num_worlds: int,
-    voids: Dict[Seat, Set[Suit]],
+    voids: Optional[Dict[Seat, Set[Suit]]] = None,
     seed: int = 2024,
 ) -> List[Tuple[Dict[Seat, List[Card]], float]]:
-    """Sample hidden-hand completions that respect observed suit voids."""
-    has_voids = any(bool(v) for v in voids.values())
-    if not has_voids:
-        return sample_worlds(ctx, num_worlds=num_worlds, seed=seed)
-
-    rng = random.Random(seed)
-    played_by_seat: Dict[Seat, List[Card]] = {s: [] for s in Seat}
-    for s, c in ctx.played:
-        played_by_seat[s].append(c)
-
-    known = {seat: list(cards) for seat, cards in ctx.known_hands.items()}
-    hidden = [seat for seat in Seat if seat not in known]
-    known_cards = {card for cards in known.values() for card in cards}
-    hidden_played = {card for seat in hidden for card in played_by_seat[seat]}
-    unseen = [
-        card
-        for card in _ALL_CARDS
-        if card not in known_cards and card not in hidden_played
-    ]
-    need = {seat: 13 - len(played_by_seat[seat]) for seat in hidden}
-    if sum(need.values()) != len(unseen):
-        return sample_worlds(ctx, num_worlds=num_worlds, seed=seed)
-
-    visible_known = set(ctx.known_hands)
-
-    def _score_world(world_map: Dict[Seat, List[Card]]) -> float:
-        return auction_log_likelihood(
-            world_map, ctx.calls, ctx.dealer
-        ) + play_log_likelihood(
-            world_map,
-            ctx.strain,
-            ctx.played,
-            declarer=ctx.declarer,
-            calls=ctx.calls,
-            dealer=ctx.dealer,
-            visible=visible_known,
-            actor=ctx.to_play,
-        )
-
-    # Group unseen cards by constrainedness: suits banned in more hidden seats first.
-    suit_ban_count = {
-        suit: sum(1 for seat in hidden if suit in voids.get(seat, ()))
-        for suit in Suit
-    }
-    raw_worlds: List[Tuple[Dict[Seat, List[Card]], float]] = []
-    max_attempts = max(num_worlds * 8, 64)
-    for _ in range(max_attempts):
-        if len(raw_worlds) >= num_worlds:
-            break
-        pool = list(unseen)
-        rng.shuffle(pool)
-        # Most-constrained cards placed first so unconstrained fillers never steal slots.
-        pool.sort(key=lambda c: -suit_ban_count[c.suit])
-
-        rem = dict(need)
-        assigned: Dict[Seat, List[Card]] = {seat: [] for seat in hidden}
-        valid = True
-        for card in pool:
-            eligible = [
-                seat
-                for seat in hidden
-                if rem[seat] > 0 and card.suit not in voids.get(seat, ())
-            ]
-            if not eligible:
-                valid = False
-                break
-            weights = [rem[seat] for seat in eligible]
-            chosen = rng.choices(eligible, weights=weights, k=1)[0]
-            assigned[chosen].append(card)
-            rem[chosen] -= 1
-
-        if valid:
-            world: Dict[Seat, List[Card]] = {
-                seat: list(cards) for seat, cards in known.items()
-            }
-            for seat in hidden:
-                world[seat] = list(played_by_seat[seat]) + assigned[seat]
-            raw_worlds.append((world, _score_world(world)))
-
-    if len(raw_worlds) < num_worlds:
-        fallback = sample_worlds(
-            ctx, num_worlds=num_worlds - len(raw_worlds), seed=seed + 997
-        )
-        for world, _ in fallback:
-            raw_worlds.append((world, _score_world(world)))
-
-    best = max((score for _, score in raw_worlds), default=0.0)
-    scale = 0.7 if ctx.calls else 0.45
-    floor = -8.0 if ctx.calls else -6.0
-    return [
-        (world, math.exp(max(floor, min(0.0, (score - best) * scale))))
-        for world, score in raw_worlds
-    ]
+    """Sample hidden-hand completions respecting observed suit voids."""
+    del voids  # Enforced directly inside bid.play_hybrid.sample_worlds
+    return sample_worlds(ctx, num_worlds=num_worlds, seed=seed)
 
 
 def _full_13_cards(
@@ -160,10 +52,10 @@ class BridgeLLMHybridAgent:
         self,
         neural: BridgeLLMAgent,
         num_worlds: int = 8,
-        belief_beta: float = 0.35,
-        prior_weight: float = 2.0,
+        belief_beta: float = 0.0,
+        prior_weight: float = 0.0,
         entropy_threshold: float = 0.0,
-        oversample_mult: int = 3,
+        oversample_mult: int = 1,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ):
@@ -183,10 +75,10 @@ class BridgeLLMHybridAgent:
         device: Optional[Any] = None,
         temperature: float = 0.0,
         num_worlds: int = 8,
-        belief_beta: float = 0.35,
-        prior_weight: float = 2.0,
+        belief_beta: float = 0.0,
+        prior_weight: float = 0.0,
         entropy_threshold: float = 0.0,
-        oversample_mult: int = 3,
+        oversample_mult: int = 1,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ) -> "BridgeLLMHybridAgent":
@@ -320,11 +212,9 @@ class BridgeLLMHybridAgent:
             trick=trick,
         )
         pool_n = max(self.num_worlds, self.num_worlds * self.oversample_mult)
-        voids = _infer_shown_voids(played_list)
-        sampled = _sample_void_consistent_worlds(
+        sampled = sample_worlds(
             ctx,
             num_worlds=pool_n,
-            voids=voids,
             seed=self.seed + len(played_list) * 31,
         )
 

@@ -22,9 +22,10 @@ The public entry points are :func:`choose_lead` and :func:`choose_card`;
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import itertools
 import math
 import random
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from bid.dds import DDSolver
 from bid.models import Call, CallType, Card, Rank, Seat, Strain, Suit
@@ -40,6 +41,7 @@ __all__ = [
     "choose_lead",
     "completed_tricks",
     "hand_metrics",
+    "infer_shown_voids",
     "play_log_likelihood",
     "sample_worlds",
 ]
@@ -709,6 +711,20 @@ def play_log_likelihood(world: Dict[Seat, List[Card]], strain: Strain,
                 log_l += 1.0
             elif len(suit_ranks) < 5:
                 log_l -= 0.8
+        if rank in (11, 12, 13):
+            # Honour leads are usually from length in notrump: K from KQ98642
+            # is the normal lead, K from KQ doubleton is a last resort.  The
+            # honour tests above only look at *which* honours are held, so
+            # without this the sampler is free to keep the leader short in the
+            # suit he just led, and the play side cannot see the long suit
+            # sitting behind it (the 90213 3NT: a heart returned into a
+            # seven-card suit at trick two).
+            if len(suit_ranks) >= 5:
+                log_l += 0.6
+            elif len(suit_ranks) == 4:
+                log_l += 0.3
+            elif len(suit_ranks) <= 2:
+                log_l -= 0.8
         elif rank <= 9:                      # low lead
             decl_bid_led_suit = any(
                 call.type == CallType.BID and call.strain is not None
@@ -963,15 +979,52 @@ def play_log_likelihood(world: Dict[Seat, List[Card]], strain: Strain,
 # World sampling
 # --------------------------------------------------------------------------- #
 
+def infer_shown_voids(played: Sequence[Tuple[Seat, Card]]) -> Dict[Seat, Set[Suit]]:
+    """Infer guaranteed suit voids for any seat that failed to follow suit."""
+    voids: Dict[Seat, Set[Suit]] = {s: set() for s in Seat}
+    for i in range(0, len(played), 4):
+        trick = played[i:i + 4]
+        if not trick:
+            continue
+        led_suit = trick[0][1].suit
+        for seat, card in trick[1:]:
+            if card.suit != led_suit:
+                voids[seat].add(led_suit)
+    return voids
+
+
+def _multinomial_count(counts: Sequence[int]) -> int:
+    total = sum(counts)
+    num = math.factorial(total)
+    den = 1
+    for k in counts:
+        den *= math.factorial(k)
+    return num // den
+
+
+def _world_assign_key(
+    assigned: Dict[Seat, List[Card]], hidden: Sequence[Seat]
+) -> Tuple[Tuple[Tuple[int, int], ...], ...]:
+    return tuple(
+        tuple(sorted((int(c.suit), int(c.rank)) for c in assigned[seat]))
+        for seat in hidden
+    )
+
+
 def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                   seed: int = 2024,
-                  rng: Optional[random.Random] = None
+                  rng: Optional[random.Random] = None,
+                  oversample_mult: int = 60,
+                  max_exact_worlds: int = 512,
                   ) -> List[Tuple[Dict[Seat, List[Card]], float]]:
     """Complete the hidden hands and weight them by auction+play likelihood.
 
-    Returns ``[(world, weight), ...]`` with the best-explaining world at
-    weight 1.0.  Known hands are preserved exactly; every hidden seat gets a
-    full 13-card original hand (played cards included).
+    Matches ``../bridge/web/hybrid-worker-core.js``:
+    - Uses exact void-consistent enumeration in small endgames (``<= 14``
+      unseen cards and at most ``max_exact_worlds`` combinations).
+    - Otherwise oversamples deduplicated void-consistent worlds (up to
+      ``min(900/1800, max(120, num_worlds * oversample_mult))`` when an
+      auction is present), scores them, and keeps the top ``num_worlds``.
     """
     rng = rng or random.Random(seed)
     played_by_seat = _played_by_seat(ctx.played)
@@ -996,30 +1049,167 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
             % (len(unseen), sum(need.values()))
         )
 
-    worlds: List[Tuple[Dict[Seat, List[Card]], float]] = []
-    for _ in range(max(1, num_worlds)):
-        pool = list(unseen)
-        rng.shuffle(pool)
-        world: Dict[Seat, List[Card]] = {seat: list(cards)
-                                         for seat, cards in known.items()}
-        offset = 0
-        for seat in hidden:
-            take = need[seat]
-            world[seat] = list(played_by_seat[seat]) + pool[offset:offset + take]
-            offset += take
-        log_l = (
-            auction_log_likelihood(world, ctx.calls, ctx.dealer)
+    if not hidden:
+        return [({seat: list(cards) for seat, cards in known.items()}, 1.0)]
+
+    target_n = max(1, num_worlds)
+    voids = infer_shown_voids(ctx.played)
+    has_hidden_voids = any(bool(voids[seat]) for seat in hidden)
+
+    def _score_world(world_map: Dict[Seat, List[Card]]) -> float:
+        return (
+            auction_log_likelihood(world_map, ctx.calls, ctx.dealer)
             + play_log_likelihood(
-                world, ctx.strain, ctx.played,
+                world_map, ctx.strain, ctx.played,
                 declarer=ctx.declarer, calls=ctx.calls, dealer=ctx.dealer,
                 visible=set(ctx.known_hands), actor=ctx.to_play,
             )
         )
-        worlds.append((world, log_l))
+
+    def _build_world(assigned: Dict[Seat, List[Card]]) -> Dict[Seat, List[Card]]:
+        world: Dict[Seat, List[Card]] = {
+            seat: list(cards) for seat, cards in known.items()
+        }
+        for seat in hidden:
+            world[seat] = list(played_by_seat[seat]) + assigned[seat]
+        return world
+
+    # 1. Exact endgame enumeration when the remaining space is small.
+    if (
+        len(unseen) <= 14
+        and len(hidden) <= 3
+        and max_exact_worlds > 0
+        and _multinomial_count([need[s] for s in hidden]) <= max_exact_worlds
+    ):
+        exact_worlds: List[Dict[Seat, List[Card]]] = []
+
+        def _enum_visit(
+            seat_idx: int, pool: List[Card], assigned: Dict[Seat, List[Card]]
+        ) -> None:
+            if len(exact_worlds) >= max_exact_worlds:
+                return
+            seat = hidden[seat_idx]
+            banned = voids[seat]
+            if seat_idx == len(hidden) - 1:
+                if any(c.suit in banned for c in pool):
+                    return
+                assigned[seat] = list(pool)
+                exact_worlds.append(_build_world(assigned))
+                return
+            k = need[seat]
+            eligible = [c for c in pool if c.suit not in banned]
+            if len(eligible) < k:
+                return
+            for pick in itertools.combinations(eligible, k):
+                picked_set = set(pick)
+                rem_pool = [c for c in pool if c not in picked_set]
+                assigned[seat] = list(pick)
+                _enum_visit(seat_idx + 1, rem_pool, assigned)
+                if len(exact_worlds) >= max_exact_worlds:
+                    return
+
+        _enum_visit(0, unseen, {})
+        if exact_worlds:
+            cap_limit = max(target_n, 48)
+            cap = min(len(exact_worlds), cap_limit)
+            if ctx.calls:
+                scored = sorted(
+                    ((w, _score_world(w)) for w in exact_worlds),
+                    key=lambda item: item[1],
+                    reverse=True,
+                )[:cap]
+                best = scored[0][1]
+                return [
+                    (w, math.exp(max(-6.0, min(0.0, (s - best) * 0.45))))
+                    for w, s in scored
+                ]
+            return [(w, 1.0) for w in exact_worlds[:cap]]
+
+    # 2. Monte Carlo sampling (oversampled & ranked by log-likelihood when auction exists).
+    use_oversample = bool(ctx.calls) and oversample_mult > 1
+    if use_oversample:
+        high_contract = ctx.level >= 5
+        pool_goal = min(
+            1800 if high_contract else 900,
+            max(120, target_n * oversample_mult),
+        )
+    else:
+        pool_goal = target_n
+
+    suit_ban_count = (
+        {suit: sum(1 for seat in hidden if suit in voids[seat]) for suit in Suit}
+        if has_hidden_voids
+        else {}
+    )
+
+    def _draw_assigned() -> Optional[Dict[Seat, List[Card]]]:
+        pool = list(unseen)
+        rng.shuffle(pool)
+        if not has_hidden_voids:
+            assigned: Dict[Seat, List[Card]] = {}
+            offset = 0
+            for seat in hidden:
+                take = need[seat]
+                assigned[seat] = pool[offset:offset + take]
+                offset += take
+            return assigned
+
+        pool.sort(key=lambda c: -suit_ban_count[c.suit])
+        rem = dict(need)
+        assigned = {seat: [] for seat in hidden}
+        for card in pool:
+            eligible = [
+                seat for seat in hidden
+                if rem[seat] > 0 and card.suit not in voids[seat]
+            ]
+            if not eligible:
+                return None
+            weights = [rem[seat] for seat in eligible]
+            chosen = rng.choices(eligible, weights=weights, k=1)[0]
+            assigned[chosen].append(card)
+            rem[chosen] -= 1
+        return assigned
+
+    worlds: List[Tuple[Dict[Seat, List[Card]], float]] = []
+    seen: Set[Tuple[Tuple[Tuple[int, int], ...], ...]] = set()
+    max_attempts = pool_goal * 4 + 200
+    for _ in range(max_attempts):
+        if len(worlds) >= pool_goal:
+            break
+        assigned = _draw_assigned()
+        if assigned is None:
+            continue
+        key = _world_assign_key(assigned, hidden)
+        if key in seen:
+            continue
+        seen.add(key)
+        w = _build_world(assigned)
+        worlds.append((w, _score_world(w)))
+
+    # Fallback if constrained void sampling could not fill even 1 world.
+    if not worlds:
+        for _ in range(target_n):
+            pool = list(unseen)
+            rng.shuffle(pool)
+            assigned = {}
+            offset = 0
+            for seat in hidden:
+                take = need[seat]
+                assigned[seat] = pool[offset:offset + take]
+                offset += take
+            w = _build_world(assigned)
+            worlds.append((w, _score_world(w)))
+
+    if use_oversample:
+        worlds.sort(key=lambda item: item[1], reverse=True)
+        chosen_worlds = worlds[:target_n]
+        best = chosen_worlds[0][1]
+        return [
+            (w, math.exp(max(-8.0, min(0.0, (s - best) * 0.7))))
+            for w, s in chosen_worlds
+        ]
 
     best = max((score for _, score in worlds), default=0.0)
-    # bridge uses a 0.7 slope / -8 floor on the random-sampling path (0.45 /
-    # -6 only for exact enumeration, which this sampler does not do).
     scale = 0.7 if ctx.calls else 0.45
     floor = -8.0 if ctx.calls else -6.0
     return [
@@ -1051,15 +1241,16 @@ def evaluate(ctx: PlayContext,
         return None
     trump = DDSolver.strain_to_dds_index(ctx.strain)
     played_by_seat = _played_by_seat(ctx.played)
-    completed = completed_tricks(ctx.played, ctx.strain, ctx.declarer)
+    declarer_won = completed_tricks(ctx.played, ctx.strain, ctx.declarer)
     past = (ctx.past_declarer_tricks
             if ctx.past_declarer_tricks is not None
-            else completed)
+            else declarer_won)
     # DDS wants the *leader* of the current trick in ``first``, but its
     # returned score is the maximum tricks for the side of the hand to play
     # (the actor).  Remaining tricks include the current trick, i.e. every
-    # trick not already completed.
-    total_remaining = 13 - completed
+    # trick not already completed by either side.
+    total_completed = len(ctx.played) // 4
+    total_remaining = 13 - total_completed
     leader = ctx.trick[0][0] if ctx.trick else ctx.to_play
     actor_is_declarer = _same_side(ctx.to_play, ctx.declarer)
     is_vul = Vulnerability.is_vulnerable(ctx.vuln, ctx.declarer)

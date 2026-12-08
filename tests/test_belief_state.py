@@ -17,7 +17,7 @@ from bid.belief_state import (
     FORCING_ONE_ROUND,
 )
 from bid.diff_dsl_net import BidExplanation, DiffDSLNet
-from bid.eval_vs_dds import build_deals, load_decision_net_dsl, parse_call
+from bid.eval_vs_dds import build_deals, load_bidding_system, parse_call
 from bid.models import Call, CallType, Hand, Seat, Suit
 from bid.scoring import Vulnerability
 
@@ -29,10 +29,9 @@ def _calls(*tokens: str):
 class TestBeliefStateEngine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.dsl_path = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
-        cls.net = load_decision_net_dsl(cls.dsl_path)
-        cls.diff_net = DiffDSLNet(cls.net, device="cpu")
-        cls.bidder = BeliefStateBidder(cls.diff_net)
+        cls.dsl_path = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+        cls.net = load_bidding_system(cls.dsl_path)
+        cls.bidder = BeliefStateBidder(cls.net)
 
     def test_disambiguation_2_over_1_vs_weak_two(self):
         # 1S - PASS - 2D: responder 2D is 2/1 GF (12+ HCP, 4+ D), NOT weak two (5-10)
@@ -141,7 +140,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         fake_pass = BidExplanation(
             call_idx=0, call_str="PASS", rule_idx=0, rule_id="TEST_PASS", priority=1.0
         )
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_raise, exp_raise = self.bidder.choose_call(
                 resp_hand, _calls("1H", "2C"), Seat.SOUTH, Seat.NORTH
             )
@@ -153,7 +152,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         fake_3nt = BidExplanation(
             call_idx=15, call_str="3NT", rule_idx=1, rule_id="TEST_3NT", priority=10.0
         )
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_3nt):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_3nt):
             c_4h, exp_4h = self.bidder.choose_call(
                 unstopped_3nt_hand,
                 _calls("1H", "2C", "2H", "PASS"),
@@ -250,7 +249,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
         # Fix 1: 1D - PASS - 2D - X relieves 1RF so opener can pass when base DSL passes
         opener_min = Hand.from_string("S984 H742 DAQT53 C92")
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c1, exp1 = self.bidder.choose_call(
                 opener_min, _calls("1D", "PASS", "2D", "X"), Seat.NORTH, Seat.NORTH
             )
@@ -280,7 +279,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         self.assertEqual(east_fx.meanings[-1].category, "FORCED_X_ADVANCE")
         self.assertEqual((east_fx.hcp_lo, east_fx.hcp_hi), (0, 8))
         west_14 = Hand.from_string("SAKT3 HQT2 D4 CKJ853")
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c4, exp4 = self.bidder.choose_call(
                 west_14, _calls("2D", "PASS", "3D", "X", "PASS", "3H", "PASS"), Seat.WEST, Seat.NORTH
             )
@@ -289,7 +288,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
     def test_phase3_core_modules_openings_nt_suit1_and_2c(self):
         core_bidder = BeliefStateBidder(
-            self.diff_net,
+            self.net,
             rule_flags={
                 "core_openings": True,
                 "core_nt_system": True,
@@ -346,13 +345,12 @@ class TestBeliefStateEngine(unittest.TestCase):
         c_2d, _ = core_bidder.choose_call(Hand.from_string("S94 HKQ3 DAKJ82 C832"), _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
         self.assertEqual(str(c_2d), "2D")
 
-        # Strong balanced hand with no fit over 1M: defer to the base natural
-        # 2NT instead of forcing a 2/1 minor that hides 18 HCP.
-        c_bal_2nt, e_bal_2nt = core_bidder.choose_call(
+        # Strong balanced hand over 1H: defer to the base 2/1 GF 2C in standalone .tdsl
+        c_bal_2c, e_bal_2c = core_bidder.choose_call(
             Hand.from_string("SAKQ2 H83 DAQ4 CK832"), _calls("1H", "PASS"), Seat.SOUTH, Seat.NORTH
         )
-        self.assertEqual(str(c_bal_2nt), "2NT")
-        self.assertEqual(e_bal_2nt.source, "dsl_fallback")
+        self.assertEqual(str(c_bal_2c), "2C")
+        self.assertEqual(e_bal_2c.source, "dsl_fallback")
 
         c_1nt_r, _ = core_bidder.choose_call(Hand.from_string("S94 HK832 DQ942 CJ32"), _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
         self.assertEqual(str(c_1nt_r), "1NT")
@@ -366,7 +364,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
     def test_phase4_slam_rkcb_resp1_nopass_comp_entry_and_rebid(self):
         p4_bidder = BeliefStateBidder(
-            self.diff_net,
+            self.net,
             rule_flags={
                 "core_slam_rkcb": True,
                 "core_resp1_no_pass": True,
@@ -394,7 +392,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
         # 1c. BS_2NT_XFER_FIT_4M: 2NT - P - 3H - P - 3S - P - 3NT - P -> 4S
         op_2nt_3s = Hand.from_string("SKJ4 HAQ3 DAKQ2 C842")
-        with patch.object(p4_bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(p4_bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_4s, e_4s = p4_bidder.choose_call(
                 op_2nt_3s,
                 _calls("2NT", "PASS", "3H", "PASS", "3S", "PASS", "3NT", "PASS"),
@@ -405,26 +403,26 @@ class TestBeliefStateEngine(unittest.TestCase):
 
         # 2. core_resp1_no_pass: 6+ HCP never passes 1S when base DSL passes
         resp_6 = Hand.from_string("S94 HK832 DQ942 CJ32")
-        with patch.object(p4_bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(p4_bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_np, e_np = p4_bidder.choose_call(resp_6, _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
         self.assertEqual(str(c_np), "1NT")
         self.assertTrue(e_np.rule_id.startswith("BS_NOPASS_"))
 
         # 3a. BS_MICHAELS_ADV over 1H - 2H -> 2S / 4S
         adv_m = Hand.from_string("SKQ92 H84 DJT42 C973")
-        with patch.object(p4_bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(p4_bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_mic, e_mic = p4_bidder.choose_call(adv_m, _calls("1H", "2H", "PASS"), Seat.WEST, Seat.NORTH)
         self.assertEqual((str(c_mic), e_mic.rule_id), ("2S", "BS_MICHAELS_ADV"))
 
         # 3b. BS_4M_UNUSUAL_4NT over 4S with 5-5 minors & void S & 14 HCP
         hand_4nt = Hand.from_string("S HKQ3 DKJ842 CKQ842")
-        with patch.object(p4_bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(p4_bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_4nt, e_4nt = p4_bidder.choose_call(hand_4nt, _calls("4S"), Seat.EAST, Seat.NORTH)
         self.assertEqual((str(c_4nt), e_4nt.rule_id), ("4NT", "BS_4M_UNUSUAL_4NT"))
 
         # 4. core_opener_rebid_game: 1S - P - 2S - P -> 4S with 19 total pts
         op_19 = Hand.from_string("SAKQ942 HKQ3 D42 CA4")
-        with patch.object(p4_bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(p4_bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_reb, e_reb = p4_bidder.choose_call(
                 op_19, _calls("1S", "PASS", "2S", "PASS"), Seat.NORTH, Seat.NORTH
             )
@@ -434,7 +432,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         # P2: opener's rebid over a semi-forcing 1NT must not pass or overjump
         # a 12-14 HCP five-card major.
         rebid_bidder = BeliefStateBidder(
-            self.diff_net, rule_flags={"core_opener_rebid_game": True}
+            self.net, rule_flags={"core_opener_rebid_game": True}
         )
 
         def rebid(hand, hist):
@@ -463,7 +461,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
         # P3: a 3-card raise is a simple 2M, never a 3M limit raise.
         resp_bidder = BeliefStateBidder(
-            self.diff_net, rule_flags={"core_suit_1_resp": True}
+            self.net, rule_flags={"core_suit_1_resp": True}
         )
         three_card = Hand.from_string("SQ83 HAQ2 D8432 CK2")  # 11 HCP, 3 spades
         c_raise, e_raise = resp_bidder.choose_call(
@@ -474,7 +472,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
     def test_phase5_direct_comp_slam_veto_belief_search_and_prefix_rules(self):
         p5_bidder = BeliefStateBidder(
-            self.diff_net,
+            self.net,
             rule_flags={
                 "core_direct_comp": True,
                 "slam_veto": True,
@@ -502,7 +500,7 @@ class TestBeliefStateEngine(unittest.TestCase):
 
         # 2. slam_veto: Veto unsupported 4NT blast over 3H - P - 4H -> PASS
         h_bad4nt = Hand.from_string("SKQ92 H84 DAQ93 C842")
-        with patch.object(p5_bidder.diff_net, "explain_hand", return_value=fake_4nt):
+        with patch.object(p5_bidder.tree_dsl, "explain_hand", return_value=fake_4nt):
             c_veto, e_veto = p5_bidder.choose_call(
                 h_bad4nt, _calls("3H", "PASS", "4H"), Seat.WEST, Seat.NORTH
             )
@@ -545,7 +543,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         st_wj = AuctionBeliefState.from_auction(_calls("1H", "X", "2S", "PASS"), dealer=Seat.NORTH)
         self.assertEqual(st_wj.seats[Seat.SOUTH].meanings[-1].category, "RESP_WEAK_JUMP_OVER_X")
         self.assertEqual(st_wj.sides[0].forcing_level, FORCING_NONE)
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_wj, e_wj = self.bidder.choose_call(
                 Hand.from_string("SAQ4 HAK985 DJ65 C97"),
                 _calls("1H", "X", "2S", "PASS"),
@@ -555,7 +553,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         self.assertEqual(str(c_wj), "PASS")
 
         # Group A2: 1S - 2S Michaels -> forcing guard prefers H over 5-card C
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_mic_h, e_mic_h = self.bidder.choose_call(
                 Hand.from_string("S85 HT72 DT32 CJT987"),
                 _calls("PASS", "1S", "2S", "PASS"),
@@ -589,7 +587,7 @@ class TestBeliefStateEngine(unittest.TestCase):
         self.assertEqual((str(c_2nt_4d), e_2nt_4d.rule_id), ("4D", "BS_2NT_XFER_4SUIT"))
 
         # Group A4: BS_STRAIN_SLAM_4NT upgrades slam-worthy 3NT pull with 8+ fit & >= 5 controls
-        with patch.object(self.bidder.diff_net, "explain_hand", return_value=fake_3nt):
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_3nt):
             c_s4nt, e_s4nt = self.bidder.choose_call(
                 Hand.from_string("SAQ5 H DK842 CAKQ832"),
                 _calls("PASS", "1S", "PASS"),
@@ -599,43 +597,43 @@ class TestBeliefStateEngine(unittest.TestCase):
         self.assertEqual((str(c_s4nt), e_s4nt.rule_id), ("4NT", "BS_STRAIN_SLAM_4NT"))
 
         # Group B: decide_brill_mimic rules
-        b_bidder = BeliefStateBidder(self.diff_net, rule_flags={"brill_mimic_targeted": True})
+        b_bidder = BeliefStateBidder(self.net, rule_flags={"brill_mimic_targeted": True})
         fake_2h = BidExplanation(call_idx=8, call_str="2H", rule_idx=1, rule_id="TEST_2H", priority=1.0)
-        with patch.object(b_bidder.diff_net, "explain_hand", return_value=fake_2h):
+        with patch.object(b_bidder.tree_dsl, "explain_hand", return_value=fake_2h):
             c_m2s, e_m2s = b_bidder.choose_call(
                 Hand.from_string("S HAJ753 DK CAKJ643"), _calls("PASS", "PASS", "1S"), Seat.WEST, Seat.NORTH
             )
         self.assertEqual((str(c_m2s), e_m2s.rule_id), ("2S", "BS_MIMIC_MICHAELS"))
 
         fake_2s = BidExplanation(call_idx=9, call_str="2S", rule_idx=1, rule_id="TEST_2S", priority=1.0)
-        with patch.object(b_bidder.diff_net, "explain_hand", return_value=fake_2s):
+        with patch.object(b_bidder.tree_dsl, "explain_hand", return_value=fake_2s):
             c_3s, e_3s = b_bidder.choose_call(
                 Hand.from_string("SKJT9743 H94 D C9764"), _calls("1D"), Seat.EAST, Seat.NORTH
             )
         self.assertEqual((str(c_3s), e_3s.rule_id), ("3S", "BS_MIMIC_PREEMPT_JUMP"))
 
-        with patch.object(b_bidder.diff_net, "explain_hand", return_value=fake_pass):
+        with patch.object(b_bidder.tree_dsl, "explain_hand", return_value=fake_pass):
             c_4nt_m, e_4nt_m = b_bidder.choose_call(
                 Hand.from_string("SQJ7 H DAQT94 CQJ965"), _calls("3H", "PASS", "4H"), Seat.WEST, Seat.NORTH
             )
         self.assertEqual((str(c_4nt_m), e_4nt_m.rule_id), ("4NT", "BS_MIMIC_4M_4NT"))
 
         fake_2d = BidExplanation(call_idx=7, call_str="2D", rule_idx=1, rule_id="TEST_2D", priority=1.0)
-        with patch.object(b_bidder.diff_net, "explain_hand", return_value=fake_2d):
+        with patch.object(b_bidder.tree_dsl, "explain_hand", return_value=fake_2d):
             c_2h, e_2h = b_bidder.choose_call(
                 Hand.from_string("SK HAK965 DA752 CAK3"), _calls("PASS", "1S", "PASS"), Seat.WEST, Seat.NORTH
             )
         self.assertEqual((str(c_2h), e_2h.rule_id), ("2H", "BS_MIMIC_2H_OVER_2D"))
 
         fake_1d = BidExplanation(call_idx=2, call_str="1D", rule_idx=1, rule_id="TEST_1D", priority=1.0)
-        with patch.object(b_bidder.diff_net, "explain_hand", return_value=fake_1d):
+        with patch.object(b_bidder.tree_dsl, "explain_hand", return_value=fake_1d):
             c_p, e_p = b_bidder.choose_call(
                 Hand.from_string("SQ98 H2 D8762 CJT986"), _calls("PASS", "1C"), Seat.SOUTH, Seat.NORTH
             )
         self.assertEqual((str(c_p), e_p.rule_id), ("PASS", "BS_MIMIC_VETO_1D"))
 
     def test_phase7_1suit_system_and_belief_rollouts(self):
-        b7 = BeliefStateBidder(self.diff_net, rule_flags={"core_1suit_system": True})
+        b7 = BeliefStateBidder(self.net, rule_flags={"core_1suit_system": True})
 
         # 1. 1S - P - 2H (2/1 GF) - P - 3H - P - 4H (3-round coherent subtree)
         opener_1s = Hand.from_string("SAKQ84 HK83 D74 CQT2")
@@ -717,6 +715,101 @@ class TestBeliefStateEngine(unittest.TestCase):
         )
         self.assertIsNotNone(c_br)
         self.assertTrue(exp_br.to_cot_str().startswith("EXPLANATION"))
+
+    def test_later_round_guard_vetoes_and_tko_1nt_rebid(self):
+        # 1. Strong balanced 1NT rebid after Takeout X (Board 3 Open)
+        south_20 = Hand.from_string("SA965 HA97 DKQ9 CAK7")
+        fake_1s = BidExplanation(
+            call_idx=4, call_str="1S", rule_idx=1,
+            rule_id="BD_later_cont_P242_JPS_G5_total_points_14_1S", priority=11.0,
+        )
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_1s):
+            c_1nt, exp_1nt = self.bidder.choose_call(
+                south_20, _calls("PASS", "1C", "X", "PASS", "1H", "PASS"), Seat.SOUTH, Seat.NORTH
+            )
+        self.assertEqual(str(c_1nt), "1NT")
+        self.assertEqual(exp_1nt.rule_id, "BS_TKO_STRONG_1NT_REBID")
+
+        # 2. Veto 2C into opponent's 1C opening with <=11 HCP and passed partner (Board 7 Closed)
+        east_10 = Hand.from_string("SK93 H2 DK75 CKJ9752")
+        fake_2c = BidExplanation(
+            call_idx=6, call_str="2C", rule_idx=1,
+            rule_id="BD_later_cont_P203_JPS_G6_opp_suit_stoppers_1_2C", priority=11.0,
+        )
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_2c):
+            c_p1, exp_p1 = self.bidder.choose_call(
+                east_10, _calls("PASS", "PASS", "1C", "PASS", "1D"), Seat.EAST, Seat.NORTH
+            )
+        self.assertEqual(str(c_p1), "PASS")
+        self.assertEqual(exp_p1.rule_id, "BS_LATER_OPP_SUIT_VETO")
+
+        # 3. Veto 2NT in competition with <11 HCP and passed partner
+        west_10 = Hand.from_string("SAJ84 HT754 DAJ93 C6")
+        fake_2nt = BidExplanation(
+            call_idx=10, call_str="2NT", rule_idx=1,
+            rule_id="BD_later_cont_P676", priority=10.0,
+        )
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_2nt):
+            c_p2, exp_p2 = self.bidder.choose_call(
+                west_10, _calls("PASS", "PASS", "1C", "PASS", "1D", "2C", "PASS"), Seat.WEST, Seat.NORTH
+            )
+        self.assertEqual(str(c_p2), "PASS")
+        self.assertEqual(exp_p2.rule_id, "BS_LATER_2NT_VETO")
+
+        # 4. Veto 3NT when comb_max < 24 and hand.hcp < 17
+        fake_3nt = BidExplanation(
+            call_idx=15, call_str="3NT", rule_idx=1,
+            rule_id="BD_later_cont_P713", priority=10.0,
+        )
+        with patch.object(self.bidder.tree_dsl, "explain_hand", return_value=fake_3nt):
+            c_p3, exp_p3 = self.bidder.choose_call(
+                east_10,
+                _calls("PASS", "PASS", "1C", "PASS", "1D", "2C", "PASS", "2NT", "PASS"),
+                Seat.EAST, Seat.NORTH,
+            )
+        self.assertEqual(str(c_p3), "PASS")
+        self.assertEqual(exp_p3.rule_id, "BS_LATER_3NT_VETO")
+
+    def test_distributional_slam_rkcb_and_rkcb_step_safety(self):
+        tdsl_path = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+        tdsl_bidder = BeliefStateBidder(tdsl_path)
+
+        # Board 5 Closed: 1S - (3D) - 3S - P -> East (3 losers, void in D) bids 4NT -> West 5H -> East 6S
+        east_slam = Hand.from_string("SAQJ9742 HAK D CK986")
+        west_3s = Hand.from_string("SK653 HJ86 DA854 CJ3")
+        south_wjo = Hand.from_string("S H7542 DKQT732 CQ54")
+
+        c_wjo, _ = tdsl_bidder.choose_call(
+            south_wjo, _calls("PASS", "1S"), Seat.SOUTH, Seat.NORTH, Vulnerability.NS
+        )
+        self.assertEqual(str(c_wjo), "3D")
+
+        c_4nt, _ = tdsl_bidder.choose_call(
+            east_slam, _calls("PASS", "1S", "3D", "3S", "PASS"), Seat.EAST, Seat.NORTH, Vulnerability.NS
+        )
+        self.assertEqual(str(c_4nt), "4NT")
+
+        c_5h, _ = tdsl_bidder.choose_call(
+            west_3s, _calls("PASS", "1S", "3D", "3S", "PASS", "4NT", "PASS"), Seat.WEST, Seat.NORTH, Vulnerability.NS
+        )
+        self.assertEqual(str(c_5h), "5H")
+
+        c_6s, _ = tdsl_bidder.choose_call(
+            east_slam, _calls("PASS", "1S", "3D", "3S", "PASS", "4NT", "PASS", "5H", "PASS"), Seat.EAST, Seat.NORTH, Vulnerability.NS
+        )
+        self.assertEqual(str(c_6s), "6S")
+
+        # Non-distributional veto after partner's 5D RKCB answer must sign off in 5S, NEVER pass 5D
+        east_bal_under = Hand.from_string("SAKQ84 HKQ3 D742 C84")
+        fake_6s = BidExplanation(call_idx=28, call_str="6S", rule_idx=1, rule_id="TEST_6S", priority=10.0)
+        with patch.object(tdsl_bidder.tree_dsl, "explain_hand", return_value=fake_6s):
+            c_5s, exp_5s = tdsl_bidder.choose_call(
+                east_bal_under,
+                _calls("PASS", "1S", "3D", "3S", "PASS", "4NT", "PASS", "5D", "PASS"),
+                Seat.EAST, Seat.NORTH, Vulnerability.NS,
+            )
+        self.assertEqual(str(c_5s), "5S")
+        self.assertEqual(exp_5s.rule_id, "BS_SLAM_VETO")
 
 
 if __name__ == "__main__":

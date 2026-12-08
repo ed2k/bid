@@ -2262,6 +2262,21 @@ def decide_slam_veto(
     ):
         return None
 
+    # Distributional major-fit slam tries (<=4 losers, 5+ controls, shortness, 9+ fit)
+    # do not need 31+ raw HCP (e.g. 26 HCP with a void in the opponents' suit).
+    if (
+        tr in (2, 3)
+        and max_fit >= 9
+        and int(hand_feats.get("losing_trick_count", 12)) <= 4
+        and int(hand.controls) >= 5
+        and (hand_feats.get("has_void", False) or hand_feats.get("has_singleton", False))
+        and (
+            base_call == Call(CallType.BID, 4, Strain.NT)
+            or base_call == Call(CallType.BID, 6, Strain(tr))
+        )
+    ):
+        return None
+
     # Allow genuine 5-5 two-suited 4NT over enemy 4H/4S
     if (
         base_call == Call(CallType.BID, 4, Strain.NT)
@@ -2304,6 +2319,19 @@ def decide_slam_veto(
         r5m = _ret(Call(CallType.BID, 5, Strain(tr)), "BS_SLAM_VETO", f"Vetoed {base_call} ({veto_reason}); settling in 5{SUIT_NAMES[tr]}")
         if r5m is not None:
             return r5m
+    if (
+        tr in (2, 3)
+        and last_bid is not None
+        and last_bid.level == 5
+        and last_bid.strain != Strain(tr)
+    ):
+        r5maj = _ret(
+            Call(CallType.BID, 5, Strain(tr)),
+            "BS_SLAM_VETO",
+            f"Vetoed {base_call} ({veto_reason}); settling in 5{SUIT_NAMES[tr]} over RKCB step",
+        )
+        if r5maj is not None:
+            return r5maj
     return Call(CallType.PASS), "BS_SLAM_VETO", f"Vetoed {base_call} ({veto_reason}); passing"
 
 

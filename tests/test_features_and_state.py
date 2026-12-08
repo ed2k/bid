@@ -261,5 +261,14 @@ class TestFeaturesAndState(unittest.TestCase):
         self.assertEqual(f14["agreed_trump"], "S")
         self.assertEqual(f14["conv_state"], CONV_CONTROL_CUEBID)
 
+    def test_opponents_bid_includes_double(self):
+        from bid.brill.convert import parse_call
+
+        hand = Hand.from_string("SKQ643 H4 DK9753 CJ4")
+        # P - P - 1H - P - 1S - P - 1NT - X -> opponent West doubled 1NT
+        hist = [parse_call(c) for c in ("PASS", "PASS", "1H", "PASS", "1S", "PASS", "1NT", "X")]
+        feats = BridgeFeatures.extract_auction_features(hist, my_seat=Seat.NORTH, dealer=Seat.NORTH)
+        self.assertTrue(feats["opponents_bid"])
+
 if __name__ == "__main__":
     unittest.main()

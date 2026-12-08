@@ -5,16 +5,17 @@ import unittest
 from bid.bid_result import BidResultWithExplanation
 from bid.brill.convert import parse_call
 from bid.diff_dsl_net import DiffDSLNet
-from bid.eval_vs_dds import build_deals, load_decision_net_dsl
+from bid.eval_vs_dds import build_deals, load_bidding_system
 from bid.models import Seat
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DSL = os.path.join(REPO_ROOT, "system", "brill_jps_diff.dsl")
+TDSL = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+FLAT_DSL = os.path.join(REPO_ROOT, "system", "champion_system.dsl")
 
 
 class TestBidResultWithExplanation(unittest.TestCase):
     def test_decision_net_bid_result_matches_best_call(self):
-        net = load_decision_net_dsl(DSL)
+        net = load_bidding_system(TDSL)
         deal = build_deals(4, seed=7, include_stratified=False)[0]
         seat, dealer, vuln = Seat.NORTH, deal.dealer, deal.vuln
         result = net.bid_with_explanation(deal.hands[seat], [], seat, dealer, vuln)
@@ -25,7 +26,7 @@ class TestBidResultWithExplanation(unittest.TestCase):
         self.assertIsInstance(result.to_dict()["conditions"], list)
 
     def test_diff_net_bid_result_has_rule_conditions(self):
-        diff = DiffDSLNet.from_dsl(DSL, device="cpu")
+        diff = DiffDSLNet.from_dsl(FLAT_DSL, device="cpu")
         deal = build_deals(8, seed=42, include_stratified=False)[0]
         seat, dealer, vuln = Seat.SOUTH, deal.dealer, deal.vuln
         hist = [parse_call(c) for c in ("PASS", "1H", "PASS")]

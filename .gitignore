@@ -61,6 +61,29 @@ data/cot_model/refresh_last.log*
 data/examples.txt
 
 # ---------------------------------------------------------------------------
+# Brill distillation artifacts (2026-12-07) -- research/distill_brill_llm.py.
+#
+#   data/brill_*.pt         packed datasets: `--mode harvest --out` writes
+#                           brill_500/2000/2500.pt, `--mode dagger` writes
+#                           brill_dagger.pt, and brill_combined.pt is several
+#                           harvests merged. 42 MB landed in the working tree
+#                           on 2026-12-07; none of it is an input to the repo.
+#                           The fine-tune that matters reads brill_2500.pt
+#                           from Drive (train_bridge_llm_colab.ipynb), and
+#                           re-harvesting reproduces the local copies.
+#   data/brill_*_cache.json BrillClient HTTP caches. The default is
+#                           data/brill_autobid_cache.json
+#                           (distill_brill_llm.py:757).
+#
+# Same principle as data/brill_comp_responses.json above: a cache is not a
+# record. If one of these ever becomes the provenance for a document, negate
+# it explicitly, the way !system/brill_distilled_control.dsl does below.
+# tests/test_bridge_llm_brill.py harvests against a mock client, so the suite
+# does not need any of them on disk.
+data/brill_*.pt
+data/brill_*_cache.json
+
+# ---------------------------------------------------------------------------
 # Generated trace corpora -- written by scripts, not inputs.
 #
 #   data/traces/corpus_combined.jsonl    refresh_student.py concatenates

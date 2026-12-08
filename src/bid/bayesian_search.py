@@ -25,7 +25,7 @@ from bid import tensor_arena as ga
 from bid.belief_bidder import BeliefStateBidder
 from bid.belief_state import AuctionBeliefState
 from bid.dds import DDSolver
-from bid.decision_net import DecisionNet
+from bid.decision_net import DecisionNet, DecisionNetRule
 from bid.diff_dsl_net import AtomTrace, BidExplanation, DiffDSLNet
 from bid.epbot_adapter import EPBotAdapter, hand_satisfies_rkcb
 from bid.opp_policy_nn import OpponentPolicyNet, extract_recent_calls
@@ -125,12 +125,12 @@ class BayesianSingleDummyBidder:
                 if isinstance(dsl_or_net, TreeDSL)
                 else load_tree_dsl(dsl_or_net)
             )
-            head_dsl_path = os.path.join(repo_dir, "system", "brill_jps_diff.dsl")
-            self.decision_net = (
-                self.tree_dsl.fallback_net
-                if self.tree_dsl.fallback_net is not None
-                else load_decision_net_dsl(head_dsl_path)
-            )
+            if self.tree_dsl.fallback_net is not None:
+                self.decision_net = self.tree_dsl.fallback_net
+            else:
+                empty_net = DecisionNet(name=self.tree_dsl.name)
+                empty_net.add_rule(DecisionNetRule("FALLBACK_PASS", Call(CallType.PASS), []))
+                self.decision_net = empty_net
             self.diff_net = DiffDSLNet(self.decision_net, device=device)
         elif isinstance(dsl_or_net, DiffDSLNet):
             self.diff_net = dsl_or_net

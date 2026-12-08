@@ -31,7 +31,7 @@ from bid.sampling import PartialState
 from bid.scoring import Vulnerability
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_DSL = os.path.join(REPO, "system", "brill_jps_diff.dsl")
+DEFAULT_DSL = os.path.join(REPO, "system", "brill_jps_diff.tdsl")
 ENGINE = "bid"
 VERSION = "gapfix-2026-12"
 MODEL = "brill_jps_diff"
@@ -214,11 +214,15 @@ class SeatApiEngine:
 
     def __init__(self, dsl: str = DEFAULT_DSL, use_bayes: bool = False,
                  play_mode: str = "heuristic", play_samples: int = 12,
-                 play_seed: int = 2024):
+                 play_seed: int = 2024, lead_samples: Optional[int] = None):
         if play_mode not in ("heuristic", "hybrid"):
             raise ValueError("play_mode must be 'heuristic' or 'hybrid'")
         self.play_mode = play_mode
         self.play_samples = max(1, int(play_samples))
+        # The opening lead is one decision per board and has no feedback, so it
+        # can afford a much larger world count than a mid-hand card.
+        self.lead_samples = max(1, int(lead_samples if lead_samples
+                                        else play_samples))
         self.play_seed = int(play_seed)
         self.tree = None
         if str(dsl).lower().endswith(".tdsl"):
@@ -246,7 +250,7 @@ class SeatApiEngine:
                 to_play=seat, level=level, strain=strain, declarer=declarer,
                 doubled=doubled, vuln=vuln, calls=list(calls), dealer=dealer,
             )
-            result = hybrid_choose(ctx, num_worlds=self.play_samples,
+            result = hybrid_choose(ctx, num_worlds=self.lead_samples,
                                    seed=self.play_seed)
         except (KeyError, ValueError) as exc:
             sys.stderr.write("hybrid lead fallback: %s\n" % exc)

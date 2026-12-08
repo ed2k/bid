@@ -8,7 +8,7 @@ from bid.eval_vs_dds import build_deals
 from bid.models import Call, CallType, Card, Hand, Rank, Seat, Strain, Suit
 from bid.play_hybrid import (PlayContext, assign_seats, auction_log_likelihood,
                              choose_card, choose_lead, completed_tricks,
-                             hand_metrics, legal_cards_to_play,
+                             evaluate, hand_metrics, legal_cards_to_play,
                              play_log_likelihood, sample_worlds)
 from bid.seat_api import derive_play
 
@@ -203,6 +203,24 @@ class TestPlayLikelihood(unittest.TestCase):
 
         self.assertGreater(likelihood(without_jack), likelihood(with_jack))
 
+    def test_nt_honour_lead_prefers_length(self):
+        # K from KQ98642 is the normal notrump lead; K from KQ doubleton is a
+        # last resort.  Both hold the honour combination the lead implies, so
+        # only a length term separates them — and without one the sampler can
+        # keep the leader short in the suit he just led.
+        lead = [(Seat.WEST, card("HK"))]
+        long_hearts = make_hand([
+            "HK", "HQ", "H9", "H8", "H6", "H4", "H2",
+            "S2", "S3", "D2", "D3", "C2", "C3",
+        ])
+        short_hearts = make_hand([
+            "HK", "HQ", "S2", "S3", "S4", "S5", "S6",
+            "D2", "D3", "D4", "C2", "C3", "C4",
+        ])
+        long_l = play_log_likelihood(self._world(long_hearts), Strain.NT, lead)
+        short_l = play_log_likelihood(self._world(short_hearts), Strain.NT, lead)
+        self.assertGreater(long_l, short_l)
+
 
 class TestWorldSampling(unittest.TestCase):
     def setUp(self):
@@ -239,6 +257,36 @@ class TestWorldSampling(unittest.TestCase):
                           declarer=Seat.SOUTH)
         with self.assertRaises(ValueError):
             sample_worlds(ctx, num_worlds=1, seed=1)
+
+    def test_sample_worlds_respects_shown_voids(self):
+        w_card = self.hands[Seat.WEST][0]
+        led_suit = w_card.suit
+        n_card = self.hands[Seat.NORTH][0]
+        e_card = next(c for c in self.hands[Seat.EAST] if c.suit != led_suit)
+        s_card = self.hands[Seat.SOUTH][0]
+        played = [
+            (Seat.WEST, w_card),
+            (Seat.NORTH, n_card),
+            (Seat.EAST, e_card),
+            (Seat.SOUTH, s_card),
+        ]
+        ctx = PlayContext(
+            known_hands={
+                Seat.NORTH: self.hands[Seat.NORTH],
+                Seat.SOUTH: self.hands[Seat.SOUTH],
+            },
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            played=played,
+            trick=[],
+        )
+        worlds = sample_worlds(ctx, num_worlds=8, seed=77)
+        self.assertEqual(len(worlds), 8)
+        for world, _ in worlds:
+            unseen_east = [c for c in world[Seat.EAST] if c != e_card]
+            self.assertFalse(any(c.suit == led_suit for c in unseen_east))
 
 
 class TestDdsBackedPlay(unittest.TestCase):
@@ -367,6 +415,122 @@ class TestDdsBackedPlay(unittest.TestCase):
         self.assertAlmostEqual(res.per_card[card("SA")]["expected_score"], 0.0, places=6)
         self.assertAlmostEqual(res.per_card[card("S2")]["expected_score"], 0.0, places=6)
         self.assertEqual(res.card, card("S2"))
+
+    def test_evaluate_defensive_total_remaining_accounts_for_defensive_tricks(self):
+        # 8 tricks (32 cards) already played: defense won 5, declarer won 3.
+        # Only 5 tricks remain. On North's lead (defending 2HX), if DDS returns:
+        #   CQ: defense takes 3 of remaining 5 tricks (declarer gets 2 -> 5 total, -500)
+        #   D2: defense takes 1 of remaining 5 tricks (declarer gets 4 -> 7 total, -100)
+        # Before the fix, total_remaining used 13 - declarer_won = 10 instead of
+        # 13 - 8 = 5, inflating expected_declarer_tricks by +5 (to 10 and 12!).
+        rem_n = make_hand(["CQ", "C9", "D4", "D2", "S3"])
+        rem_e = make_hand(["HJ", "H4", "DJ", "D9", "C7"])
+        rem_s = make_hand(["CT", "C8", "C4", "C2", "DT"])
+        rem_w = make_hand(["HK", "H6", "DQ", "C3", "S4"])
+        # Build 32 distinct valid-shaped cards across 8 tricks (defense won 5, declarer won 3)
+        played = [
+            (Seat.NORTH, card("SA")), (Seat.EAST, card("S6")), (Seat.SOUTH, card("S9")), (Seat.WEST, card("S5")),
+            (Seat.NORTH, card("SK")), (Seat.EAST, card("S7")), (Seat.SOUTH, card("S8")), (Seat.WEST, card("ST")),
+            (Seat.NORTH, card("SQ")), (Seat.EAST, card("SJ")), (Seat.SOUTH, card("H7")), (Seat.WEST, card("S2")),
+            (Seat.NORTH, card("DK")), (Seat.EAST, card("D5")), (Seat.SOUTH, card("DA")), (Seat.WEST, card("D8")),
+            (Seat.SOUTH, card("CJ")), (Seat.WEST, card("CK")), (Seat.NORTH, card("CA")), (Seat.EAST, card("C6")),
+            # Declarer EW wins T6-T8:
+            (Seat.NORTH, card("H5")), (Seat.EAST, card("H2")), (Seat.SOUTH, card("H9")), (Seat.WEST, card("HT")),
+            (Seat.WEST, card("H8")), (Seat.NORTH, card("C5")), (Seat.EAST, card("HQ")), (Seat.SOUTH, card("H3")),
+            (Seat.EAST, card("D6")), (Seat.SOUTH, card("D7")), (Seat.WEST, card("HA")), (Seat.NORTH, card("D3")),
+        ]
+        self.assertEqual(len(played), 32)
+        world = {
+            Seat.NORTH: [c for s, c in played if s == Seat.NORTH] + rem_n,
+            Seat.EAST: [c for s, c in played if s == Seat.EAST] + rem_e,
+            Seat.SOUTH: [c for s, c in played if s == Seat.SOUTH] + rem_s,
+            Seat.WEST: [c for s, c in played if s == Seat.WEST] + rem_w,
+        }
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: list(world[Seat.NORTH]), Seat.EAST: list(world[Seat.EAST])},
+            to_play=Seat.NORTH,
+            level=2,
+            strain=Strain.HEARTS,
+            declarer=Seat.WEST,
+            doubled=1,
+            vuln=2,  # EW vulnerable
+            played=played,
+            trick=[],
+        )
+        # Stub DDSolver.solve_board_cards: on remaining 5 tricks, CQ wins 3 for defense, D2 wins 1.
+        mock_scores = [(3, 12, 3), (2, 2, 1)]  # dds_suit 3=Clubs Q=12 -> 3 def; 2=Diamonds 2 -> 1 def
+        with mock.patch.object(DDSolver, "solve_board_cards", return_value=mock_scores):
+            res = evaluate(ctx, [card("CQ"), card("D2")], [(world, 1.0)])
+        self.assertIsNotNone(res)
+        self.assertEqual(res.card, card("CQ"))
+        # 3 tricks won so far + (5 remaining - 3 def future) = 5.0 declarer tricks (down 3 = +800 for NS)
+        self.assertAlmostEqual(res.per_card[card("CQ")]["expected_declarer_tricks"], 5.0, places=6)
+        self.assertAlmostEqual(res.per_card[card("D2")]["expected_declarer_tricks"], 7.0, places=6)
+        self.assertAlmostEqual(res.per_card[card("CQ")]["make_probability"], 0.0, places=6)
+
+    def test_exact_endgame_enumeration_and_oversampled_ranking(self):
+        # 1. Exact endgame enumeration: 10 tricks played (8 unseen cards between E/W: C(8,4)=70 <= 512)
+        played = []
+        for idx in range(10):
+            played.append((Seat.NORTH, self.hands[Seat.NORTH][idx]))
+            played.append((Seat.EAST, self.hands[Seat.EAST][idx]))
+            played.append((Seat.SOUTH, self.hands[Seat.SOUTH][idx]))
+            played.append((Seat.WEST, self.hands[Seat.WEST][idx]))
+        calls = [
+            Call(CallType.PASS),
+            Call(CallType.BID, 1, Strain.SPADES),
+            Call(CallType.PASS),
+            Call(CallType.PASS),
+            Call(CallType.PASS),
+        ]
+        ctx_end = PlayContext(
+            known_hands={
+                Seat.NORTH: self.hands[Seat.NORTH],
+                Seat.SOUTH: self.hands[Seat.SOUTH],
+            },
+            to_play=Seat.NORTH,
+            level=1,
+            strain=Strain.SPADES,
+            declarer=Seat.EAST,
+            calls=calls,
+            dealer=Seat.NORTH,
+            played=played,
+            trick=[],
+        )
+        enum_worlds = sample_worlds(ctx_end, num_worlds=6, seed=11)
+        # All exact worlds (or capped up to max(target,48)) should be unique and complete
+        keys = {
+            tuple(sorted((int(c.suit), int(c.rank)) for c in w[Seat.EAST]))
+            for w, _ in enum_worlds
+        }
+        self.assertEqual(len(keys), len(enum_worlds))
+        self.assertGreater(len(enum_worlds), 6)
+
+        # 2. Auction-conditioned oversampling improves mean auction_log_likelihood vs 1x
+        ctx_open = PlayContext(
+            known_hands={Seat.WEST: self.hands[Seat.WEST]},
+            to_play=Seat.WEST,
+            level=1,
+            strain=Strain.SPADES,
+            declarer=Seat.NORTH,
+            calls=[
+                Call(CallType.BID, 1, Strain.SPADES),
+                Call(CallType.PASS),
+                Call(CallType.BID, 2, Strain.SPADES),
+                Call(CallType.PASS),
+                Call(CallType.BID, 4, Strain.SPADES),
+                Call(CallType.PASS),
+                Call(CallType.PASS),
+                Call(CallType.PASS),
+            ],
+            dealer=Seat.NORTH,
+        )
+        raw_worlds = sample_worlds(ctx_open, num_worlds=8, seed=19, oversample_mult=1)
+        over_worlds = sample_worlds(ctx_open, num_worlds=8, seed=19, oversample_mult=60)
+        self.assertEqual(len(over_worlds), 8)
+        raw_mean = sum(auction_log_likelihood(w, ctx_open.calls, Seat.NORTH) for w, _ in raw_worlds) / 8
+        over_mean = sum(auction_log_likelihood(w, ctx_open.calls, Seat.NORTH) for w, _ in over_worlds) / 8
+        self.assertGreaterEqual(over_mean, raw_mean)
 
 
 if __name__ == "__main__":

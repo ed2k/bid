@@ -410,7 +410,9 @@ class BridgeFeatures:
         opp1 = Seat((my_seat.value + 1) % 4)
         opp2 = Seat((my_seat.value + 3) % 4)
         opp_bids = bids_by_seat[opp1] + bids_by_seat[opp2]
-        features["opponents_bid"] = any(c.type == CallType.BID for c in opp_bids)
+        features["opponents_bid"] = any(
+            c.type in (CallType.BID, CallType.DOUBLE) for c in opp_bids
+        )
 
         # ---- auction routing identity -----------------------------------
         # `*_last_call` says what was said most recently. These say how the

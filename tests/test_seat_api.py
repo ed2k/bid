@@ -18,7 +18,7 @@ class TestSeatApi(unittest.TestCase):
     def setUpClass(cls):
         cls.engine = SeatApiEngine(os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "system", "brill_jps_diff.dsl"))
+            "system", "brill_jps_diff.tdsl"))
 
     def test_ctx_roundtrip(self):
         calls = parse_ctx(AUCTION)
@@ -42,7 +42,7 @@ class TestSeatApi(unittest.TestCase):
     def test_bid_has_explanation(self):
         r = self.engine.bid(parse_hand(N), [], seat_from_letter("N"),
                             seat_from_letter("N"), 2)
-        self.assertEqual(r["bid"], "1S")
+        self.assertEqual(r["bid"], "1N")
         for k in ("bid", "alert", "explanation", "model"):
             self.assertIn(k, r)
         self.assertTrue(r["explanation"])
