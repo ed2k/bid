@@ -459,6 +459,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Duplicate IMP evaluation for BridgeLLM")
     ap.add_argument("--candidate", choices=("llm", "belief-tdsl"), default="llm")
     ap.add_argument("--ckpt", default=None, help="Path to trained BridgeLLM checkpoint")
+    ap.add_argument(
+        "--fallback-bidder",
+        choices=("none", "llm", "llm-hybrid", "bayes"),
+        default="none",
+        help="Optional fallback bidder when --candidate belief-tdsl has no matching TDSL rule",
+    )
     ap.add_argument("--boards", type=int, default=32)
     ap.add_argument("--seed", type=int, default=777)
     ap.add_argument("--tdsl", default=os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl"))
@@ -466,6 +472,12 @@ def main() -> int:
     ap.add_argument("--brill-cache", default=os.path.join(REPO_ROOT, "data", "brill_full_match_cache.json"))
     ap.add_argument("--delay", type=float, default=0.05)
     ap.add_argument("--mode", choices=("neural", "hybrid", "both"), default="both")
+    ap.add_argument(
+        "--play-agent",
+        choices=("auto", "hybrid", "llm-hybrid", "heuristic"),
+        default="auto",
+        help="Card player for --candidate belief-tdsl (auto follows --mode)",
+    )
     ap.add_argument("--baseline-play", choices=("heuristic", "hybrid"), default="heuristic")
     ap.add_argument("--hybrid-worlds", type=int, default=6)
     ap.add_argument("--base-worlds", type=int, default=None,
@@ -502,12 +514,55 @@ def main() -> int:
 
     try:
         if args.candidate == "belief-tdsl":
-            cand_bidder = BeliefStateBidder(args.tdsl)
-            cand_player = (
-                HybridPlayPlayer(num_worlds=args.hybrid_worlds)
-                if args.mode in ("hybrid", "both")
-                else HeuristicPlayPlayer()
-            )
+            neural_agent_shared: Optional[BridgeLLMAgent] = None
+            llm_hybrid_shared: Optional[BridgeLLMHybridAgent] = None
+
+            def _get_neural() -> BridgeLLMAgent:
+                nonlocal neural_agent_shared
+                if neural_agent_shared is None:
+                    if not args.ckpt:
+                        raise ValueError("--ckpt is required for llm/llm-hybrid fallback or --play-agent llm-hybrid")
+                    neural_agent_shared = BridgeLLMAgent.from_checkpoint(args.ckpt, device=dev)
+                return neural_agent_shared
+
+            def _get_llm_hybrid() -> BridgeLLMHybridAgent:
+                nonlocal llm_hybrid_shared
+                if llm_hybrid_shared is None:
+                    llm_hybrid_shared = BridgeLLMHybridAgent(
+                        neural=_get_neural(),
+                        num_worlds=args.hybrid_worlds,
+                        oversample_mult=args.oversample_mult,
+                        belief_beta=args.belief_beta,
+                        prior_weight=args.prior_weight,
+                        entropy_threshold=args.entropy_threshold,
+                    )
+                return llm_hybrid_shared
+
+            fb_bidder: Optional[Any] = None
+            if args.fallback_bidder == "llm":
+                fb_bidder = _get_neural()
+            elif args.fallback_bidder == "llm-hybrid":
+                fb_bidder = _get_llm_hybrid()
+            elif args.fallback_bidder == "bayes":
+                from bid.bayesian_search import BayesianSingleDummyBidder
+                fb_bidder = BayesianSingleDummyBidder(
+                    args.tdsl, num_worlds=max(8, args.hybrid_worlds), pool_size=80
+                )
+            cand_bidder = BeliefStateBidder(args.tdsl, fallback_bidder=fb_bidder)
+
+            play_choice = args.play_agent
+            if play_choice == "auto":
+                play_choice = "hybrid" if args.mode in ("hybrid", "both") else "heuristic"
+            if play_choice == "llm-hybrid":
+                cand_player: Any = _get_llm_hybrid()
+                p_tag = "llm-hybrid"
+            elif play_choice == "hybrid":
+                cand_player = HybridPlayPlayer(num_worlds=args.hybrid_worlds)
+                p_tag = "hybrid"
+            else:
+                cand_player = HeuristicPlayPlayer()
+                p_tag = "heuristic"
+
             res = evaluate_duplicate_match(
                 deals=deals,
                 cand_bidder=cand_bidder,
@@ -516,9 +571,9 @@ def main() -> int:
                 base_player=base_player,
                 verbose_boards=args.verbose_boards,
             )
-            p_tag = "hybrid" if isinstance(cand_player, HybridPlayPlayer) else "heuristic"
+            fb_tag = f"+fb:{args.fallback_bidder}(n={cand_bidder.fallback_bid_count})" if fb_bidder is not None else ""
             print(
-                f"[belief-tdsl+{p_tag} vs {base_label}] "
+                f"[belief-tdsl{fb_tag}+{p_tag} vs {base_label}] "
                 f"boards={res['boards']} | mean_imp={res['mean_imp']:+.2f} "
                 f"(tot={res['total_imp']:+d}, W/L/T={res['wins']}/{res['losses']}/{res['ties']}) | "
                 f"dd_bid_imp={res['mean_dd_bid_imp']:+.2f} | "

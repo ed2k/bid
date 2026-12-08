@@ -879,14 +879,29 @@ NODE root:
             ON PASS:
               RULE S1_J3C_RKCB: PRIORITY 80 IF hcp >= 16, controls >= 4 -> 4NT
               RULE S1_J3C_4S: PRIORITY 10 IF TRUE -> 4S
+              ON 4S:
+                ON PASS:
+                  RULE S1_J3C_4S_RKCB: PRIORITY 82 IF hcp >= 16, controls >= 5 -> 4NT
+                  RULE S1_J3C_4S_PASS: PRIORITY 10 IF TRUE -> PASS
+                  ON 4NT: GOTO rkcb_spades
           ON 3D:
             ON PASS:
               RULE S1_J3D_RKCB: PRIORITY 80 IF hcp >= 16, controls >= 4 -> 4NT
               RULE S1_J3D_4S: PRIORITY 10 IF TRUE -> 4S
+              ON 4S:
+                ON PASS:
+                  RULE S1_J3D_4S_RKCB: PRIORITY 82 IF hcp >= 16, controls >= 5 -> 4NT
+                  RULE S1_J3D_4S_PASS: PRIORITY 10 IF TRUE -> PASS
+                  ON 4NT: GOTO rkcb_spades
           ON 3H:
             ON PASS:
               RULE S1_J3H_RKCB: PRIORITY 80 IF hcp >= 16, controls >= 4 -> 4NT
               RULE S1_J3H_4S: PRIORITY 10 IF TRUE -> 4S
+              ON 4S:
+                ON PASS:
+                  RULE S1_J3H_4S_RKCB: PRIORITY 82 IF hcp >= 16, controls >= 5 -> 4NT
+                  RULE S1_J3H_4S_PASS: PRIORITY 10 IF TRUE -> PASS
+                  ON 4NT: GOTO rkcb_spades
           ON 3S:
             ON PASS:
               RULE S1_J3S_RKCB: PRIORITY 80 IF hcp >= 14, controls >= 4 -> 4NT

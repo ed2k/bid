@@ -126,6 +126,7 @@ class BeliefStateBidder:
         device: str = "cpu",
         rule_flags: Optional[Dict[str, bool]] = None,
         name: str = "belief_state_bidder",
+        fallback_bidder: Optional[Any] = None,
     ):
         path_or_net = dsl_or_net or _default_dsl_path()
         self.tree_dsl: Optional[TreeDSL] = None
@@ -160,6 +161,8 @@ class BeliefStateBidder:
         self.rule_flags: Dict[str, bool] = dict(self.DEFAULT_RULE_FLAGS)
         if rule_flags:
             self.rule_flags.update(rule_flags)
+        self.fallback_bidder: Optional[Any] = fallback_bidder
+        self.fallback_bid_count: int = 0
         self.last_explanation: Optional[BeliefBidExplanation] = None
 
     @staticmethod
@@ -752,6 +755,36 @@ class BeliefStateBidder:
         )
         return res[0] if res is not None else safe_base
 
+    def _call_fallback_bidder(
+        self,
+        hand: Hand,
+        hist_list: List[Call],
+        my_seat: Seat,
+        dealer: Seat,
+        vuln: int,
+        last_bid: Optional[Call],
+        x_ok: bool,
+        xx_ok: bool,
+    ) -> Optional[Call]:
+        if self.fallback_bidder is None:
+            return None
+        fb = self.fallback_bidder
+        fb_call: Optional[Call] = None
+        if hasattr(fb, "best_call"):
+            fb_call = fb.best_call(hand, hist_list, my_seat, dealer, vuln)
+        elif hasattr(fb, "best_action"):
+            fb_call = fb.best_action(hand, hist_list, my_seat, dealer, vuln)
+        elif hasattr(fb, "actions"):
+            cands = fb.actions(hand, hist_list, my_seat, dealer, vuln)
+            if cands:
+                fb_call = cands[0]
+        elif hasattr(fb, "choose_call"):
+            res = fb.choose_call(hand, hist_list, my_seat, dealer, vuln)
+            fb_call = res[0] if isinstance(res, tuple) else res
+        if fb_call is None or not self._is_legal(fb_call, last_bid, x_ok, xx_ok):
+            return Call(CallType.PASS)
+        return fb_call
+
     def choose_call(
         self,
         hand: Hand,
@@ -772,14 +805,33 @@ class BeliefStateBidder:
             if self.tree_dsl is not None
             else self.diff_net.explain_hand(hand, hist_list, my_seat, dealer, vuln)
         )
-        base_call = parse_call(base_exp.call_str)
+        tdsl_unmatched = (self.tree_dsl is not None and bool(base_exp.is_fallback))
+        used_hybrid_fallback = False
+        if tdsl_unmatched and self.fallback_bidder is not None:
+            fb_call = self._call_fallback_bidder(
+                hand, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok
+            )
+            if fb_call is not None:
+                base_call = fb_call
+                rule_id_for_guards = "HYB_FALLBACK"
+                rule_pri_for_guards = 10.0
+                used_hybrid_fallback = True
+            else:
+                base_call = parse_call(base_exp.call_str)
+                rule_id_for_guards = base_exp.rule_id
+                rule_pri_for_guards = float(getattr(base_exp, "priority", 100.0))
+        else:
+            base_call = parse_call(base_exp.call_str)
+            rule_id_for_guards = base_exp.rule_id
+            rule_pri_for_guards = float(getattr(base_exp, "priority", 100.0))
+
         if not self._is_legal(base_call, last_bid, x_ok, xx_ok):
             base_call = Call(CallType.PASS)
 
         res = self._apply_belief_rules(
             hand, hand_feats, state, view, hist_list, my_seat, dealer, vuln, last_bid, x_ok, xx_ok, base_call,
-            base_rule_id=base_exp.rule_id,
-            base_priority=float(getattr(base_exp, "priority", 100.0)),
+            base_rule_id=rule_id_for_guards,
+            base_priority=rule_pri_for_guards,
         )
         if res is not None:
             c, rid, rsn = res
@@ -787,7 +839,24 @@ class BeliefStateBidder:
             self.last_explanation = exp
             return c, exp
 
-        # Fallback to base DiffDSLNet decision
+        if used_hybrid_fallback:
+            self.fallback_bid_count += 1
+            exp = BeliefBidExplanation(
+                call=base_call,
+                call_str=str(base_call),
+                source="hybrid_fallback",
+                rule_id="HYB_FALLBACK",
+                reason=(
+                    f"No matching TDSL rule; delegated to "
+                    f"{type(self.fallback_bidder).__name__}."
+                ),
+                belief_state=state,
+                fallback_explanation=base_exp,
+            )
+            self.last_explanation = exp
+            return base_call, exp
+
+        # Fallback to base TreeDSL/DiffDSLNet decision (including explicit PASS rules)
         exp = BeliefBidExplanation(
             call=base_call,
             call_str=str(base_call),

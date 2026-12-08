@@ -728,6 +728,7 @@ class BatchedAuctionEnv:
 
         # Per-side trackers (side 0 = NS, side 1 = EW)
         self.side_bid_count = torch.zeros((B, 2), dtype=torch.long, device=dev)
+        self.side_double_count = torch.zeros((B, 2), dtype=torch.long, device=dev)
         self.side_first_call = torch.full((B, 2), -1, dtype=torch.long, device=dev)
         self.side_first_bid = torch.full((B, 2), -1, dtype=torch.long, device=dev)
         self.side_first_bid_level = torch.zeros((B, 2), dtype=torch.long, device=dev)
@@ -827,9 +828,11 @@ class BatchedAuctionEnv:
 
         # Opponent features
         opp_b_cnt = self.side_bid_count[b_idx, opp_side]
+        opp_x_cnt = self.side_double_count[b_idx, opp_side]
         my_b_cnt = self.side_bid_count[b_idx, my_side]
         opps_bid = opp_b_cnt > 0
-        X[:, FEAT_TO_COL["opponents_bid"]] = opps_bid.to(torch.float32)
+        opps_acted = (opp_b_cnt + opp_x_cnt) > 0
+        X[:, FEAT_TO_COL["opponents_bid"]] = opps_acted.to(torch.float32)
         X[:, FEAT_TO_COL["opp_first_call"]] = self.side_first_call[b_idx, opp_side].to(torch.float32)
 
         opp_last = self.side_last_bid[b_idx, opp_side]
@@ -928,7 +931,7 @@ class BatchedAuctionEnv:
         last_bid_side = self.last_bid_seat % 2
         is_bal = (self.passes_since_last_bid == 2) & (self.last_bid_seat >= 0) & (last_bid_side == opp_side)
         X[:, FEAT_TO_COL["is_balancing"]] = is_bal.to(torch.float32)
-        X[:, FEAT_TO_COL["is_competitive"]] = (opps_bid & (~is_open)).to(torch.float32)
+        X[:, FEAT_TO_COL["is_competitive"]] = (opps_acted & (~is_open)).to(torch.float32)
 
         # ---- Program 1: Sequence-Exact Convention & Slam State Machine ----
         partner_is_opener = self.first_bid_seat == partner_seat
@@ -1257,6 +1260,9 @@ class BatchedAuctionEnv:
         #   opp_first and (opp_first.level >= 3 or (opp_first.level == 2 and opp_first.strain != NT and len(history) <= 4))
         # We compute `opp_preempted` dynamically or store whether opp_first was a 2-level suit bid.
         self.side_bid_count[b_idx, side] = torch.where(is_bid, prev_side_bids + 1, prev_side_bids)
+        self.side_double_count[b_idx, side] = torch.where(
+            is_x, self.side_double_count[b_idx, side] + 1, self.side_double_count[b_idx, side]
+        )
         self.side_last_bid[b_idx, side] = torch.where(is_bid, c, self.side_last_bid[b_idx, side])
 
         self.seat_bid_count[b_idx, seat] = torch.where(

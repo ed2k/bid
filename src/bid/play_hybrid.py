@@ -1302,9 +1302,37 @@ def evaluate(ctx: PlayContext,
         return None
 
     tie_sign = 1.0 if actor_is_declarer else -1.0
+    best_score = max(v["expected_score"] for v in evaluated.values())
+    best_goal = max(
+        v["make_probability"] if actor_is_declarer else 1.0 - v["make_probability"]
+        for v in evaluated.values()
+    )
+    best_actor_tricks = max(
+        v["expected_declarer_tricks"]
+        if actor_is_declarer
+        else 13.0 - v["expected_declarer_tricks"]
+        for v in evaluated.values()
+    )
+    for values in evaluated.values():
+        goal_prob = (
+            values["make_probability"]
+            if actor_is_declarer
+            else 1.0 - values["make_probability"]
+        )
+        actor_tricks = (
+            values["expected_declarer_tricks"]
+            if actor_is_declarer
+            else 13.0 - values["expected_declarer_tricks"]
+        )
+        score_comp = math.exp(-max(0.0, best_score - values["expected_score"]) / 200.0)
+        goal_comp = math.exp(-max(0.0, best_goal - goal_prob) * 3.0)
+        trick_comp = math.exp(-max(0.0, best_actor_tricks - actor_tricks) * 1.1)
+        values["composite_utility"] = 0.65 * score_comp + 0.25 * goal_comp + 0.10 * trick_comp
+
     best = max(
         evaluated.items(),
         key=lambda item: (
+            item[1]["composite_utility"],
             item[1]["expected_score"],
             tie_sign * item[1]["make_probability"],
             tie_sign * item[1]["expected_declarer_tricks"],

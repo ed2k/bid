@@ -811,6 +811,66 @@ class TestBeliefStateEngine(unittest.TestCase):
         self.assertEqual(str(c_5s), "5S")
         self.assertEqual(exp_5s.rule_id, "BS_SLAM_VETO")
 
+    def test_tdsl_hybrid_fallback_only_on_unmatched_nodes(self):
+        tdsl_path = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
+
+        class _StubFallback:
+            def __init__(self, ret_call):
+                self.ret_call = ret_call
+                self.calls = 0
+
+            def best_action(self, hand, history, my_seat, dealer, vuln):
+                self.calls += 1
+                return self.ret_call
+
+        # 1. Explicit TDSL -> PASS rule (is_fallback=False, e.g. 1S - 4 HCP -> S1_PASS) must NOT call fallback_bidder
+        stub1 = _StubFallback(parse_call("2S"))
+        b1 = BeliefStateBidder(tdsl_path, fallback_bidder=stub1)
+        flat_hand = Hand.from_string("S84 H973 DQT64 C9532")
+        c1, e1 = b1.choose_call(flat_hand, _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
+        self.assertEqual(str(c1), "PASS")
+        self.assertEqual(e1.source, "dsl_fallback")
+        self.assertEqual(stub1.calls, 0)
+
+        # 2. Unmatched TDSL node (is_fallback=True, non-forcing) DOES call fallback_bidder
+        fake_fb = BidExplanation(call_idx=0, call_str="PASS", rule_idx=None, rule_id="FALLBACK_PASS", priority=0.0)
+        with patch.object(b1.tree_dsl, "explain_hand", return_value=fake_fb):
+            c2, e2 = b1.choose_call(
+                Hand.from_string("SAQJ84 HK72 D94 C832"),
+                _calls("1D", "1H", "2D", "PASS"),
+                Seat.NORTH,
+                Seat.NORTH,
+            )
+        self.assertEqual(str(c2), "2S")
+        self.assertEqual(e2.source, "hybrid_fallback")
+        self.assertEqual(e2.rule_id, "HYB_FALLBACK")
+        self.assertEqual(stub1.calls, 1)
+        self.assertEqual(b1.fallback_bid_count, 1)
+
+        # 3. Illegal fallback call (e.g. 1C after 2H) is clamped safely to PASS
+        stub_illegal = _StubFallback(parse_call("1C"))
+        b2 = BeliefStateBidder(tdsl_path, fallback_bidder=stub_illegal)
+        with patch.object(b2.tree_dsl, "explain_hand", return_value=fake_fb):
+            c3, e3 = b2.choose_call(
+                flat_hand, _calls("2H", "PASS", "PASS"), Seat.WEST, Seat.NORTH
+            )
+        self.assertEqual(str(c3), "PASS")
+        self.assertEqual(e3.source, "hybrid_fallback")
+        self.assertEqual(stub_illegal.calls, 1)
+
+        # 4. Belief guards (e.g. BS_TKO_STRONG_1NT_REBID) inspect and override fallback proposal (1S -> 1NT)
+        stub_1s = _StubFallback(parse_call("1S"))
+        b3 = BeliefStateBidder(tdsl_path, fallback_bidder=stub_1s)
+        south_20 = Hand.from_string("SA965 HA97 DKQ9 CAK7")
+        with patch.object(b3.tree_dsl, "explain_hand", return_value=fake_fb):
+            c4, e4 = b3.choose_call(
+                south_20, _calls("PASS", "1C", "X", "PASS", "1H", "PASS"), Seat.SOUTH, Seat.NORTH
+            )
+        self.assertEqual(str(c4), "1NT")
+        self.assertEqual(e4.source, "belief_rule")
+        self.assertEqual(e4.rule_id, "BS_TKO_STRONG_1NT_REBID")
+        self.assertEqual(stub_1s.calls, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

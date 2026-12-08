@@ -214,11 +214,13 @@ class SeatApiEngine:
 
     def __init__(self, dsl: str = DEFAULT_DSL, use_bayes: bool = False,
                  play_mode: str = "heuristic", play_samples: int = 12,
-                 play_seed: int = 2024, lead_samples: Optional[int] = None):
+                 play_seed: int = 2024, lead_samples: Optional[int] = None,
+                 fallback_bidder: Optional[Any] = None):
         if play_mode not in ("heuristic", "hybrid"):
             raise ValueError("play_mode must be 'heuristic' or 'hybrid'")
         self.play_mode = play_mode
         self.play_samples = max(1, int(play_samples))
+        self.fallback_bidder = fallback_bidder
         # The opening lead is one decision per board and has no feedback, so it
         # can afford a much larger world count than a mid-hand card.
         self.lead_samples = max(1, int(lead_samples if lead_samples
@@ -288,12 +290,45 @@ class SeatApiEngine:
 
     def bid(self, hand: Any, calls: Sequence[Call], seat: Seat,
             dealer: Seat, vuln: int) -> Dict[str, Any]:
-        if self.use_bayes:
-            result = self.bayes.bid_with_explanation(hand, list(calls), seat,
-                                                      dealer, vuln)
-        elif self.tree is not None:
+        if self.tree is not None:
             from bid.bid_result import BidResultWithExplanation
-            call, exp = self.tree.choose_call(hand, list(calls), seat, dealer, vuln)
+            from bid.models import auction_legality_flags, is_call_legal
+            hist_list = list(calls)
+            call, exp = self.tree.choose_call(hand, hist_list, seat, dealer, vuln)
+            if exp.source == "tree_default_pass":
+                if self.fallback_bidder is not None:
+                    fb = self.fallback_bidder
+                    fb_call: Optional[Call] = None
+                    if hasattr(fb, "best_call"):
+                        fb_call = fb.best_call(hand, hist_list, seat, dealer, vuln)
+                    elif hasattr(fb, "best_action"):
+                        fb_call = fb.best_action(hand, hist_list, seat, dealer, vuln)
+                    elif hasattr(fb, "actions"):
+                        cands = fb.actions(hand, hist_list, seat, dealer, vuln)
+                        fb_call = cands[0] if cands else None
+                    elif hasattr(fb, "choose_call"):
+                        res = fb.choose_call(hand, hist_list, seat, dealer, vuln)
+                        fb_call = res[0] if isinstance(res, tuple) else res
+                    last_bid, x_ok, xx_ok = auction_legality_flags(hist_list, seat, dealer)
+                    if fb_call is None or not is_call_legal(fb_call, last_bid, x_ok, xx_ok):
+                        fb_call = Call(CallType.PASS)
+                    return {
+                        "bid": to_ctx([fb_call]),
+                        "alert": False,
+                        "explanation": f"HYB_FALLBACK ({type(fb).__name__})",
+                        "model": MODEL,
+                        "candidates": [{"bid": to_ctx([fb_call]), "score": 1.0}],
+                    }
+                if self.use_bayes:
+                    result = self.bayes.bid_with_explanation(hand, hist_list, seat, dealer, vuln)
+                    fb_call = parse_call(result.bid)
+                    return {
+                        "bid": to_ctx([fb_call]),
+                        "alert": False,
+                        "explanation": str(result.means)[:300],
+                        "model": MODEL,
+                        "candidates": [{"bid": to_ctx([fb_call]), "score": 1.0}],
+                    }
             result = BidResultWithExplanation.from_tree_explanation(exp)
             return {
                 "bid": to_ctx([call]),
@@ -302,6 +337,9 @@ class SeatApiEngine:
                 "model": MODEL,
                 "candidates": [{"bid": to_ctx([call]), "score": 1.0}],
             }
+        elif self.use_bayes:
+            result = self.bayes.bid_with_explanation(hand, list(calls), seat,
+                                                      dealer, vuln)
         else:
             result = self.diff.bid_with_explanation(hand, list(calls), seat,
                                                      dealer, vuln)

@@ -628,7 +628,7 @@ class BridgeFeatures:
         # ---- Program 1: Sequence-Exact Convention & Slam State Machine ----
         partner_is_opener = (first_bid_seat == my_seat.partner)
         i_am_opener = (first_bid_seat == my_seat)
-        opps_bid = bool(features["opponents_bid"])
+        opps_bid = int(features.get("opp_bid_count", 0)) > 0
 
         p_first_str = features["partner_first_call"]
         p_last_str = features["partner_last_call"]
