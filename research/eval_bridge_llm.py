@@ -56,10 +56,19 @@ class HeuristicPlayPlayer:
 class HybridPlayPlayer:
     """Likelihood-weighted PIMC + DDS card player (``bid.play_hybrid``)."""
 
-    def __init__(self, num_worlds: int = 6, seed: int = 2024, use_suitc: bool = False):
+    def __init__(
+        self,
+        num_worlds: int = 6,
+        seed: int = 2024,
+        use_suitc: bool = False,
+        use_quirk: bool = False,
+        adaptive_worlds: bool = False,
+    ):
         self.num_worlds = int(num_worlds)
         self.seed = int(seed)
         self.use_suitc = bool(use_suitc)
+        self.use_quirk = bool(use_quirk)
+        self.adaptive_worlds = bool(adaptive_worlds)
 
     def choose_card(
         self,
@@ -128,6 +137,8 @@ class HybridPlayPlayer:
                 num_worlds=self.num_worlds,
                 seed=self.seed + len(played_list) * 19,
                 use_suitc=self.use_suitc,
+                use_quirk=self.use_quirk,
+                adaptive_worlds=self.adaptive_worlds,
             )
             if res is not None and res.card in legal:
                 return res.card, {"source": "hybrid_pimc"}
@@ -532,6 +543,10 @@ def main() -> int:
     ap.add_argument("--hybrid-worlds", type=int, default=6)
     ap.add_argument("--use-suitc", action="store_true",
                     help="Enable SuitC single-dummy suit-combination advisor for declarer leads in HybridPlayPlayer")
+    ap.add_argument("--use-quirk", action="store_true",
+                    help="Enable QUIRK Pareto-front lookahead on declarer leads in HybridPlayPlayer")
+    ap.add_argument("--adaptive-worlds", action="store_true",
+                    help="Scale PIMC worlds to >=24 on early tricks of 3NT/slam contracts for count rectification")
     ap.add_argument("--base-worlds", type=int, default=None,
                     help="PIMC worlds for baseline hybrid player (defaults to --hybrid-worlds)")
     ap.add_argument("--oversample-mult", type=int, default=1)
@@ -610,9 +625,19 @@ def main() -> int:
                 p_tag = "llm-hybrid"
             elif play_choice == "hybrid":
                 cand_player = HybridPlayPlayer(
-                    num_worlds=args.hybrid_worlds, use_suitc=args.use_suitc
+                    num_worlds=args.hybrid_worlds,
+                    use_suitc=args.use_suitc,
+                    use_quirk=args.use_quirk,
+                    adaptive_worlds=args.adaptive_worlds,
                 )
-                p_tag = "hybrid+suitc" if args.use_suitc else "hybrid"
+                tags = ["hybrid"]
+                if args.use_quirk:
+                    tags.append("quirk")
+                if args.adaptive_worlds:
+                    tags.append("adapt")
+                if args.use_suitc:
+                    tags.append("suitc")
+                p_tag = "+".join(tags)
             else:
                 cand_player = HeuristicPlayPlayer()
                 p_tag = "heuristic"

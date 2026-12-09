@@ -17,7 +17,7 @@ Constraints honored (sds.md WorldSampler v1):
 
 import random
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from bid.models import Seat, Strain, Suit, Rank, Card, Hand
 from bid.dds import DDSolver
@@ -475,6 +475,7 @@ class SearchConfig:
     target: int = 10
     front_cap: int = 64
     prune_sequences: bool = True
+    max_leaf_solves: Optional[int] = None
 
 
 @dataclass
@@ -605,6 +606,12 @@ class PlaySearcher:
             return Front([self._leaf(st, worlds)])
         if m_remaining is not None and m_remaining <= 0 and not st["trick"]:
             return Front([self._leaf(st, worlds)])
+        if (
+            self.cfg.max_leaf_solves is not None
+            and not st["trick"]
+            and self.leaf_solves >= self.cfg.max_leaf_solves
+        ):
+            return Front([self._leaf(st, worlds)], cap=self.cfg.front_cap)
 
         if st["to_play"] in st["max_side"]:
             moves = self._moves_for_hand(st["max_hands"][st["to_play"]], st["trick"])
@@ -648,7 +655,13 @@ class PlaySearcher:
 
     # ---------- public entries ----------
 
-    def _solve(self, pos: PlayPosition, worlds, M: Optional[int] = None) -> SearchResult:
+    def _solve(
+        self,
+        pos: PlayPosition,
+        worlds,
+        M: Optional[int] = None,
+        candidate_moves: Optional[Sequence[Any]] = None,
+    ) -> SearchResult:
         assert pos.to_play in pos.max_side, "root must be a declarer-side seat"
         worlds = [dict(w) for w in worlds]
         for w in worlds:
@@ -656,8 +669,13 @@ class PlaySearcher:
                 w[s] = list(pos.hands[s])
         st = self._make_root_state(pos)
         self.leaf_solves = 0
-        # At the root, evaluate every legal move so per_move has an entry for each card
+        # At the root, evaluate legal moves (optionally filtered to candidate_moves)
         moves = legal_cards(st["max_hands"][pos.to_play], st["trick"])
+        if candidate_moves:
+            cand_keys = {_key(c) for c in candidate_moves}
+            filtered = [c for c in moves if _key(c) in cand_keys]
+            if filtered:
+                moves = filtered
         next_m = None if M is None else M - 1
         per_move = {}
         for c in moves:
@@ -669,7 +687,13 @@ class PlaySearcher:
                             num_worlds=len(worlds),
                             num_leaf_solves=self.leaf_solves)
 
-    def _solve_exact(self, pos: PlayPosition, worlds, M: Optional[int] = None) -> SearchResult:
+    def _solve_exact(
+        self,
+        pos: PlayPosition,
+        worlds,
+        M: Optional[int] = None,
+        candidate_moves: Optional[Sequence[Any]] = None,
+    ) -> SearchResult:
         """
         Exact committed-strategy search using SuitC's Pareto-front (`QUIRK`)
         propagation: Max commits one card across all valid worlds at every
@@ -677,15 +701,21 @@ class PlaySearcher:
         world. Leaves evaluate only at empty-trick boundaries, where this dds3
         build's solver is verified exact.
         """
-        return self._solve(pos, worlds, M=M)
+        return self._solve(pos, worlds, M=M, candidate_moves=candidate_moves)
 
     def solve_pimc(self, pos: PlayPosition, worlds) -> SearchResult:
         """Alias kept for API stability; runs the exact search above."""
         return self._solve_exact(pos, worlds)
 
-    def solve_amu(self, pos: PlayPosition, worlds, M: int = None) -> SearchResult:
+    def solve_amu(
+        self,
+        pos: PlayPosition,
+        worlds,
+        M: int = None,
+        candidate_moves: Optional[Sequence[Any]] = None,
+    ) -> SearchResult:
         """Run alpha-mu Pareto-front play search with optional Max depth limit `M`."""
-        return self._solve_exact(pos, worlds, M=M)
+        return self._solve_exact(pos, worlds, M=M, candidate_moves=candidate_moves)
 
 
 def sample_worlds_two_hands(deal, declarer: Seat, num_worlds: int, seed: int = 0):

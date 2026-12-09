@@ -31,7 +31,7 @@ from bid.belief_state import AuctionBeliefState
 from bid.dds import DDSolver
 from bid.models import Call, CallType, Card, Rank, Seat, Strain, Suit
 from bid.scoring import Vulnerability, calculate_contract_score
-from bid.sds import trick_winner
+from bid.sds import PlayPosition, PlaySearcher, SearchConfig, trick_winner
 from bid.suitc import SuitCSolver
 
 __all__ = [
@@ -1402,10 +1402,116 @@ def _apply_suitc_tiebreak(
     return best_card
 
 
+def _is_master_in_suit(card: Card, played_set: Set[Card]) -> bool:
+    """Return True if ``card`` is the highest unplayed rank in its suit."""
+    return all(
+        Card(card.suit, Rank(r)) in played_set
+        for r in range(int(card.rank.value) + 1, 15)
+    )
+
+
+def _apply_quirk_lookahead(
+    ctx: PlayContext,
+    evaluated: Dict[Card, Dict[str, float]],
+    worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
+    best_card: Card,
+    *,
+    quirk_depth: int = 2,
+    quirk_worlds: int = 8,
+    quirk_top_k: int = 5,
+    max_leaf_solves: int = 256,
+) -> Card:
+    """Run committed-strategy ``QUIRK`` lookahead on declarer leads to prevent strategy fusion."""
+    dummy_seat = ctx.declarer.partner
+    if (
+        ctx.trick
+        or ctx.to_play not in (ctx.declarer, dummy_seat)
+        or ctx.declarer not in ctx.known_hands
+        or dummy_seat not in ctx.known_hands
+        or len(evaluated) < 2
+        or len(worlds) < 2
+    ):
+        return best_card
+
+    best_trks = evaluated[best_card]["expected_declarer_tricks"]
+    ranked = sorted(
+        evaluated.items(),
+        key=lambda kv: (kv[1]["composite_utility"], kv[1]["expected_declarer_tricks"]),
+        reverse=True,
+    )
+    cand_list: List[Card] = [
+        c for c, st in ranked
+        if (best_trks - st["expected_declarer_tricks"]) <= 0.65
+    ][:quirk_top_k]
+    if best_card not in cand_list:
+        cand_list.insert(0, best_card)
+    # Keep at least one low spot card within 1.0 trick so count-rectification ducks are explored
+    if all(int(c.rank.value) > 7 for c in cand_list):
+        low_cands = [
+            c for c, st in ranked
+            if int(c.rank.value) <= 7 and (best_trks - st["expected_declarer_tricks"]) <= 1.0
+        ]
+        if low_cands:
+            cand_list.append(low_cands[-1])
+    if len(cand_list) < 2:
+        return best_card
+
+    played_by_seat = _played_by_seat(ctx.played)
+    top_worlds = sorted(worlds, key=lambda item: item[1], reverse=True)[:quirk_worlds]
+    rem_worlds = [_world_remaining(w, played_by_seat) for w, _ in top_worlds]
+    if not rem_worlds or not rem_worlds[0].get(ctx.to_play):
+        return best_card
+
+    past = (
+        ctx.past_declarer_tricks
+        if ctx.past_declarer_tricks is not None
+        else completed_tricks(ctx.played, ctx.strain, ctx.declarer)
+    )
+    total_completed = len(ctx.played) // 4
+    needed = ctx.level + 6
+    try:
+        pos = PlayPosition(
+            hands=rem_worlds[0],
+            trump=ctx.strain,
+            declarer=ctx.declarer,
+            to_play=ctx.to_play,
+            leader=ctx.to_play,
+            trick=[],
+            tricks_max=past,
+            tricks_min=max(0, total_completed - past),
+        )
+        searcher = PlaySearcher(
+            SearchConfig(
+                target=needed,
+                front_cap=24,
+                prune_sequences=True,
+                max_leaf_solves=max_leaf_solves,
+            )
+        )
+        res = searcher.solve_amu(
+            pos, rem_worlds, M=quirk_depth, candidate_moves=cand_list
+        )
+    except Exception:
+        return best_card
+
+    if not res.per_move:
+        return best_card
+    chosen, _ = max(
+        res.per_move.items(),
+        key=lambda kv: (
+            kv[1].p_at_least(needed),
+            kv[1].mean(),
+            evaluated[kv[0]]["composite_utility"] if kv[0] in evaluated else 0.0,
+        ),
+    )
+    return chosen if chosen in evaluated else best_card
+
+
 def evaluate(ctx: PlayContext,
              candidates: Sequence[Card],
              worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
-             use_suitc: bool = False) -> Optional[PlaySearchResult]:
+             use_suitc: bool = False,
+             use_quirk: bool = False) -> Optional[PlaySearchResult]:
     """Weighted candidate evaluation using one DDS solve per world."""
     if not candidates:
         return None
@@ -1501,8 +1607,16 @@ def evaluate(ctx: PlayContext,
 
     led_suit = ctx.trick[0][1].suit if ctx.trick else None
     trump_suit = Suit(ctx.strain.value) if ctx.strain != Strain.NT else None
+    played_set = {c for _, c in ctx.played}
+    is_doomed_lead = actor_is_declarer and not ctx.trick and best_goal <= 0.0
+    suit_rem_counts: Dict[Suit, int] = {}
+    if is_doomed_lead:
+        for c in candidates:
+            suit_rem_counts[c.suit] = suit_rem_counts.get(c.suit, 0) + 1
 
-    def _tiebreak_key(item: Tuple[Card, Dict[str, float]]) -> Tuple[float, float, float, float, int, int]:
+    def _tiebreak_key(
+        item: Tuple[Card, Dict[str, float]]
+    ) -> Tuple[float, float, float, float, int, int, int, int]:
         card_c, st = item
         is_off_suit = led_suit is not None and card_c.suit != led_suit
         non_trump_discard = (
@@ -1511,16 +1625,26 @@ def evaluate(ctx: PlayContext,
             else 1
         )
         conserve_off_suit = -int(card_c.rank.value) if is_off_suit else 0
+        pseudo_master = 0
+        pseudo_len = 0
+        if is_doomed_lead and _is_master_in_suit(card_c, played_set):
+            pseudo_master = 1
+            pseudo_len = suit_rem_counts.get(card_c.suit, 0)
         return (
             st["composite_utility"],
             st["expected_score"],
             tie_sign * st["make_probability"],
             tie_sign * st["expected_declarer_tricks"],
+            pseudo_master,
+            pseudo_len,
             non_trump_discard,
             conserve_off_suit,
         )
 
     best_card, best_stats = max(evaluated.items(), key=_tiebreak_key)
+    if use_quirk:
+        best_card = _apply_quirk_lookahead(ctx, evaluated, worlds, best_card)
+        best_stats = evaluated[best_card]
     if use_suitc:
         best_card = _apply_suitc_tiebreak(ctx, evaluated, best_card)
         best_stats = evaluated[best_card]
@@ -1535,18 +1659,37 @@ def evaluate(ctx: PlayContext,
 
 
 def choose_card(ctx: PlayContext, num_worlds: int = 12,
-                seed: int = 2024, use_suitc: bool = False) -> Optional[PlaySearchResult]:
+                seed: int = 2024, use_suitc: bool = False,
+                use_quirk: bool = False,
+                adaptive_worlds: bool = False) -> Optional[PlaySearchResult]:
     """Pick the legal card with the best likelihood-weighted duplicate score."""
     candidates = legal_cards_to_play(ctx)
     if not candidates:
         return None
-    worlds = sample_worlds(ctx, num_worlds=num_worlds, seed=seed)
-    return evaluate(ctx, candidates, worlds, use_suitc=use_suitc)
+    eff_worlds = num_worlds
+    if (
+        adaptive_worlds
+        and _same_side(ctx.to_play, ctx.declarer)
+        and len(ctx.played) < 16
+        and (ctx.level >= 6 or (ctx.level >= 3 and ctx.strain == Strain.NT))
+    ):
+        eff_worlds = max(num_worlds, 24)
+    worlds = sample_worlds(ctx, num_worlds=eff_worlds, seed=seed)
+    return evaluate(ctx, candidates, worlds, use_suitc=use_suitc, use_quirk=use_quirk)
 
 
 def choose_lead(ctx: PlayContext, num_worlds: int = 12,
-                seed: int = 2024, use_suitc: bool = False) -> Optional[PlaySearchResult]:
+                seed: int = 2024, use_suitc: bool = False,
+                use_quirk: bool = False,
+                adaptive_worlds: bool = False) -> Optional[PlaySearchResult]:
     """Opening lead (``ctx.trick`` must be empty)."""
     if ctx.trick:
         raise ValueError("choose_lead requires an empty trick")
-    return choose_card(ctx, num_worlds=num_worlds, seed=seed, use_suitc=use_suitc)
+    return choose_card(
+        ctx,
+        num_worlds=num_worlds,
+        seed=seed,
+        use_suitc=use_suitc,
+        use_quirk=use_quirk,
+        adaptive_worlds=adaptive_worlds,
+    )

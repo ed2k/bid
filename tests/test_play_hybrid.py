@@ -683,6 +683,126 @@ class TestDdsBackedPlay(unittest.TestCase):
         in_west = sum(1 for w, _ in worlds if unseen_sa in w[Seat.WEST])
         self.assertGreaterEqual(in_west, 15)
 
+    def test_classic_simple_squeeze_endgame(self):
+        # 4-card automatic simple squeeze on West at 7NT (9 tricks won, need 4/4):
+        #   North (dummy): S2, HA, HK, H2
+        #   South (lead):  CA, SA, S3, H4
+        #   West:          SK, SJ, HQ, HJ
+        #   East:          D9, D8, C9, C8
+        # Only cashing CA squeezes West out of a guard to win 4/4 tricks.
+        s_rem = make_hand(["CA", "SA", "S3", "H4"])
+        n_rem = make_hand(["S2", "HA", "HK", "H2"])
+        w_rem = make_hand(["SK", "SJ", "HQ", "HJ"])
+        e_rem = make_hand(["D9", "D8", "C9", "C8"])
+
+        rem_set = set(s_rem + n_rem + w_rem + e_rem)
+        other_cards = [
+            Card(su, Rank(r))
+            for su in Suit
+            for r in range(2, 15)
+            if Card(su, Rank(r)) not in rem_set
+        ]
+        self.assertEqual(len(other_cards), 36)
+        played_prefix = [
+            (Seat((i) % 4), other_cards[i]) for i in range(36)
+        ]
+        full_hands = {
+            Seat.NORTH: n_rem + [c for s, c in played_prefix if s == Seat.NORTH],
+            Seat.EAST: e_rem + [c for s, c in played_prefix if s == Seat.EAST],
+            Seat.SOUTH: s_rem + [c for s, c in played_prefix if s == Seat.SOUTH],
+            Seat.WEST: w_rem + [c for s, c in played_prefix if s == Seat.WEST],
+        }
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: full_hands[Seat.NORTH], Seat.SOUTH: full_hands[Seat.SOUTH]},
+            to_play=Seat.SOUTH,
+            level=7,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            played=played_prefix,
+            trick=[],
+            past_declarer_tricks=9,
+        )
+        if DDSolver.solve_board_cards(
+            {Seat.NORTH: n_rem, Seat.EAST: e_rem, Seat.SOUTH: s_rem, Seat.WEST: w_rem},
+            4,
+            Seat.SOUTH.value,
+            [],
+        ) is None:
+            self.skipTest("libdds SolveBoardPBN unavailable")
+        res = evaluate(ctx, s_rem, [(full_hands, 1.0)])
+        self.assertIsNotNone(res)
+        self.assertEqual(res.card, card("CA"))
+        self.assertEqual(round(res.expected_declarer_tricks), 13)
+
+    def test_pseudo_squeeze_runs_long_winners_when_doomed(self):
+        # Doomed 6NT contract (make_probability=0.0 across all tied plays):
+        # Declarer holds DA (long 4-card suit), SA (singleton master), C4, C3.
+        # On a complete DD tie, pseudo-squeeze tie-breaker runs DA (master in long suit).
+        s_rem = make_hand(["SA", "DA", "D5", "D4", "D3", "C4", "C3"])
+        n_rem = make_hand(["S5", "H5", "H4", "H3", "D2", "C5", "C2"])
+        w_rem = make_hand(["SK", "SQ", "HK", "HQ", "DK", "DQ", "CK"])
+        e_rem = make_hand(["SJ", "ST", "HJ", "HT", "DJ", "CQ", "CJ"])
+        rem_set = set(s_rem + n_rem + w_rem + e_rem)
+        other = [
+            Card(su, Rank(r)) for su in Suit for r in range(2, 15)
+            if Card(su, Rank(r)) not in rem_set
+        ]
+        played_prefix = [(Seat(i % 4), other[i]) for i in range(24)]
+        world = {
+            Seat.NORTH: n_rem + [c for s, c in played_prefix if s == Seat.NORTH],
+            Seat.EAST: e_rem + [c for s, c in played_prefix if s == Seat.EAST],
+            Seat.SOUTH: s_rem + [c for s, c in played_prefix if s == Seat.SOUTH],
+            Seat.WEST: w_rem + [c for s, c in played_prefix if s == Seat.WEST],
+        }
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: world[Seat.NORTH], Seat.SOUTH: world[Seat.SOUTH]},
+            to_play=Seat.SOUTH,
+            level=6,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            played=played_prefix,
+            trick=[],
+            past_declarer_tricks=4,
+        )
+        # Mock DDS so all 7 legal cards tie at 5 future tricks (9 total < 12 -> doomed)
+        mock_scores = [[(3 - int(c.suit.value), int(c.rank.value), 5) for c in s_rem]]
+        with mock.patch.object(DDSolver, "solve_board_cards", side_effect=mock_scores):
+            res = evaluate(ctx, s_rem, [(world, 1.0)])
+        self.assertIsNotNone(res)
+        self.assertEqual(res.make_probability, 0.0)
+        self.assertEqual(res.card, card("DA"))
+
+    def test_quirk_lookahead_runs_cleanly_on_declarer_lead(self):
+        played = [(Seat.WEST, self.hands[Seat.WEST][0])]
+        # Play 3 cards so trick 1 finishes and North (dummy) leads trick 2? Simpler:
+        # start directly with South on lead at empty trick after North-South known.
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: self.hands[Seat.NORTH], Seat.SOUTH: self.hands[Seat.SOUTH]},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+        )
+        if DDSolver.solve_board_cards(self.hands, 4, Seat.SOUTH.value, []) is None:
+            self.skipTest("libdds SolveBoardPBN unavailable")
+        res = choose_card(ctx, num_worlds=3, seed=5, use_quirk=True)
+        self.assertIsNotNone(res)
+        self.assertIn(res.card, self.hands[Seat.SOUTH])
+
+    def test_adaptive_worlds_scales_on_early_slam(self):
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: self.hands[Seat.NORTH], Seat.SOUTH: self.hands[Seat.SOUTH]},
+            to_play=Seat.SOUTH,
+            level=6,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+        )
+        with mock.patch("bid.play_hybrid.sample_worlds", return_value=[(self.hands, 1.0)]) as m_sw, \
+             mock.patch("bid.play_hybrid.evaluate", return_value=None):
+            choose_card(ctx, num_worlds=6, seed=1, adaptive_worlds=True)
+        m_sw.assert_called_once()
+        self.assertGreaterEqual(m_sw.call_args.kwargs["num_worlds"], 24)
+
 
 if __name__ == "__main__":
     unittest.main()
