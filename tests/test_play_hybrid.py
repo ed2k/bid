@@ -7,10 +7,11 @@ from bid.dds import DDSolver
 from bid.eval_vs_dds import build_deals
 from bid.models import Call, CallType, Card, Hand, Rank, Seat, Strain, Suit
 from bid.play_hybrid import (PlayContext, _apply_suitc_tiebreak, assign_seats,
-                             auction_log_likelihood, choose_card, choose_lead,
-                             completed_tricks, evaluate, hand_metrics,
-                             legal_cards_to_play, play_log_likelihood,
-                             sample_worlds)
+                             auction_log_likelihood,
+                             belief_state_log_likelihood, choose_card,
+                             choose_lead, completed_tricks, evaluate,
+                             hand_metrics, legal_cards_to_play,
+                             play_log_likelihood, sample_worlds)
 from bid.seat_api import derive_play
 from bid.suitc import SuitCSolver
 
@@ -568,6 +569,119 @@ class TestDdsBackedPlay(unittest.TestCase):
         }
         kept = _apply_suitc_tiebreak(ctx, evaluated_big_gap, card("SA"), max_trick_gap=0.35)
         self.assertEqual(kept, card("SA"))
+
+    def test_tiebreak_conserves_trumps_and_honors_off_suit(self):
+        # Void in Spades while defending 2H: North led SQ, East played SJ.
+        # South holds 9H, 7H (trumps) and QD, 4D (off-suit). If all 4 tie in
+        # DDS output, evaluate() must discard lowest non-trump (4D) rather than
+        # ruffing partner's SQ with 9H or pitching QD.
+        s_cards = make_hand([
+            "H9", "H7", "DQ", "D4", "C8", "C7", "C6", "C5", "C4", "C3", "C2", "DA", "DK"
+        ])
+        world = {
+            Seat.SOUTH: list(s_cards),
+            Seat.NORTH: make_hand(["SK", "S9", "S8", "HA", "HK", "H2", "DJ", "D9", "D8", "CA", "CK", "CQ", "SQ"]),
+            Seat.EAST: make_hand(["SJ", "ST", "S7", "S6", "HQ", "HJ", "H3", "DT", "D7", "D6", "CJ", "CT", "C9"]),
+            Seat.WEST: make_hand(["SA", "S5", "S4", "S3", "S2", "HT", "H8", "H6", "H5", "H4", "D5", "D3", "D2"]),
+        }
+        played = [(Seat.NORTH, card("SQ")), (Seat.EAST, card("SJ"))]
+        cands = make_hand(["H9", "H7", "DQ", "D4"])
+        ctx = PlayContext(
+            known_hands={Seat.SOUTH: list(s_cards)},
+            to_play=Seat.SOUTH,
+            level=2,
+            strain=Strain.HEARTS,
+            declarer=Seat.WEST,
+            played=played,
+            trick=list(played),
+        )
+        # Rank in DDS: 2..14, Suit index: 3 - suit.value (0=S,1=H,2=D,3=C)
+        mock_scores = [[
+            (3 - int(c.suit.value), int(c.rank.value), 5)
+            for c in cands
+        ]]
+        with mock.patch.object(DDSolver, "solve_board_cards", side_effect=mock_scores):
+            res = evaluate(ctx, cands, [(world, 1.0)])
+        self.assertIsNotNone(res)
+        self.assertEqual(res.card, card("D4"))
+
+        # When leading (trick=[]), lowest-rank discard conservation is NOT applied.
+        lead_cands = make_hand(["DA", "D4"])
+        ctx_lead = PlayContext(
+            known_hands={Seat.SOUTH: list(s_cards)},
+            to_play=Seat.SOUTH,
+            level=2,
+            strain=Strain.HEARTS,
+            declarer=Seat.WEST,
+            played=[],
+            trick=[],
+        )
+        lead_scores = [[(3 - int(c.suit.value), int(c.rank.value), 5) for c in lead_cands]]
+        with mock.patch.object(DDSolver, "solve_board_cards", side_effect=lead_scores):
+            res_lead = evaluate(ctx_lead, lead_cands, [(world, 1.0)])
+        self.assertIsNotNone(res_lead)
+        self.assertEqual(res_lead.card, card("DA"))
+
+    def test_belief_state_log_likelihood_and_belief_guided_sampling(self):
+        from bid.belief_state import AuctionBeliefState
+
+        # 1NT opening by North (15-17 balanced) followed by 3 passes.
+        calls_1nt = [
+            Call(CallType.BID, 1, Strain.NT),
+            Call(CallType.PASS),
+            Call(CallType.PASS),
+            Call(CallType.PASS),
+        ]
+        constraints = AuctionBeliefState.from_auction(
+            calls_1nt, dealer=Seat.NORTH
+        ).to_seat_constraints(hcp_slack=1)
+
+        strong_bal = make_hand([
+            "SA", "SQ", "S2", "HK", "HJ", "H4", "DK", "DQ", "D3", "CJ", "C9", "C5", "C2"
+        ])  # 16 HCP balanced
+        weak_hand = make_hand([
+            "S8", "S7", "S6", "S5", "H9", "H8", "H7", "D9", "D8", "D7", "C8", "C7", "C6"
+        ])  # 0 HCP, 4-3-3-3
+        dummy_fill = make_hand([
+            "SK", "SJ", "ST", "HA", "HQ", "HT", "DA", "DJ", "DT", "CA", "CK", "CQ", "CT"
+        ])
+        used = {id(c) for c in strong_bal}
+        del used
+        other1 = make_hand(["S9", "S4", "S3", "H6", "H5", "H3", "D6", "D5", "D4", "C4", "C3", "HT", "DT"])
+        other2 = make_hand(["S8", "S7", "S6", "S5", "H9", "H8", "H7", "H2", "D9", "D8", "D7", "D2", "C8"])
+        ll_strong = belief_state_log_likelihood(
+            {Seat.NORTH: strong_bal, Seat.EAST: other1, Seat.SOUTH: dummy_fill, Seat.WEST: other2},
+            constraints,
+            hidden_seats=[Seat.NORTH],
+        )
+        ll_weak = belief_state_log_likelihood(
+            {Seat.NORTH: weak_hand, Seat.EAST: other1, Seat.SOUTH: dummy_fill, Seat.WEST: other2},
+            constraints,
+            hidden_seats=[Seat.NORTH],
+        )
+        self.assertGreater(ll_strong, ll_weak + 5.0)
+
+        # Neural belief-guided sampling: put P(SA in LHO=rel 1) = 0.98, others = 0.01
+        south_hand = list(self.hands[Seat.SOUTH])
+        # Build legal 52-card probs relative to South (to_play=South -> East=rel 3, North=rel 2, West=rel 1)
+        probs = [[0.25, 0.25, 0.25, 0.25] for _ in range(52)]
+        unseen_sa = next(c for c in self.hands[Seat.WEST] if c.suit == Suit.SPADES)
+        cid_sa = int(unseen_sa.suit.value) * 13 + (int(unseen_sa.rank.value) - 2)
+        probs[cid_sa] = [0.00, 0.98, 0.01, 0.01]  # West = rel 1
+        ctx_s = PlayContext(
+            known_hands={Seat.SOUTH: south_hand},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.NORTH,
+            calls=[],
+            dealer=Seat.NORTH,
+        )
+        worlds = sample_worlds(
+            ctx_s, num_worlds=20, seed=7, oversample_mult=1, belief_probs=probs, belief_beta=3.0
+        )
+        in_west = sum(1 for w, _ in worlds if unseen_sa in w[Seat.WEST])
+        self.assertGreaterEqual(in_west, 15)
 
 
 if __name__ == "__main__":

@@ -900,8 +900,11 @@ class BeliefStateBidder:
         dealer: Seat = Seat.NORTH,
         vuln: int = Vulnerability.NONE,
     ) -> Any:
-        """Brill-style bid result; uses the base DSL explanation when present."""
-        from bid.bid_result import BidResultWithExplanation
+        """Brill-style bid result; uses the base DSL + contextual meaning."""
+        from bid.bid_result import (
+            BidResultWithExplanation,
+            format_brill_explanation_conds,
+        )
         call, exp = self.choose_call(hand, history, my_seat, dealer, vuln)
         base = exp.fallback_explanation
         if base is None:
@@ -910,12 +913,41 @@ class BeliefStateBidder:
                 if self.tree_dsl is not None
                 else self.diff_net.explain_hand(hand, history, my_seat, dealer, vuln)
             )
-        result = BidResultWithExplanation.from_explanation(base)
+        meaning_res = BidResultWithExplanation.from_auction_meaning(
+            call,
+            history,
+            my_seat,
+            dealer=dealer,
+            vuln=vuln,
+            rule_id=exp.rule_id,
+            rule_set=str(getattr(base, "node_name", "") or ""),
+        )
+        if exp.source == "hybrid_fallback":
+            meaning_res.rule_id = "HYB_FALLBACK"
+            meaning_res.raw["source"] = "hybrid_fallback"
+            meaning_res.raw["belief_reason"] = exp.reason
+            return meaning_res
+
+        result = (
+            BidResultWithExplanation.from_tree_explanation(base)
+            if self.tree_dsl is not None
+            else BidResultWithExplanation.from_explanation(base)
+        )
         result.bid = str(call)
+        result.alert = meaning_res.alert
+        result.rule_set = result.rule_set or meaning_res.rule_set
         if exp.source != "dsl_fallback":
-            result.means = "%s (%s: %s)" % (result.means, exp.rule_id, exp.reason)
-            result.explanation = "%s :: %s" % (result.means, result.requires)
             result.raw["belief_reason"] = exp.reason
+            result.means = "%s (%s: %s)" % (result.means, exp.rule_id, exp.reason)
+            if not result.requires and meaning_res.requires:
+                result.requires = meaning_res.requires
+                result.raw["conditions"] = list(meaning_res.raw.get("conditions", []))
+            cond_disp = format_brill_explanation_conds(
+                result.raw.get("conditions", [])
+            )
+            result.explanation = (
+                f"{result.means} :: {cond_disp}" if cond_disp else result.means
+            )
         return result
 
     def get_bid(

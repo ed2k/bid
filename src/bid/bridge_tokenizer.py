@@ -249,6 +249,69 @@ def _encode_cards_tokens(cards: Sequence[Card]) -> List[str]:
     return [card_to_token(c) for c in ordered]
 
 
+def infer_auction_alerts(
+    calls: Sequence[Call],
+    dealer: Seat = Seat.NORTH,
+    vuln: int = 0,
+) -> List[Optional[str]]:
+    """Map each call in ``calls`` to an optional ``ALERT:*`` token via ``AuctionBeliefState``."""
+    if not calls:
+        return []
+    from bid.belief_state import (
+        AuctionBeliefState,
+        FORCING_GAME,
+        FORCING_ONE_ROUND,
+    )
+
+    state = AuctionBeliefState.from_auction(list(calls), dealer=dealer, vuln=vuln)
+    cat_to_alert = {
+        "STAYMAN": "ALERT:STAYMAN",
+        "STAYMAN_DENY_MAJORS": "ALERT:STAYMAN",
+        "STAYMAN_SHOW_MAJOR": "ALERT:STAYMAN",
+        "JACOBY_TRANSFER": "ALERT:XFER",
+        "MINOR_TRANSFER_OR_SIZE": "ALERT:XFER",
+        "TEXAS_TRANSFER": "ALERT:XFER",
+        "TRANSFER_ACCEPT": "ALERT:XFER",
+        "JACOBY_2NT": "ALERT:JAC2N",
+        "MICHAELS": "ALERT:MICH",
+        "UNUSUAL_2NT": "ALERT:U2NT",
+        "RKCB_ASK": "ALERT:RKCB",
+        "RKCB_RESP": "ALERT:RKCB",
+        "WEAK_TWO_OPEN": "ALERT:PREEMPT",
+        "PREEMPT_OPEN": "ALERT:PREEMPT",
+        "OVERCALL_VS_PREEMPT": "ALERT:PREEMPT",
+        "ADVANCER_PREEMPT_OR_LIMIT_RAISE": "ALERT:INV",
+        "LIMIT_OR_PREEMPT_RAISE": "ALERT:INV",
+        "RESP_2NT_INV": "ALERT:INV",
+        "JORDAN_2NT": "ALERT:INV",
+        "TAKEOUT_X": "ALERT:TKO",
+        "COMP_X": "ALERT:TKO",
+        "NEGATIVE_X": "ALERT:NEG_X",
+        "RESPONSIVE_X": "ALERT:NEG_X",
+        "PENALTY_X": "ALERT:PEN_X",
+        "POWER_X": "ALERT:PEN_X",
+        "SIGN_OFF": "ALERT:SIGN_OFF",
+        "RESP_2_1_GF": "ALERT:GF",
+        "OPEN_2C_STRONG": "ALERT:FORCING",
+        "RESP_CUEBID_OPP_SUIT": "ALERT:FORCING",
+        "CUEBID_OPP_SUIT": "ALERT:FORCING",
+    }
+    alerts: List[Optional[str]] = []
+    for m in state.sequence_log:
+        tok = cat_to_alert.get(m.category)
+        if tok is None:
+            if m.is_artificial:
+                tok = "ALERT:ART"
+            elif m.call.type == CallType.BID and m.call.level >= 6:
+                tok = "ALERT:SLAM"
+            elif m.forcing == FORCING_GAME:
+                tok = "ALERT:GF"
+            elif m.forcing == FORCING_ONE_ROUND:
+                tok = "ALERT:FORCING"
+        alerts.append(tok if (tok and tok in TOKEN_TO_ID) else None)
+    return alerts
+
+
 def _encode_auction_tokens(
     history: Sequence[Call],
     alerts: Optional[Sequence[Optional[str]]] = None,
@@ -323,10 +386,13 @@ def encode_bidding_state(
     system_tag: str = "SYS:BRILL_TDSL",
     opp_tag: str = "OPP:DEFAULT",
     alerts: Optional[Sequence[Optional[str]]] = None,
+    auto_alerts: bool = False,
     max_seq_len: int = 256,
 ) -> List[int]:
     """Encode a bidding decision state into token IDs (ends with `<sep>`)."""
     h = _as_hand(hand)
+    if alerts is None and auto_alerts and history:
+        alerts = infer_auction_alerts(list(history), dealer=dealer, vuln=vuln)
     hcp = min(37, max(0, int(h.hcp)))
     ctrl = min(12, max(0, int(h.controls)))
     ltc = compute_ltc(h)
@@ -378,6 +444,7 @@ def encode_play_state(
     carding_tag: str = "CARDING:STD",
     lead_tag: str = "LEAD:4TH",
     alerts: Optional[Sequence[Optional[str]]] = None,
+    auto_alerts: bool = False,
     max_seq_len: int = 320,
 ) -> List[int]:
     """Encode a card-play decision state into token IDs (ends with `<sep>`).
@@ -458,6 +525,8 @@ def encode_play_state(
             header.append("VOID")
 
     # Auction + tricks history (trimmed from the left of tricks if needed)
+    if alerts is None and auto_alerts and calls:
+        alerts = infer_auction_alerts(list(calls), dealer=dealer, vuln=vuln)
     auc_section = ["<auction>"] + _encode_auction_tokens(calls, alerts=alerts)
     trick_tokens: List[str] = []
     complete_len = (len(played) // 4) * 4

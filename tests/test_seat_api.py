@@ -43,9 +43,12 @@ class TestSeatApi(unittest.TestCase):
         r = self.engine.bid(parse_hand(N), [], seat_from_letter("N"),
                             seat_from_letter("N"), 2)
         self.assertEqual(r["bid"], "1N")
-        for k in ("bid", "alert", "explanation", "model"):
+        for k in ("bid", "alert", "means", "requires", "explanation", "ruleSet", "model"):
             self.assertIn(k, r)
-        self.assertTrue(r["explanation"])
+        self.assertTrue(r["means"])
+        self.assertTrue(r["requires"])
+        self.assertIn(" :: ", r["explanation"])
+        self.assertTrue(r["ruleSet"])
 
     def test_lead_from_hand(self):
         r = self.engine.lead(parse_hand(E), parse_ctx(AUCTION),
@@ -73,6 +76,45 @@ class TestSeatApi(unittest.TestCase):
                              parse_ctx(AUCTION), seat_from_letter("N"),
                              seat_from_letter("N"), 2)
         self.assertTrue(r["boardOver"])
+
+    def test_play_emits_opponent_consistency_when_all_opponent_cards_known(self):
+        # Play an actual valid 52-card deal where every seat follows suit cleanly
+        # so assign_seats recovers all 13 cards per opponent on boardOver.
+        from bid.dds import DDSolver
+        from bid.eval_vs_dds import build_deals
+        from bid.models import Seat
+        from bid.seat_api import choose_card, legal_cards
+
+        deal = build_deals(1, seed=7, include_stratified=False)[0]
+        calls = parse_ctx(AUCTION)  # N deals: 1S-P-2S-P-4S-P-P-P -> N declarer, S dummy
+        hands_rem = {s: list(deal.hands[s].cards) for s in Seat}
+        played_cards = []
+        from bid.seat_api import derive_play
+        con = contract_of(calls, Seat.NORTH, 2)
+        lvl, strain, declarer, _ = con
+        for _ in range(52):
+            to_play, trick = derive_play(played_cards, declarer, strain)
+            legal = legal_cards(hands_rem[to_play], trick)
+            c = legal[0]
+            hands_rem[to_play].remove(c)
+            played_cards.append(c)
+
+        r = self.engine.play(
+            deal.hands[Seat.NORTH],
+            deal.hands[Seat.SOUTH],
+            played_cards,
+            calls,
+            Seat.NORTH,
+            Seat.NORTH,
+            2,
+        )
+        self.assertTrue(r["boardOver"])
+        self.assertIn("opponentConsistency", r)
+        oc = r["opponentConsistency"]
+        self.assertEqual(sorted(oc["checked_seats"]), ["EAST", "WEST"])
+        self.assertEqual(oc["total_calls_checked"], 4)  # E pass, W pass, E pass, W pass
+        self.assertIn("consistency_rate", oc)
+        self.assertIn("issues", oc)
 
     def test_hybrid_lead_and_dummy_play_are_legal(self):
         previous = self.engine.play_mode

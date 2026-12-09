@@ -25,8 +25,9 @@ from dataclasses import dataclass, field
 import itertools
 import math
 import random
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from bid.belief_state import AuctionBeliefState
 from bid.dds import DDSolver
 from bid.models import Call, CallType, Card, Rank, Seat, Strain, Suit
 from bid.scoring import Vulnerability, calculate_contract_score
@@ -38,6 +39,7 @@ __all__ = [
     "PlaySearchResult",
     "assign_seats",
     "auction_log_likelihood",
+    "belief_state_log_likelihood",
     "choose_card",
     "choose_lead",
     "completed_tricks",
@@ -613,6 +615,42 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
     return log_l
 
 
+def belief_state_log_likelihood(
+    world: Dict[Seat, List[Card]],
+    constraints: Dict[Seat, Dict[str, Any]],
+    hidden_seats: Optional[Iterable[Seat]] = None,
+) -> float:
+    """Log-likelihood adjustment from ``AuctionBeliefState.to_seat_constraints``.
+
+    Scores each hidden seat's sampled hand against inferred HCP intervals and
+    min/max suit-length bounds across natural, artificial, transfer, Stayman,
+    and competitive bidding sequences.
+    """
+    log_l = 0.0
+    seats = list(hidden_seats) if hidden_seats is not None else list(Seat)
+    for seat in seats:
+        sc = constraints.get(seat)
+        if not sc:
+            continue
+        hcp, shape = hand_metrics(world[seat])
+        lo_h = int(sc.get("hcp_lo", 0))
+        hi_h = int(sc.get("hcp_hi", 37))
+        if hcp < lo_h:
+            log_l -= (lo_h - hcp) * 0.75
+        elif hcp > hi_h:
+            log_l -= (hcp - hi_h) * 0.75
+        min_len = sc.get("min_len", {})
+        max_len = sc.get("max_len", {})
+        for su_i in range(4):
+            lo_l = int(min_len.get(su_i, 0))
+            hi_l = int(max_len.get(su_i, 13))
+            if shape[su_i] < lo_l:
+                log_l -= (lo_l - shape[su_i]) * 1.5
+            elif shape[su_i] > hi_l:
+                log_l -= (shape[su_i] - hi_l) * 1.5
+    return log_l
+
+
 # --------------------------------------------------------------------------- #
 # Play likelihood (port of playLogLikelihood)
 # --------------------------------------------------------------------------- #
@@ -840,7 +878,7 @@ def play_log_likelihood(world: Dict[Seat, List[Card]], strain: Strain,
         return [int(c.rank.value) for c in world[seat]
                 if c.suit == target_suit and c not in seen_by_seat[seat]]
 
-    for ti, plays in enumerate(all_tricks[:8]):
+    for ti, plays in enumerate(all_tricks):
         if not plays:
             continue
         lead_seat, lead_play = plays[0]
@@ -1017,6 +1055,8 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                   rng: Optional[random.Random] = None,
                   oversample_mult: int = 60,
                   max_exact_worlds: int = 512,
+                  belief_probs: Optional[Any] = None,
+                  belief_beta: float = 0.0,
                   ) -> List[Tuple[Dict[Seat, List[Card]], float]]:
     """Complete the hidden hands and weight them by auction+play likelihood.
 
@@ -1057,8 +1097,29 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
     voids = infer_shown_voids(ctx.played)
     has_hidden_voids = any(bool(voids[seat]) for seat in hidden)
 
+    belief_constraints: Optional[Dict[Seat, Dict[str, Any]]] = None
+    if ctx.calls:
+        try:
+            belief_constraints = AuctionBeliefState.from_auction(
+                list(ctx.calls), dealer=ctx.dealer, vuln=ctx.vuln
+            ).to_seat_constraints(hcp_slack=1)
+        except Exception:
+            belief_constraints = None
+
+    belief_mat: Optional[List[List[float]]] = None
+    if belief_probs is not None and float(belief_beta) > 0.0:
+        belief_mat = (
+            belief_probs.tolist()
+            if hasattr(belief_probs, "tolist")
+            else [[float(v) for v in row] for row in belief_probs]
+        )
+    hidden_played_sets = {seat: set(played_by_seat[seat]) for seat in hidden}
+
+    def _card_id52(card: Card) -> int:
+        return int(card.suit.value) * 13 + (int(card.rank.value) - 2)
+
     def _score_world(world_map: Dict[Seat, List[Card]]) -> float:
-        return (
+        score = (
             auction_log_likelihood(world_map, ctx.calls, ctx.dealer)
             + play_log_likelihood(
                 world_map, ctx.strain, ctx.played,
@@ -1066,6 +1127,21 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                 visible=set(ctx.known_hands), actor=ctx.to_play,
             )
         )
+        if belief_constraints is not None:
+            score += belief_state_log_likelihood(
+                world_map, belief_constraints, hidden_seats=hidden
+            )
+        if belief_mat is not None:
+            ll_nn = 0.0
+            for seat in hidden:
+                rel = (seat.value - ctx.to_play.value) % 4
+                p_set = hidden_played_sets[seat]
+                for card in world_map[seat]:
+                    if card in p_set:
+                        continue
+                    ll_nn += math.log(max(1e-4, float(belief_mat[_card_id52(card)][rel])))
+            score += float(belief_beta) * ll_nn
+        return score
 
     def _build_world(assigned: Dict[Seat, List[Card]]) -> Dict[Seat, List[Card]]:
         world: Dict[Seat, List[Card]] = {
@@ -1126,8 +1202,8 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                 ]
             return [(w, 1.0) for w in exact_worlds[:cap]]
 
-    # 2. Monte Carlo sampling (oversampled & ranked by log-likelihood when auction exists).
-    use_oversample = bool(ctx.calls) and oversample_mult > 1
+    # 2. Monte Carlo sampling (oversampled & ranked by log-likelihood when auction/beliefs exist).
+    use_oversample = (bool(ctx.calls) or belief_mat is not None) and oversample_mult > 1
     if use_oversample:
         high_contract = ctx.level >= 5
         pool_goal = min(
@@ -1146,7 +1222,7 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
     def _draw_assigned() -> Optional[Dict[Seat, List[Card]]]:
         pool = list(unseen)
         rng.shuffle(pool)
-        if not has_hidden_voids:
+        if not has_hidden_voids and belief_mat is None:
             assigned: Dict[Seat, List[Card]] = {}
             offset = 0
             for seat in hidden:
@@ -1155,7 +1231,8 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                 offset += take
             return assigned
 
-        pool.sort(key=lambda c: -suit_ban_count[c.suit])
+        if has_hidden_voids:
+            pool.sort(key=lambda c: -suit_ban_count[c.suit])
         rem = dict(need)
         assigned = {seat: [] for seat in hidden}
         for card in pool:
@@ -1165,7 +1242,18 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
             ]
             if not eligible:
                 return None
-            weights = [rem[seat] for seat in eligible]
+            if belief_mat is not None:
+                cid = _card_id52(card)
+                beta = float(belief_beta)
+                weights = [
+                    rem[seat]
+                    * (max(1e-3, float(belief_mat[cid][(seat.value - ctx.to_play.value) % 4])) ** beta)
+                    for seat in eligible
+                ]
+                if sum(weights) <= 0.0:
+                    weights = [rem[seat] for seat in eligible]
+            else:
+                weights = [rem[seat] for seat in eligible]
             chosen = rng.choices(eligible, weights=weights, k=1)[0]
             assigned[chosen].append(card)
             rem[chosen] -= 1
@@ -1411,15 +1499,28 @@ def evaluate(ctx: PlayContext,
         trick_comp = math.exp(-max(0.0, best_actor_tricks - actor_tricks) * 1.1)
         values["composite_utility"] = 0.65 * score_comp + 0.25 * goal_comp + 0.10 * trick_comp
 
-    best_card, best_stats = max(
-        evaluated.items(),
-        key=lambda item: (
-            item[1]["composite_utility"],
-            item[1]["expected_score"],
-            tie_sign * item[1]["make_probability"],
-            tie_sign * item[1]["expected_declarer_tricks"],
-        ),
-    )
+    led_suit = ctx.trick[0][1].suit if ctx.trick else None
+    trump_suit = Suit(ctx.strain.value) if ctx.strain != Strain.NT else None
+
+    def _tiebreak_key(item: Tuple[Card, Dict[str, float]]) -> Tuple[float, float, float, float, int, int]:
+        card_c, st = item
+        is_off_suit = led_suit is not None and card_c.suit != led_suit
+        non_trump_discard = (
+            0
+            if (is_off_suit and trump_suit is not None and card_c.suit == trump_suit)
+            else 1
+        )
+        conserve_off_suit = -int(card_c.rank.value) if is_off_suit else 0
+        return (
+            st["composite_utility"],
+            st["expected_score"],
+            tie_sign * st["make_probability"],
+            tie_sign * st["expected_declarer_tricks"],
+            non_trump_discard,
+            conserve_off_suit,
+        )
+
+    best_card, best_stats = max(evaluated.items(), key=_tiebreak_key)
     if use_suitc:
         best_card = _apply_suitc_tiebreak(ctx, evaluated, best_card)
         best_stats = evaluated[best_card]

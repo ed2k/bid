@@ -28,6 +28,8 @@ def main() -> int:
     ap.add_argument("--no-play", action="store_true", help="Only emit bidding examples")
     ap.add_argument("--keep-forced", action="store_true",
                     help="Keep single-legal-card plays in the dataset")
+    ap.add_argument("--auto-alerts", action="store_true",
+                    help="Inject AuctionBeliefState-inferred ALERT:* tokens after calls")
     ap.add_argument("--max-seq-len", type=int, default=320)
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "data", "bridge_llm_stage1.pt"))
@@ -42,6 +44,7 @@ def main() -> int:
         hybrid_worlds=args.hybrid_worlds,
         include_play=not args.no_play,
         skip_forced_plays=not args.keep_forced,
+        auto_alerts=args.auto_alerts,
         max_seq_len=args.max_seq_len,
         workers=args.workers,
     )

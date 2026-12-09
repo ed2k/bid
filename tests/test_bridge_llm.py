@@ -286,6 +286,51 @@ class TestBridgeLLM(unittest.TestCase):
         )
         m_loss.backward()
 
+    def test_infer_auction_alerts_and_auto_alerts_encoding(self):
+        from bid.bridge_tokenizer import (
+            TOKEN_TO_ID,
+            encode_bidding_state,
+            encode_play_state,
+            infer_auction_alerts,
+        )
+        from bid.eval_vs_dds import build_deals
+        from bid.models import Call, CallType, Seat, Strain
+
+        deal = build_deals(1, seed=99, include_stratified=False)[0]
+        # 1NT - Pass - 2C (Stayman) - X (Comp/TKO)
+        calls = [
+            Call(CallType.BID, 1, Strain.NT),
+            Call(CallType.PASS),
+            Call(CallType.BID, 2, Strain.CLUBS),
+            Call(CallType.DOUBLE),
+        ]
+        alerts = infer_auction_alerts(calls, dealer=Seat.NORTH, vuln=0)
+        self.assertEqual(len(alerts), 4)
+        self.assertEqual(alerts[2], "ALERT:STAYMAN")
+        self.assertIsNotNone(alerts[3])
+
+        toks_no = encode_bidding_state(
+            deal.hands[Seat.NORTH], calls, Seat.NORTH, Seat.NORTH, auto_alerts=False
+        )
+        toks_yes = encode_bidding_state(
+            deal.hands[Seat.NORTH], calls, Seat.NORTH, Seat.NORTH, auto_alerts=True
+        )
+        self.assertIn(TOKEN_TO_ID["ALERT:STAYMAN"], toks_yes)
+        self.assertNotIn(TOKEN_TO_ID["ALERT:STAYMAN"], toks_no)
+
+        play_yes = encode_play_state(
+            hand=deal.hands[Seat.EAST],
+            played=[],
+            calls=calls,
+            to_play=Seat.EAST,
+            dealer=Seat.NORTH,
+            declarer=Seat.NORTH,
+            level=1,
+            strain=Strain.NT,
+            auto_alerts=True,
+        )
+        self.assertIn(TOKEN_TO_ID["ALERT:STAYMAN"], play_yes)
+
 
 if __name__ == "__main__":
     unittest.main()

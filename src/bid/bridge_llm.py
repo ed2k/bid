@@ -40,6 +40,7 @@ class BridgeLLMConfig:
     dropout: float = 0.0
     rope_theta: float = 10000.0
     preset_name: str = "medium"
+    use_auto_alerts: bool = False
 
     @classmethod
     def from_preset(cls, name: str = "medium", **overrides: Any) -> "BridgeLLMConfig":
@@ -441,8 +442,10 @@ class BridgeLLMAgent:
             encode_bidding_state,
             legal_bidding_mask,
         )
+        use_alerts = bool(getattr(self.model.cfg, "use_auto_alerts", False))
         toks = encode_bidding_state(
             hand=hand, history=list(history), seat=seat, dealer=dealer, vuln=vuln,
+            auto_alerts=use_alerts,
             max_seq_len=self.model.cfg.max_seq_len,
         )
         mask = legal_bidding_mask(list(history), seat, dealer)
@@ -472,6 +475,35 @@ class BridgeLLMAgent:
         """Return highest-priority legal bid matching DecisionNet.best_action."""
         return self.actions(hand, history, my_seat, dealer, vuln)[0]
 
+    def bid_with_explanation(
+        self,
+        hand: Any,
+        history: Any,
+        my_seat: Any,
+        dealer: Any,
+        vuln: int = 0,
+    ) -> Any:
+        """Return a Brill-syntax `BidResultWithExplanation` for `choose_call`."""
+        from bid.bid_result import BidResultWithExplanation
+
+        hist_list = list(history)
+        call, info = self.choose_call(hand, hist_list, my_seat, dealer, vuln)
+        return BidResultWithExplanation.from_auction_meaning(
+            call,
+            hist_list,
+            my_seat,
+            dealer=dealer,
+            vuln=vuln,
+            rule_id="BRIDGE_LLM",
+            extra_raw={
+                "source": info.get("source"),
+                "action_id": info.get("action_id"),
+                "prob": info.get("prob"),
+                "expected_imp": info.get("expected_imp"),
+                "entropy": info.get("entropy"),
+            },
+        )
+
     def choose_card(
         self,
         hand: Any,
@@ -500,6 +532,7 @@ class BridgeLLMAgent:
         rem_cards = [c for c in raw_cards if c not in played_by_to_play]
 
         _, trick = derive_play([c for _, c in played_list], declarer, strain)
+        use_alerts = bool(getattr(self.model.cfg, "use_auto_alerts", False))
         toks = encode_play_state(
             hand=rem_cards,
             played=played_list,
@@ -513,6 +546,7 @@ class BridgeLLMAgent:
             vuln=vuln,
             dummy_cards=dummy_cards,
             viewer=viewer,
+            auto_alerts=use_alerts,
             max_seq_len=self.model.cfg.max_seq_len,
         )
         mask = legal_play_mask(rem_cards, trick)

@@ -126,6 +126,17 @@ class BridgeLLMHybridAgent:
     ) -> Any:
         return self.neural.best_action(hand, history, my_seat, dealer, vuln)
 
+    def bid_with_explanation(
+        self,
+        hand: Any,
+        history: Any,
+        my_seat: Any,
+        dealer: Any,
+        vuln: int = 0,
+    ) -> Any:
+        """Return a Brill-syntax `BidResultWithExplanation` for neural bidding."""
+        return self.neural.bid_with_explanation(hand, history, my_seat, dealer, vuln)
+
     def choose_card(
         self,
         hand: Any,
@@ -211,43 +222,15 @@ class BridgeLLMHybridAgent:
             played=played_list,
             trick=trick,
         )
-        pool_n = max(self.num_worlds, self.num_worlds * self.oversample_mult)
-        sampled = sample_worlds(
+        eff_oversample = max(60, self.oversample_mult * 10) if self.oversample_mult > 1 else 60
+        weighted_worlds = sample_worlds(
             ctx,
-            num_worlds=pool_n,
+            num_worlds=self.num_worlds,
             seed=self.seed + len(played_list) * 31,
+            oversample_mult=eff_oversample,
+            belief_probs=info["belief_probs"],
+            belief_beta=self.belief_beta,
         )
-
-        belief_probs = info["belief_probs"]  # [52, 4] relative to to_play
-        hidden_seats = [s for s in Seat if s not in known_hands]
-        played_sets = {s: set(played_by_seat[s]) for s in hidden_seats}
-
-        ll_nns: List[float] = []
-        for world, _ in sampled:
-            ll_nn = 0.0
-            for s in hidden_seats:
-                rel = (s.value - to_play.value) % 4
-                p_set = played_sets[s]
-                for card in world[s]:
-                    if card in p_set:
-                        continue
-                    prob = float(belief_probs[card_to_id52(card), rel].item())
-                    ll_nn += math.log(max(1e-4, prob))
-            ll_nns.append(ll_nn)
-
-        best_ll_nn = max(ll_nns, default=0.0)
-        weighted_worlds = sorted(
-            [
-                (
-                    world,
-                    float(w_heur)
-                    * math.exp(max(-8.0, min(0.0, self.belief_beta * (ll_nn - best_ll_nn)))),
-                )
-                for (world, w_heur), ll_nn in zip(sampled, ll_nns)
-            ],
-            key=lambda item: item[1],
-            reverse=True,
-        )[: self.num_worlds]
 
         res = evaluate_worlds(ctx, legal, weighted_worlds)
         if res is None or not res.per_card:

@@ -181,7 +181,12 @@ def train_stage1(
         model, _ = BridgeLLM.load_checkpoint(resume_path, device=dev)
     else:
         max_len = int(packed.get("metadata", {}).get("max_seq_len", 320))
-        cfg = BridgeLLMConfig.from_preset(preset, max_seq_len=max(384, max_len + 16))
+        use_auto_alerts = bool(packed.get("metadata", {}).get("auto_alerts", False))
+        cfg = BridgeLLMConfig.from_preset(
+            preset,
+            max_seq_len=max(384, max_len + 16),
+            use_auto_alerts=use_auto_alerts,
+        )
         model = BridgeLLM(cfg).to(dev)
 
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)

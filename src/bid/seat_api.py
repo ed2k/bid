@@ -288,69 +288,84 @@ class SeatApiEngine:
             return None
         return result.card if result is not None else None
 
+    @staticmethod
+    def _format_bid_response(
+        result: Any,
+        hist_list: Sequence[Call],
+        seat: Seat,
+        dealer: Seat,
+        vuln: int,
+    ) -> Dict[str, Any]:
+        from bid.bid_result import BidResultWithExplanation
+
+        meaning_res = BidResultWithExplanation.from_auction_meaning(
+            result.bid, hist_list, seat, dealer=dealer, vuln=vuln,
+            rule_set=getattr(result, "rule_set", ""),
+        )
+        result.alert = bool(getattr(result, "alert", False) or meaning_res.alert)
+        if not getattr(result, "rule_set", ""):
+            result.rule_set = meaning_res.rule_set
+        payload = result.to_brill_dict()
+        wire_bid = to_ctx([parse_call(result.bid)])
+        return {
+            **payload,
+            "bid": wire_bid,
+            "model": MODEL,
+            "candidates": [{"bid": wire_bid, "score": 1.0}],
+        }
+
     def bid(self, hand: Any, calls: Sequence[Call], seat: Seat,
             dealer: Seat, vuln: int) -> Dict[str, Any]:
+        from bid.bid_result import BidResultWithExplanation
+
+        hist_list = list(calls)
         if self.tree is not None:
-            from bid.bid_result import BidResultWithExplanation
             from bid.models import auction_legality_flags, is_call_legal
-            hist_list = list(calls)
             call, exp = self.tree.choose_call(hand, hist_list, seat, dealer, vuln)
             if exp.source == "tree_default_pass":
                 if self.fallback_bidder is not None:
                     fb = self.fallback_bidder
-                    fb_call: Optional[Call] = None
-                    if hasattr(fb, "best_call"):
-                        fb_call = fb.best_call(hand, hist_list, seat, dealer, vuln)
-                    elif hasattr(fb, "best_action"):
-                        fb_call = fb.best_action(hand, hist_list, seat, dealer, vuln)
-                    elif hasattr(fb, "actions"):
-                        cands = fb.actions(hand, hist_list, seat, dealer, vuln)
-                        fb_call = cands[0] if cands else None
-                    elif hasattr(fb, "choose_call"):
-                        res = fb.choose_call(hand, hist_list, seat, dealer, vuln)
-                        fb_call = res[0] if isinstance(res, tuple) else res
+                    result: Optional[BidResultWithExplanation] = None
+                    if hasattr(fb, "bid_with_explanation"):
+                        result = fb.bid_with_explanation(hand, hist_list, seat, dealer, vuln)
+                        fb_call = parse_call(result.bid)
+                    else:
+                        fb_call = None
+                        if hasattr(fb, "best_call"):
+                            fb_call = fb.best_call(hand, hist_list, seat, dealer, vuln)
+                        elif hasattr(fb, "best_action"):
+                            fb_call = fb.best_action(hand, hist_list, seat, dealer, vuln)
+                        elif hasattr(fb, "actions"):
+                            cands = fb.actions(hand, hist_list, seat, dealer, vuln)
+                            fb_call = cands[0] if cands else None
+                        elif hasattr(fb, "choose_call"):
+                            res = fb.choose_call(hand, hist_list, seat, dealer, vuln)
+                            fb_call = res[0] if isinstance(res, tuple) else res
                     last_bid, x_ok, xx_ok = auction_legality_flags(hist_list, seat, dealer)
                     if fb_call is None or not is_call_legal(fb_call, last_bid, x_ok, xx_ok):
                         fb_call = Call(CallType.PASS)
-                    return {
-                        "bid": to_ctx([fb_call]),
-                        "alert": False,
-                        "explanation": f"HYB_FALLBACK ({type(fb).__name__})",
-                        "model": MODEL,
-                        "candidates": [{"bid": to_ctx([fb_call]), "score": 1.0}],
-                    }
+                        result = None
+                    if result is None:
+                        result = BidResultWithExplanation.from_auction_meaning(
+                            fb_call,
+                            hist_list,
+                            seat,
+                            dealer=dealer,
+                            vuln=vuln,
+                            rule_id="HYB_FALLBACK",
+                            rule_set=str(getattr(exp, "node_name", "") or ""),
+                        )
+                    return self._format_bid_response(result, hist_list, seat, dealer, vuln)
                 if self.use_bayes:
                     result = self.bayes.bid_with_explanation(hand, hist_list, seat, dealer, vuln)
-                    fb_call = parse_call(result.bid)
-                    return {
-                        "bid": to_ctx([fb_call]),
-                        "alert": False,
-                        "explanation": str(result.means)[:300],
-                        "model": MODEL,
-                        "candidates": [{"bid": to_ctx([fb_call]), "score": 1.0}],
-                    }
+                    return self._format_bid_response(result, hist_list, seat, dealer, vuln)
             result = BidResultWithExplanation.from_tree_explanation(exp)
-            return {
-                "bid": to_ctx([call]),
-                "alert": False,
-                "explanation": str(result.means)[:300],
-                "model": MODEL,
-                "candidates": [{"bid": to_ctx([call]), "score": 1.0}],
-            }
+            return self._format_bid_response(result, hist_list, seat, dealer, vuln)
         elif self.use_bayes:
-            result = self.bayes.bid_with_explanation(hand, list(calls), seat,
-                                                      dealer, vuln)
+            result = self.bayes.bid_with_explanation(hand, hist_list, seat, dealer, vuln)
         else:
-            result = self.diff.bid_with_explanation(hand, list(calls), seat,
-                                                     dealer, vuln)
-        call = parse_call(result.bid)
-        return {
-            "bid": to_ctx([call]),
-            "alert": False,
-            "explanation": str(result.means)[:300],
-            "model": MODEL,
-            "candidates": [{"bid": to_ctx([call]), "score": 1.0}],
-        }
+            result = self.diff.bid_with_explanation(hand, hist_list, seat, dealer, vuln)
+        return self._format_bid_response(result, hist_list, seat, dealer, vuln)
 
     def lead(self, hand: Any, calls: Sequence[Call], seat: Seat,
              dealer: Seat, vuln: int) -> Dict[str, Any]:
@@ -366,12 +381,84 @@ class SeatApiEngine:
             card = choose_lead(list(hand.cards), declarer, strain)
         return {"card": card_str(card), "model": MODEL}
 
+    @staticmethod
+    def _known_hands_from_play(
+        hand: Any,
+        dummy: Optional[Any],
+        played: Sequence[Card],
+        seat: Seat,
+        declarer: Seat,
+        strain: Strain,
+    ) -> Dict[Seat, List[Card]]:
+        """Collect any seats whose full 13 cards are known from request + play history."""
+        from bid.models import Card, Rank
+        from bid.play_hybrid import assign_seats
+
+        known: Dict[Seat, List[Card]] = {}
+
+        def _reg(s: Seat, cards_seq: Sequence[Card]) -> None:
+            cs = list(cards_seq)
+            if len(cs) == 13 and len(set(cs)) == 13:
+                known[s] = cs
+
+        if hand is not None and hasattr(hand, "cards"):
+            _reg(seat, hand.cards)
+        if dummy is not None and hasattr(dummy, "cards"):
+            _reg(declarer.partner, dummy.cards)
+
+        if played:
+            try:
+                seat_cards = assign_seats(played, declarer, strain)
+            except ValueError:
+                seat_cards = []
+            by_seat: Dict[Seat, List[Card]] = {s: [] for s in Seat}
+            for s, c in seat_cards:
+                by_seat[s].append(c)
+            for s, cs in by_seat.items():
+                if s not in known:
+                    _reg(s, cs)
+
+        if len(known) == 3:
+            used = {c for cs in known.values() for c in cs}
+            if len(used) == 39:
+                missing = [s for s in Seat if s not in known][0]
+                rem = [
+                    Card(su, Rank(rk))
+                    for su in Suit
+                    for rk in range(2, 15)
+                    if Card(su, Rank(rk)) not in used
+                ]
+                if len(rem) == 13:
+                    known[missing] = rem
+        return known
+
     def play(self, hand: Any, dummy: Optional[Any], played: Sequence[Card],
              calls: Sequence[Call], seat: Seat, dealer: Seat,
              vuln: int) -> Dict[str, Any]:
+        from bid.bid_result import check_auction_consistency
+
         con = contract_of(calls, dealer, vuln)
+        opp_seats = [s for s in Seat if s not in (seat, seat.partner)]
+        opp_consistency: Optional[Dict[str, Any]] = None
+        if con is not None:
+            known = self._known_hands_from_play(
+                hand, dummy, played, seat, con[2], con[1]
+            )
+            if all(s in known for s in opp_seats):
+                opp_consistency = check_auction_consistency(
+                    known,
+                    calls,
+                    dealer=dealer,
+                    vuln=vuln,
+                    seats=opp_seats,
+                    hcp_slack=1,
+                ).to_dict()
+
         if con is None or len(played) >= 52:
-            return {"boardOver": True, "model": MODEL}
+            out: Dict[str, Any] = {"boardOver": True, "model": MODEL}
+            if opp_consistency is not None:
+                out["opponentConsistency"] = opp_consistency
+            return out
         level, strain, declarer, doubled = con
         dummy_seat = declarer.partner
         to_play, trick = derive_play(played, declarer, strain)
@@ -402,7 +489,10 @@ class SeatApiEngine:
                 card = None
         if card is None:
             card = choose_card(avail, trick, to_play, strain, declarer)
-        return {"card": card_str(card), "model": MODEL}
+        out = {"card": card_str(card), "model": MODEL}
+        if opp_consistency is not None:
+            out["opponentConsistency"] = opp_consistency
+        return out
 
 
 def card_str(card: Card) -> str:

@@ -144,6 +144,7 @@ class RemoteBrillBidder:
         self.client = client
         self.delay = float(delay)
         self.name = "remote_brill"
+        self.recorded_results: Dict[Tuple[str, str], Any] = {}
 
     def actions(
         self,
@@ -153,15 +154,18 @@ class RemoteBrillBidder:
         dealer: Seat,
         vuln: int,
     ) -> List[Call]:
+        ctx_str = auction_ctx(history)
         res = self.client.bid(
             hand,
-            ctx=auction_ctx(history),
+            ctx=ctx_str,
             seat=my_seat,
             dealer=dealer,
             vul=vuln,
         )
         if self.delay > 0 and self.client.cache_misses > 0:
             time.sleep(self.delay)
+        if res is not None:
+            self.recorded_results[(ctx_str, my_seat.name)] = res
         if res and getattr(res, "bid", None):
             return [parse_call(res.bid)]
         return [Call(CallType.PASS)]
@@ -276,8 +280,33 @@ def play_full_board(
     arena: Optional[BiddingArena] = None,
 ) -> Dict[str, Any]:
     """Play a complete board (Auction + 52-card play) and score NS duplicate points."""
+    from bid.bid_result import check_auction_consistency
+
     ar = arena or BiddingArena(deterministic=True)
     calls, dd_ns_score = ar.play_board(deal, ns_bidder, ew_bidder)
+
+    def _explanations_for_side(bidder: Any, seats_set: Tuple[Seat, ...]) -> Optional[List[Any]]:
+        rec = getattr(bidder, "recorded_results", None)
+        if not rec:
+            return None
+        out_exps: List[Any] = [None] * len(calls)
+        for i in range(len(calls)):
+            s = Seat((deal.dealer.value + i) % 4)
+            if s in seats_set:
+                out_exps[i] = rec.get((auction_ctx(calls[:i]), s.name))
+        return out_exps
+
+    ew_exps = _explanations_for_side(ew_bidder, (Seat.EAST, Seat.WEST))
+    ns_exps = _explanations_for_side(ns_bidder, (Seat.NORTH, Seat.SOUTH))
+    ew_consistency = check_auction_consistency(
+        deal.hands, calls, dealer=deal.dealer, vuln=deal.vuln,
+        explanations=ew_exps, seats=(Seat.EAST, Seat.WEST), hcp_slack=1,
+    ).to_dict()
+    ns_consistency = check_auction_consistency(
+        deal.hands, calls, dealer=deal.dealer, vuln=deal.vuln,
+        explanations=ns_exps, seats=(Seat.NORTH, Seat.SOUTH), hcp_slack=1,
+    ).to_dict()
+
     con = contract_of(calls, deal.dealer, deal.vuln)
     if con is None:
         return {
@@ -289,6 +318,8 @@ def play_full_board(
             "realized_tricks": 0,
             "dd_tricks": 0,
             "played": [],
+            "ew_consistency": ew_consistency,
+            "ns_consistency": ns_consistency,
         }
 
     level, strain, declarer, doubled = con
@@ -347,6 +378,8 @@ def play_full_board(
         "realized_tricks": int(realized_tricks),
         "dd_tricks": int(dd_tricks),
         "played": played,
+        "ew_consistency": ew_consistency,
+        "ns_consistency": ns_consistency,
     }
 
 
@@ -405,6 +438,9 @@ def evaluate_duplicate_match(
     losses = 0
     ties = 0
 
+    opp_cons_checked = 0
+    opp_cons_ok = 0
+    opp_cons_issues = 0
     for idx, deal in enumerate(deals, start=1):
         rec = play_duplicate_board(
             deal, cand_bidder, cand_player, base_bidder, base_player, arena=arena
@@ -421,6 +457,11 @@ def evaluate_duplicate_match(
 
         open_res = rec["open"]
         closed_res = rec["closed"]
+        for side_c in (open_res.get("ew_consistency"), closed_res.get("ns_consistency")):
+            if side_c:
+                opp_cons_checked += int(side_c.get("total_calls_checked", 0))
+                opp_cons_ok += int(side_c.get("consistent_calls", 0))
+                opp_cons_issues += len(side_c.get("issues", []))
         if verbose_boards:
             print(
                 f"  bd {idx:2d} | open={_fmt_con(open_res):<8} "
@@ -455,6 +496,11 @@ def evaluate_duplicate_match(
         "mean_cand_def_trick_saved": (
             sum(def_trick_diffs) / len(def_trick_diffs) if def_trick_diffs else 0.0
         ),
+        "opp_consistency_rate": (
+            opp_cons_ok / opp_cons_checked if opp_cons_checked > 0 else 1.0
+        ),
+        "opp_consistency_calls": opp_cons_checked,
+        "opp_consistency_issues": opp_cons_issues,
         "elapsed_sec": round(time.time() - t0, 2),
     }
 

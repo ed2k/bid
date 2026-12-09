@@ -135,6 +135,7 @@ def generate_board_examples(
     seed: int = 0,
     include_play: bool = True,
     skip_forced_plays: bool = True,
+    auto_alerts: bool = False,
     max_seq_len: int = 320,
 ) -> Tuple[List[Dict[str, Any]], bool]:
     """Play one full board (auction + optional 52-card play) and collect examples.
@@ -156,6 +157,7 @@ def generate_board_examples(
             seat=seat,
             dealer=deal.dealer,
             vuln=deal.vuln,
+            auto_alerts=auto_alerts,
             max_seq_len=max_seq_len,
         )
         mask = legal_bidding_mask(prefix, seat, deal.dealer)
@@ -233,6 +235,7 @@ def generate_board_examples(
                     vuln=deal.vuln,
                     dummy_cards=shown_dummy,
                     viewer=viewer,
+                    auto_alerts=auto_alerts,
                     max_seq_len=max_seq_len,
                 )
                 mask = legal_play_mask(avail, trick)
@@ -316,6 +319,7 @@ def _run_worker_board(task: Tuple[int, Any]) -> Tuple[List[Dict[str, Any]], bool
         seed=_WORKER_CFG["seed"] + board_id * 101,
         include_play=_WORKER_CFG["include_play"],
         skip_forced_plays=_WORKER_CFG["skip_forced_plays"],
+        auto_alerts=_WORKER_CFG.get("auto_alerts", False),
         max_seq_len=_WORKER_CFG["max_seq_len"],
     )
     # Strip torch.Tensors before IPC so macOS workers never touch torch_shm_manager/fds.
@@ -384,6 +388,7 @@ def generate_dataset(
     hybrid_worlds: int = 4,
     include_play: bool = True,
     skip_forced_plays: bool = True,
+    auto_alerts: bool = False,
     max_seq_len: int = 320,
     workers: int = 1,
 ) -> Dict[str, Any]:
@@ -399,6 +404,7 @@ def generate_dataset(
         "seed": int(seed),
         "include_play": bool(include_play),
         "skip_forced_plays": bool(skip_forced_plays),
+        "auto_alerts": bool(auto_alerts),
         "max_seq_len": int(max_seq_len),
     }
 
@@ -443,6 +449,7 @@ def generate_dataset(
         "hybrid_worlds": hybrid_worlds,
         "include_play": include_play,
         "skip_forced_plays": skip_forced_plays,
+        "auto_alerts": bool(auto_alerts),
         "max_seq_len": max_seq_len,
         "passed_out_boards": passed_out,
         "num_bid_examples": n_bid,
