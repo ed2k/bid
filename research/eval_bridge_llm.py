@@ -553,6 +553,12 @@ def main() -> int:
     ap.add_argument("--belief-beta", type=float, default=0.0)
     ap.add_argument("--prior-weight", type=float, default=0.0)
     ap.add_argument("--entropy-threshold", type=float, default=0.0)
+    ap.add_argument("--bid-worlds", type=int, default=0,
+                    help="Sampled worlds for entropy-gated top-K EV bid rollout (0 disables)")
+    ap.add_argument("--bid-top-k", type=int, default=3,
+                    help="Top neural candidate bids to roll out when --bid-worlds > 0")
+    ap.add_argument("--bid-entropy-threshold", type=float, default=0.35,
+                    help="Policy entropy gate below which confident bids bypass EV rollout")
     ap.add_argument("--verbose-boards", action="store_true")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args()
@@ -595,6 +601,11 @@ def main() -> int:
             def _get_llm_hybrid() -> BridgeLLMHybridAgent:
                 nonlocal llm_hybrid_shared
                 if llm_hybrid_shared is None:
+                    cont = (
+                        BeliefStateBidder(args.tdsl, fallback_bidder=_get_neural())
+                        if args.bid_worlds > 0
+                        else None
+                    )
                     llm_hybrid_shared = BridgeLLMHybridAgent(
                         neural=_get_neural(),
                         num_worlds=args.hybrid_worlds,
@@ -602,6 +613,10 @@ def main() -> int:
                         belief_beta=args.belief_beta,
                         prior_weight=args.prior_weight,
                         entropy_threshold=args.entropy_threshold,
+                        bid_worlds=args.bid_worlds,
+                        bid_top_k=args.bid_top_k,
+                        bid_entropy_threshold=args.bid_entropy_threshold,
+                        continuation_bidder=cont,
                     )
                 return llm_hybrid_shared
 
@@ -676,6 +691,9 @@ def main() -> int:
                     belief_beta=args.belief_beta,
                     prior_weight=args.prior_weight,
                     entropy_threshold=args.entropy_threshold,
+                    bid_worlds=args.bid_worlds,
+                    bid_top_k=args.bid_top_k,
+                    bid_entropy_threshold=args.bid_entropy_threshold,
                 )
             )
             res = evaluate_duplicate_match(

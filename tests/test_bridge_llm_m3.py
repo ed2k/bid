@@ -215,6 +215,82 @@ class TestBridgeLLMMilestone3(unittest.TestCase):
             unseen_east = [c for c in world[Seat.EAST] if c != e_card]
             self.assertFalse(any(c.suit == led_suit for c in unseen_east))
 
+    def test_hybrid_bid_ev_rollout_picks_higher_ev_call(self):
+        from unittest import mock
+        from bid.bridge_tokenizer import call_to_action_id
+        from bid.dds import DDSolver
+
+        deal = build_deals(1, seed=212, include_stratified=False)[0]
+        # Contested auction: North opened 1S, East passed, South raised 2S, West passed, North to act.
+        pass_c = Call(CallType.PASS)
+        s4_c = Call(CallType.BID, 4, Strain.SPADES)
+        pass_id = call_to_action_id(pass_c)
+        s4_id = call_to_action_id(s4_c)
+
+        probs_close = torch.zeros(90, dtype=torch.float32)
+        probs_close[pass_id] = 0.45
+        probs_close[s4_id] = 0.42
+        belief_uniform = torch.full((52, 4), 0.25, dtype=torch.float32)
+
+        class _MockNeural:
+            def __init__(self, probs, top_call, top_p, ent):
+                self._probs = probs
+                self._top_call = top_call
+                self._top_p = top_p
+                self._ent = ent
+
+            def choose_call(self, hand, history, seat, dealer, vuln=0):
+                return self._top_call, {
+                    "source": "bridge_llm",
+                    "action_id": call_to_action_id(self._top_call),
+                    "entropy": self._ent,
+                    "prob": self._top_p,
+                    "policy_probs": self._probs,
+                    "expected_tricks": 9.0,
+                    "expected_imp": 0.0,
+                    "belief_probs": belief_uniform,
+                }
+
+            def best_action(self, hand, history, seat, dealer, vuln=0):
+                return self._top_call
+
+        class _PassCont:
+            def best_call(self, hand, history, seat, dealer, vuln=0):
+                return Call(CallType.PASS)
+
+        hist = [Call(CallType.BID, 1, Strain.SPADES), Call(CallType.PASS), Call(CallType.BID, 2, Strain.SPADES), Call(CallType.PASS)]
+        hybrid = BridgeLLMHybridAgent(
+            neural=_MockNeural(probs_close, pass_c, 0.45, 0.85),
+            bid_worlds=4,
+            bid_top_k=2,
+            bid_entropy_threshold=0.35,
+            continuation_bidder=_PassCont(),
+            seed=77,
+        )
+        # Mock DD tricks = 10 -> 4S scores +420/+620 while 2S scores +170 (4S clearly higher EV IMP)
+        with mock.patch.object(DDSolver, "get_tricks", return_value=10):
+            chosen, info = hybrid.choose_call(deal.hands[Seat.NORTH], hist, Seat.NORTH, Seat.NORTH, vuln=0)
+        self.assertEqual(chosen, s4_c)
+        self.assertEqual(info["source"], "bridge_llm_bid_ev")
+        self.assertGreater(info["bid_ev"]["4S"]["ev_imp"], 0.0)
+        self.assertEqual(info["bid_ev"]["4S"]["win_rate"], 1.0)
+
+        # High confidence bypasses rollout cleanly
+        probs_hi = torch.zeros(90, dtype=torch.float32)
+        probs_hi[pass_id] = 0.95
+        probs_hi[s4_id] = 0.05
+        hybrid_conf = BridgeLLMHybridAgent(
+            neural=_MockNeural(probs_hi, pass_c, 0.95, 0.15),
+            bid_worlds=4,
+            bid_top_k=2,
+            bid_entropy_threshold=0.35,
+            continuation_bidder=_PassCont(),
+        )
+        with mock.patch.object(DDSolver, "get_tricks", side_effect=AssertionError("should bypass")):
+            c_hi, info_hi = hybrid_conf.choose_call(deal.hands[Seat.NORTH], hist, Seat.NORTH, Seat.NORTH, vuln=0)
+        self.assertEqual(c_hi, pass_c)
+        self.assertEqual(info_hi["source"], "bridge_llm")
+
 
 if __name__ == "__main__":
     unittest.main()
