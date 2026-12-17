@@ -60,7 +60,7 @@ class HybridPlayPlayer:
         self,
         num_worlds: int = 6,
         seed: int = 2024,
-        use_suitc: bool = False,
+        use_suitc: bool = True,
         use_quirk: bool = False,
         adaptive_worlds: bool = False,
     ):

@@ -1385,19 +1385,30 @@ def _apply_suitc_tiebreak(
     if not opt_ranks:
         return best_card
 
-    if SuitCSolver.cards_to_suitc_str([best_card]) in opt_ranks:
-        return best_card
-
     matching = [c for c in suit_cands if SuitCSolver.cards_to_suitc_str([c]) in opt_ranks]
     if not matching:
         return best_card
 
+    best_trks = evaluated[best_card]["expected_declarer_tricks"]
+    best_u = evaluated[best_card]["composite_utility"]
+    boosted_any = False
+    for c in matching:
+        gap_c = best_trks - evaluated[c]["expected_declarer_tricks"]
+        if gap_c <= max_trick_gap:
+            bonus = min(0.11, 0.34 * max(0.05, max_trick_gap - max(0.0, gap_c)))
+            # Ensure tied or near-tied SuitC-optimal card clears best_u cleanly.
+            if (evaluated[c]["composite_utility"] + bonus) <= best_u and gap_c <= 0.10:
+                evaluated[c]["composite_utility"] = best_u + bonus
+            else:
+                evaluated[c]["composite_utility"] += bonus
+            boosted_any = True
+
+    if SuitCSolver.cards_to_suitc_str([best_card]) in opt_ranks:
+        return best_card
+
     suitc_card = max(matching, key=lambda c: evaluated[c]["composite_utility"])
-    trick_gap = (
-        evaluated[best_card]["expected_declarer_tricks"]
-        - evaluated[suitc_card]["expected_declarer_tricks"]
-    )
-    if trick_gap <= max_trick_gap:
+    trick_gap = best_trks - evaluated[suitc_card]["expected_declarer_tricks"]
+    if trick_gap <= max_trick_gap and boosted_any:
         return suitc_card
     return best_card
 
@@ -1507,6 +1518,44 @@ def _apply_quirk_lookahead(
     return chosen if chosen in evaluated else best_card
 
 
+def _nt_opening_lead_bonus(
+    ctx: PlayContext, card: Card, hand_cards: Sequence[Card]
+) -> float:
+    """Lightweight single-dummy NT opening-lead tie-breaker (max <= 0.050).
+
+    Favors long suits, top of touching honor sequences (including interior
+    sequences such as JT in KJT862), and suits not bid naturally by declarer's
+    side so Monte Carlo near-ties resolve toward standard Bridge leads.
+    """
+    same_suit_ranks = {c.rank.value for c in hand_cards if c.suit == card.suit}
+    len_s = len(same_suit_ranks)
+    bonus = 0.0
+    if len_s == 5:
+        bonus += 0.015
+    elif len_s >= 6:
+        bonus += 0.035
+
+    r = int(card.rank.value)
+    if r >= 10 and (r - 1) in same_suit_ranks:
+        bonus += 0.015
+
+    if ctx.calls:
+        decl_bid_suits: Set[Suit] = set()
+        for idx, call in enumerate(ctx.calls):
+            bidder = Seat((ctx.dealer.value + idx) % 4)
+            if (
+                _same_side(bidder, ctx.declarer)
+                and call.type == CallType.BID
+                and call.strain is not None
+                and call.strain != Strain.NT
+            ):
+                decl_bid_suits.add(Suit(call.strain.value))
+        if card.suit not in decl_bid_suits:
+            bonus += 0.008
+
+    return bonus
+
+
 def evaluate(ctx: PlayContext,
              candidates: Sequence[Card],
              worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
@@ -1605,6 +1654,16 @@ def evaluate(ctx: PlayContext,
         trick_comp = math.exp(-max(0.0, best_actor_tricks - actor_tricks) * 1.1)
         values["composite_utility"] = 0.65 * score_comp + 0.25 * goal_comp + 0.10 * trick_comp
 
+    if (
+        len(ctx.played) == 0
+        and not ctx.trick
+        and ctx.strain == Strain.NT
+        and ctx.to_play in ctx.known_hands
+    ):
+        leader_hand = ctx.known_hands[ctx.to_play]
+        for card_c, values in evaluated.items():
+            values["composite_utility"] += _nt_opening_lead_bonus(ctx, card_c, leader_hand)
+
     led_suit = ctx.trick[0][1].suit if ctx.trick else None
     trump_suit = Suit(ctx.strain.value) if ctx.strain != Strain.NT else None
     played_set = {c for _, c in ctx.played}
@@ -1613,10 +1672,32 @@ def evaluate(ctx: PlayContext,
     if is_doomed_lead:
         for c in candidates:
             suit_rem_counts[c.suit] = suit_rem_counts.get(c.suit, 0) + 1
+    cur_win_seat = trick_winner(ctx.trick, ctx.strain) if ctx.trick else None
+    partner_winning = cur_win_seat is not None and _same_side(cur_win_seat, ctx.to_play)
+    partner_safe_win = False
+    if partner_winning and led_suit is not None:
+        if len(ctx.trick) == 3:
+            partner_safe_win = True
+        else:
+            cur_win_card = next((c for s, c in ctx.trick if s == cur_win_seat), None)
+            if cur_win_card is not None:
+                if trump_suit is not None and cur_win_card.suit == trump_suit and cur_win_card.suit != led_suit:
+                    partner_safe_win = True
+                else:
+                    visible_cards = (
+                        played_set
+                        | {c for _, c in ctx.trick}
+                        | {c for cards in ctx.known_hands.values() for c in cards}
+                    )
+                    partner_safe_win = all(
+                        Card(led_suit, Rank(r)) in visible_cards
+                        for r in range(int(cur_win_card.rank.value) + 1, 15)
+                    )
+    is_def_mid_lead = (not actor_is_declarer) and (not ctx.trick) and (len(ctx.played) > 0)
 
     def _tiebreak_key(
         item: Tuple[Card, Dict[str, float]]
-    ) -> Tuple[float, float, float, float, int, int, int, int]:
+    ) -> Tuple[float, float, float, float, int, int, int, int, int, int]:
         card_c, st = item
         is_off_suit = led_suit is not None and card_c.suit != led_suit
         non_trump_discard = (
@@ -1624,7 +1705,27 @@ def evaluate(ctx: PlayContext,
             if (is_off_suit and trump_suit is not None and card_c.suit == trump_suit)
             else 1
         )
-        conserve_off_suit = -int(card_c.rank.value) if is_off_suit else 0
+        if led_suit is not None and not is_off_suit and partner_winning:
+            would_win = (
+                trick_winner(list(ctx.trick) + [(ctx.to_play, card_c)], ctx.strain)
+                == ctx.to_play
+            )
+            if partner_safe_win:
+                avoid_overtake_partner = 0 if would_win else 1
+            else:
+                avoid_overtake_partner = 1 if would_win else 0
+        else:
+            avoid_overtake_partner = 1
+        def_master_lead = (
+            1
+            if (
+                is_def_mid_lead
+                and _is_master_in_suit(card_c, played_set)
+                and (trump_suit is None or card_c.suit != trump_suit)
+            )
+            else 0
+        )
+        conserve_rank = -int(card_c.rank.value) if led_suit is not None else 0
         pseudo_master = 0
         pseudo_len = 0
         if is_doomed_lead and _is_master_in_suit(card_c, played_set):
@@ -1635,10 +1736,12 @@ def evaluate(ctx: PlayContext,
             st["expected_score"],
             tie_sign * st["make_probability"],
             tie_sign * st["expected_declarer_tricks"],
+            avoid_overtake_partner,
+            def_master_lead,
             pseudo_master,
             pseudo_len,
             non_trump_discard,
-            conserve_off_suit,
+            conserve_rank,
         )
 
     best_card, best_stats = max(evaluated.items(), key=_tiebreak_key)
@@ -1667,13 +1770,33 @@ def choose_card(ctx: PlayContext, num_worlds: int = 12,
     if not candidates:
         return None
     eff_worlds = num_worlds
+    if num_worlds >= 4:
+        if len(ctx.played) == 0 and not ctx.trick:
+            # Opening lead has maximum hidden information (39 unseen cards);
+            # boost PIMC sample count at 1 ply/board to curb Monte Carlo variance.
+            eff_worlds = max(eff_worlds, 18)
+        elif (
+            len(ctx.played) < 4
+            and _same_side(ctx.to_play, ctx.declarer)
+            and (ctx.level >= 4 or (ctx.level >= 3 and ctx.strain == Strain.NT) or ctx.doubled > 0)
+        ):
+            # Trick 1 declarer/dummy hold-up vs win decision (26 unseen cards, 1 ply/board).
+            eff_worlds = max(eff_worlds, 32)
+        elif (
+            len(ctx.played) < 20
+            and _same_side(ctx.to_play, ctx.declarer)
+            and (ctx.level >= 4 or (ctx.level >= 3 and ctx.strain == Strain.NT) or ctx.doubled > 0)
+        ):
+            # Early declarer/dummy plays (both leads & tenace/finesse follows) in game/slam/doubled
+            # contracts drive make-or-break swings.
+            eff_worlds = max(eff_worlds, 16)
     if (
         adaptive_worlds
         and _same_side(ctx.to_play, ctx.declarer)
         and len(ctx.played) < 16
         and (ctx.level >= 6 or (ctx.level >= 3 and ctx.strain == Strain.NT))
     ):
-        eff_worlds = max(num_worlds, 24)
+        eff_worlds = max(eff_worlds, 24)
     worlds = sample_worlds(ctx, num_worlds=eff_worlds, seed=seed)
     return evaluate(ctx, candidates, worlds, use_suitc=use_suitc, use_quirk=use_quirk)
 

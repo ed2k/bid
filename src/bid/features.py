@@ -193,6 +193,8 @@ class BridgeFeatures:
         features["keycard_count_1430"] = hand.ace_count # Base aces
         # Trump-specific keycard counts for the two agreed majors.  The TDSL
         # uses these when the RKCB auction already fixes hearts or spades.
+        features["rkcb_c_kc"] = hand.ace_count + (1 if (c_mask >> 11) & 1 else 0)
+        features["rkcb_d_kc"] = hand.ace_count + (1 if (d_mask >> 11) & 1 else 0)
         features["rkcb_h_kc"] = hand.ace_count + (1 if (h_mask >> 11) & 1 else 0)
         features["rkcb_s_kc"] = hand.ace_count + (1 if (s_mask >> 11) & 1 else 0)
 

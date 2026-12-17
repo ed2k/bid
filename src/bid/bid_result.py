@@ -22,6 +22,10 @@ _REQ_KEY_MAP = (
     ("total_points", "totalpoints"),
     ("is_balanced", "balanced"),
     ("controls", "controls"),
+    ("spade_len", "S"),
+    ("heart_len", "H"),
+    ("diamond_len", "D"),
+    ("club_len", "C"),
     ("spades", "S"),
     ("hearts", "H"),
     ("diamonds", "D"),
@@ -34,6 +38,10 @@ _EXP_KEY_MAP = (
     ("total_points", "TP"),
     ("is_balanced", "Balanced"),
     ("controls", "Controls"),
+    ("spade_len", "S"),
+    ("heart_len", "H"),
+    ("diamond_len", "D"),
+    ("club_len", "C"),
     ("spades", "S"),
     ("hearts", "H"),
     ("diamonds", "D"),
@@ -390,6 +398,24 @@ def _split_top_level_and(expr: str) -> List[str]:
     return [p for p in parts if p]
 
 
+def _suit_support_points(hand: Any, suit: Suit) -> int:
+    """Shortness-adjusted support points for ``suit`` (matches bridge/hybrid-worker-core.js)."""
+    hcp = int(hand.hcp)
+    trump_len = int(hand.length(suit))
+    short_pts = 0
+    for s in Suit:
+        if s == suit:
+            continue
+        length = int(hand.length(s))
+        if length == 0:
+            short_pts += 5 if trump_len >= 4 else 3
+        elif length == 1:
+            short_pts += 3 if trump_len >= 4 else 2
+        elif length == 2:
+            short_pts += 1
+    return hcp + short_pts
+
+
 def _hand_feature_map(hand: Any) -> Dict[str, Any]:
     from bid.bridge_tokenizer import compute_ltc
 
@@ -403,23 +429,38 @@ def _hand_feature_map(hand: Any) -> Dict[str, Any]:
     h_len = int(hand.length(Suit.HEARTS))
     d_len = int(hand.length(Suit.DIAMONDS))
     c_len = int(hand.length(Suit.CLUBS))
+    sp_pts = _suit_support_points(hand, Suit.SPADES)
+    hp_pts = _suit_support_points(hand, Suit.HEARTS)
+    dp_pts = _suit_support_points(hand, Suit.DIAMONDS)
+    cp_pts = _suit_support_points(hand, Suit.CLUBS)
+    len_pts = hcp + sum(max(0, int(l) - 4) for l in lens)
     return {
         "hcp": hcp,
         "totalpoints": tp,
         "total_points": tp,
         "tp": tp,
+        "lengthpoints": len_pts,
+        "supportpoints": max(sp_pts, hp_pts, dp_pts, cp_pts),
+        "spadepoints": sp_pts,
+        "heartpoints": hp_pts,
+        "diamondpoints": dp_pts,
+        "clubpoints": cp_pts,
         "losers": ltc,
         "ltc": ltc,
         "losing_trick_count": ltc,
         "controls": ctrl,
         "s": s_len,
         "spades": s_len,
+        "spade_len": s_len,
         "h": h_len,
         "hearts": h_len,
+        "heart_len": h_len,
         "d": d_len,
         "diamonds": d_len,
+        "diamond_len": d_len,
         "c": c_len,
         "clubs": c_len,
+        "club_len": c_len,
         "longest_suit_len": max(lens) if lens else 0,
         "shortest_suit_len": min(lens) if lens else 0,
         "balanced": bal,
@@ -469,9 +510,25 @@ def _eval_atomic_clause(clause: str, fmap: Dict[str, Any]) -> Optional[bool]:
     return None
 
 
+def _branch_has_parseable_clause(expr: str, fmap: Dict[str, Any]) -> bool:
+    """Return True if ``expr`` has at least one parseable numeric/boolean constraint."""
+    for part in _split_top_level_or(expr):
+        for clause in _split_top_level_and(part):
+            if len(_split_top_level_or(clause)) > 1:
+                if _branch_has_parseable_clause(clause, fmap):
+                    return True
+            elif _eval_atomic_clause(clause, fmap) is not None:
+                return True
+    return False
+
+
 def _eval_requires_branch(expr: str, fmap: Dict[str, Any]) -> List[str]:
     or_parts = _split_top_level_or(expr)
     if len(or_parts) > 1:
+        # If any OR branch is purely an unparsed/opaque predicate (e.g. Preference(C),
+        # Takeout(...), lightminoropening(...)), do not emit false violations.
+        if any(not _branch_has_parseable_clause(branch, fmap) for branch in or_parts):
+            return []
         best_failures: Optional[List[str]] = None
         for branch in or_parts:
             fails = _eval_requires_branch(branch, fmap)
@@ -490,6 +547,666 @@ def _eval_requires_branch(expr: str, fmap: Dict[str, Any]) -> List[str]:
         if ok is False:
             failures.append(_strip_outer_parens(clause))
     return failures
+
+
+_FB_SUIT_LETTERS = ("C", "D", "H", "S")
+_FB_SUIT_WORDS = ("Clubs", "Diamonds", "Hearts", "Spades")
+
+
+def _make_fallback_result(
+    call_str: str,
+    *,
+    means: str,
+    description: str,
+    requires: str = "",
+    alert: bool = False,
+    extra_raw: Optional[Dict[str, Any]] = None,
+) -> BidResultWithExplanation:
+    clean_req = str(requires or "").strip()
+    clean_desc = str(description or means or "").strip()
+    explanation = f"{clean_desc} :: {clean_req}" if clean_req else clean_desc
+    raw: Dict[str, Any] = {"source": "hybrid_fallback"}
+    if extra_raw:
+        raw.update(extra_raw)
+    return BidResultWithExplanation(
+        bid=call_str,
+        alert=bool(alert),
+        means=means,
+        requires=clean_req,
+        explanation=explanation,
+        rule_set="hybrid_fallback",
+        rule_id="HYB_FALLBACK",
+        priority=0.0,
+        fallback=True,
+        raw=raw,
+    )
+
+
+def explain_fallback_bid(
+    call: Call | str,
+    history: Sequence[Call],
+    my_seat: Seat,
+    dealer: Seat = Seat.NORTH,
+    vuln: int = Vulnerability.NONE,
+    *,
+    extra_raw: Optional[Dict[str, Any]] = None,
+) -> BidResultWithExplanation:
+    """Synthesize Brill-compatible bid disclosure solely from public ``history`` and ``call``."""
+    from bid.brill.convert import parse_call
+    from bid.models import CallType, Strain
+
+    del vuln
+    call_obj = call if isinstance(call, Call) else parse_call(str(call))
+    call_str = str(call_obj)
+    hist_calls = [c if isinstance(c, Call) else parse_call(str(c)) for c in history]
+
+    seat_val = int(my_seat.value)
+    partner_val = (seat_val + 2) % 4
+
+    prior_calls: List[Tuple[int, Call]] = []
+    for idx, c in enumerate(hist_calls):
+        prior_calls.append(((int(dealer.value) + idx) % 4, c))
+
+    prior_bids = [(s, c) for s, c in prior_calls if c.type == CallType.BID]
+    our_bids = [(s, c) for s, c in prior_bids if s % 2 == seat_val % 2]
+    partner_bids = [c for s, c in prior_bids if s == partner_val]
+    my_bids = [c for s, c in prior_bids if s == seat_val]
+    opp_bids = [c for s, c in prior_bids if s % 2 != seat_val % 2]
+    last_bid_entry = prior_bids[-1] if prior_bids else None
+    last_non_pass = next(
+        ((s, c) for s, c in reversed(prior_calls) if c.type != CallType.PASS),
+        None,
+    )
+    kw = {"extra_raw": extra_raw}
+
+    # 1. PASS
+    if call_obj.type == CallType.PASS:
+        if not prior_bids:
+            return _make_fallback_result(
+                call_str,
+                means="PASS_OPEN",
+                description="Pass (below opening values)",
+                requires="hcp <= 13",
+                **kw,
+            )
+        if (
+            last_bid_entry is not None
+            and last_bid_entry[0] == partner_val
+            and not my_bids
+            and not opp_bids
+        ):
+            return _make_fallback_result(
+                call_str,
+                means="PASS_RESPONSE",
+                description="Pass (signoff / weak response)",
+                requires="hcp <= 10" if int(last_bid_entry[1].level) == 1 else "",
+                **kw,
+            )
+        return _make_fallback_result(
+            call_str,
+            means="PASS",
+            description="Pass (no further action)",
+            **kw,
+        )
+
+    # 2. DOUBLE
+    if call_obj.type == CallType.DOUBLE:
+        if last_bid_entry is not None and last_bid_entry[0] % 2 != seat_val % 2:
+            lb_seat, lb_call = last_bid_entry
+            lb_lvl = int(lb_call.level)
+            lb_den = int(lb_call.strain.value)
+            if (
+                len(partner_bids) == 1
+                and not my_bids
+                and int(partner_bids[0].level) == 1
+                and lb_lvl <= 3
+                and lb_den < 4
+                and lb_seat == (seat_val + 3) % 4
+            ):
+                return _make_fallback_result(
+                    call_str,
+                    means="NEGATIVE_DOUBLE",
+                    description="Negative double (values and unbid suit(s))",
+                    requires="hcp >= 6",
+                    alert=True,
+                    **kw,
+                )
+            partner_doubled = any(
+                s == partner_val and c.type == CallType.DOUBLE for s, c in prior_calls
+            )
+            my_passed = any(s == seat_val and c.type == CallType.PASS for s, c in prior_calls)
+            if (
+                not our_bids
+                and not partner_doubled
+                and my_passed
+                and len(opp_bids) >= 2
+                and lb_lvl >= 2
+                and lb_den < 4
+            ):
+                return _make_fallback_result(
+                    call_str,
+                    means=f"LEAD_DIRECTING_X_{lb_lvl}{_FB_SUIT_LETTERS[lb_den]}",
+                    description=f"Lead-directing / penalty double of {lb_lvl}{_FB_SUIT_LETTERS[lb_den]}",
+                    alert=True,
+                    **kw,
+                )
+            if not our_bids and lb_lvl <= 2 and lb_den < 4:
+                return _make_fallback_result(
+                    call_str,
+                    means="TAKEOUT_DOUBLE",
+                    description=f"Takeout double of {lb_lvl}{_FB_SUIT_LETTERS[lb_den]}",
+                    requires="hcp >= 11",
+                    **kw,
+                )
+            if (
+                not our_bids
+                and not partner_doubled
+                and len(opp_bids) == 1
+                and 3 <= lb_lvl <= 4
+                and lb_den < 4
+            ):
+                return _make_fallback_result(
+                    call_str,
+                    means="TAKEOUT_DOUBLE",
+                    description=f"Takeout / optional double of {lb_lvl}{_FB_SUIT_LETTERS[lb_den]}",
+                    requires="hcp >= 11",
+                    **kw,
+                )
+            if (
+                not our_bids
+                and not partner_doubled
+                and len(opp_bids) >= 2
+                and lb_lvl >= 3
+                and lb_den < 4
+            ):
+                return _make_fallback_result(
+                    call_str,
+                    means=f"LEAD_DIRECTING_X_{lb_lvl}{_FB_SUIT_LETTERS[lb_den]}",
+                    description=f"Lead-directing double of {lb_lvl}{_FB_SUIT_LETTERS[lb_den]}",
+                    alert=True,
+                    **kw,
+                )
+            if lb_lvl <= 3 and len(opp_bids) >= 2 and (our_bids or partner_doubled):
+                return _make_fallback_result(
+                    call_str,
+                    means="COMPETITIVE_DOUBLE",
+                    description="Competitive / responsive double (values)",
+                    requires="hcp >= 8",
+                    alert=True,
+                    **kw,
+                )
+            return _make_fallback_result(
+                call_str,
+                means="PENALTY_DOUBLE",
+                description=f"Penalty double of {lb_call}",
+                **kw,
+            )
+        return _make_fallback_result(call_str, means="DOUBLE", description="Double", **kw)
+
+    # 3. REDOUBLE
+    if call_obj.type == CallType.REDOUBLE:
+        if (
+            len(partner_bids) == 1
+            and int(partner_bids[0].level) == 1
+            and partner_bids[0].strain != Strain.NT
+            and not my_bids
+            and last_non_pass is not None
+            and last_non_pass[1].type == CallType.DOUBLE
+        ):
+            return _make_fallback_result(
+                call_str,
+                means="STRENGTH_REDOUBLE",
+                description="Redouble (10+ HCP, interest in penalizing opponents)",
+                requires="hcp >= 10",
+                **kw,
+            )
+        return _make_fallback_result(
+            call_str,
+            means="SOS_OR_PENALTY_XX",
+            description="Redouble (rescue / to play)",
+            alert=True,
+            **kw,
+        )
+
+    # 4. SUIT OR NT BID
+    level = int(call_obj.level)
+    denomination = int(call_obj.strain.value)
+    is_nt = denomination == 4
+    suit_letter = "NT" if is_nt else _FB_SUIT_LETTERS[denomination]
+    suit_word = "No Trump" if is_nt else _FB_SUIT_WORDS[denomination]
+
+    # 4A. Opening bid
+    if not prior_bids:
+        if level == 1 and is_nt:
+            return _make_fallback_result(
+                call_str,
+                means="OPEN_1NT",
+                description="Natural 1NT opening",
+                requires="hcp >= 15 and hcp <= 17 and balanced",
+                **kw,
+            )
+        if level == 1 and denomination in (2, 3):
+            return _make_fallback_result(
+                call_str,
+                means=f"OPEN_1{suit_letter}",
+                description=f"Natural 1{suit_letter} opening (5+ {suit_word})",
+                requires=f"hcp >= 11 and {suit_letter} >= 5",
+                **kw,
+            )
+        if level == 1 and denomination in (0, 1):
+            return _make_fallback_result(
+                call_str,
+                means=f"OPEN_1{suit_letter}",
+                description=f"Natural 1{suit_letter} opening (3+ {suit_word})",
+                requires=f"hcp >= 11 and {suit_letter} >= 3",
+                **kw,
+            )
+        if level == 2 and denomination == 0:
+            return _make_fallback_result(
+                call_str,
+                means="OPEN_2C_STRONG",
+                description="Strong artificial 2C opening",
+                requires="hcp >= 19",
+                alert=True,
+                **kw,
+            )
+        if level == 2 and is_nt:
+            return _make_fallback_result(
+                call_str,
+                means="OPEN_2NT",
+                description="Natural strong 2NT opening",
+                requires="hcp >= 20 and hcp <= 21 and balanced",
+                **kw,
+            )
+        if level == 2 and 1 <= denomination <= 3:
+            return _make_fallback_result(
+                call_str,
+                means=f"OPEN_WEAK_2{suit_letter}",
+                description=f"Weak two opening (6+ {suit_word})",
+                requires=f"hcp >= 5 and hcp <= 11 and {suit_letter} >= 6",
+                **kw,
+            )
+        if level >= 3 and not is_nt:
+            return _make_fallback_result(
+                call_str,
+                means=f"OPEN_PREEMPT_{level}{suit_letter}",
+                description=f"Preemptive {level}{suit_letter} opening",
+                requires=f"{suit_letter} >= 6",
+                **kw,
+            )
+        return _make_fallback_result(
+            call_str,
+            means=f"OPEN_{level}{suit_letter}",
+            description=f"Opening {level}{suit_letter}",
+            **kw,
+        )
+
+    # 4B. Uncontested direct response to partner's 1NT opening
+    if (
+        len(prior_bids) == 1
+        and len(partner_bids) == 1
+        and int(partner_bids[0].level) == 1
+        and int(partner_bids[0].strain.value) == 4
+        and not opp_bids
+    ):
+        if level == 2 and denomination == 0:
+            return _make_fallback_result(
+                call_str,
+                means="STAYMAN",
+                description="Stayman (asking for 4-card major)",
+                requires="hcp >= 8",
+                alert=True,
+                **kw,
+            )
+        if level == 2 and denomination == 1:
+            return _make_fallback_result(
+                call_str,
+                means="JACOBY_TRANSFER_H",
+                description="Jacoby transfer to Hearts (5+ Hearts)",
+                requires="H >= 5",
+                alert=True,
+                **kw,
+            )
+        if level == 2 and denomination == 2:
+            return _make_fallback_result(
+                call_str,
+                means="JACOBY_TRANSFER_S",
+                description="Jacoby transfer to Spades (5+ Spades)",
+                requires="S >= 5",
+                alert=True,
+                **kw,
+            )
+        if level == 2 and denomination == 3:
+            return _make_fallback_result(
+                call_str,
+                means="NT_2S_MINOR_TRF",
+                description="Artificial minor-suit relay / invitation over 1NT",
+                alert=True,
+                **kw,
+            )
+        if level == 2 and is_nt:
+            return _make_fallback_result(
+                call_str,
+                means="NT_2NT_INV",
+                description="Natural invitational 2NT",
+                requires="hcp >= 8 and hcp <= 9",
+                **kw,
+            )
+        if level == 3 and is_nt:
+            return _make_fallback_result(
+                call_str,
+                means="NT_3NT_TO_PLAY",
+                description="Natural 3NT to play",
+                requires="hcp >= 9",
+                **kw,
+            )
+        if level == 4 and is_nt:
+            return _make_fallback_result(
+                call_str,
+                means="NT_4NT_QUANT",
+                description="Quantitative 4NT slam invitation",
+                requires="hcp >= 15",
+                **kw,
+            )
+
+    # 4C. Advancer response to partner's takeout double
+    partner_doubled = any(
+        s == partner_val and c.type == CallType.DOUBLE for s, c in prior_calls
+    )
+    if not our_bids and partner_doubled and opp_bids:
+        if not is_nt:
+            if last_bid_entry is not None:
+                lb_c = last_bid_entry[1]
+                cheapest_lvl = int(lb_c.level) + (0 if denomination > int(lb_c.strain.value) else 1)
+            else:
+                cheapest_lvl = level
+            is_forced_cheapest = level <= cheapest_lvl
+            req_l = 4 if (level <= 2 or is_forced_cheapest) else 5
+            return _make_fallback_result(
+                call_str,
+                means=f"ADV_TKO_{level}{suit_letter}",
+                description=f"Response to partner's takeout double ({suit_word})",
+                requires=f"{suit_letter} >= {req_l}",
+                **kw,
+            )
+        return _make_fallback_result(
+            call_str,
+            means=f"ADV_TKO_{level}NT",
+            description=f"Natural {level}NT response to partner's double",
+            requires="hcp >= 6" if level == 1 else "hcp >= 9",
+            **kw,
+        )
+
+    # 4C2. Rebid of a suit after own takeout double
+    my_doubled = any(s == seat_val and c.type == CallType.DOUBLE for s, c in prior_calls)
+    if not our_bids and my_doubled and opp_bids:
+        if not is_nt:
+            min_l = 4 if level == 1 else 5
+            return _make_fallback_result(
+                call_str,
+                means=f"DBL_BID_{level}{suit_letter}",
+                description=f"Competitive {level}{suit_letter} after takeout double ({min_l}+ {suit_word})",
+                requires=f"{suit_letter} >= {min_l}",
+                **kw,
+            )
+        return _make_fallback_result(
+            call_str,
+            means=f"DBL_BID_{level}NT",
+            description=f"Natural {level}NT after double (strong balanced)",
+            requires="hcp >= 15",
+            **kw,
+        )
+
+    # 4D. Direct overcall
+    if not our_bids and opp_bids:
+        opp_opened = opp_bids[0]
+        if (
+            len(opp_bids) == 1
+            and int(opp_opened.level) == 1
+            and int(opp_opened.strain.value) == 4
+            and level == 2
+            and denomination == 0
+        ):
+            return _make_fallback_result(
+                call_str,
+                means="COMP_1NT_2C_CONV",
+                description="Conventional 2C overcall over 1NT",
+                alert=True,
+                **kw,
+            )
+        if not is_nt and any(int(b.strain.value) == denomination for b in opp_bids):
+            return _make_fallback_result(
+                call_str,
+                means=f"CUE_BID_{level}{suit_letter}",
+                description=f"Cue-bid of opponents' {suit_word} (two-suited or strong)",
+                alert=True,
+                **kw,
+            )
+        if level == 1 and is_nt:
+            return _make_fallback_result(
+                call_str,
+                means="OVERCALL_1NT",
+                description="Natural 1NT overcall with stopper",
+                requires="hcp >= 15 and hcp <= 18 and balanced",
+                **kw,
+            )
+        if not is_nt:
+            ref_bid = last_bid_entry[1] if last_bid_entry is not None else opp_opened
+            is_jump = level > int(ref_bid.level) + (
+                0 if denomination > int(ref_bid.strain.value) else 1
+            )
+            if is_jump:
+                return _make_fallback_result(
+                    call_str,
+                    means=f"WJO_{level}{suit_letter}",
+                    description=f"Preemptive jump overcall in {suit_word}",
+                    requires=f"{suit_letter} >= 6",
+                    **kw,
+                )
+            my_passed = any(s == seat_val and c.type == CallType.PASS for s, c in prior_calls)
+            over_strong_nt = int(opp_opened.level) >= 2 and int(opp_opened.strain.value) == 4
+            if my_passed or over_strong_nt:
+                is_late_lead_dir = my_passed and len(opp_bids) >= 3 and level >= 3
+                min_len = 4 if is_late_lead_dir else 5
+                return _make_fallback_result(
+                    call_str,
+                    means=f"COMP_OVERCALL_{level}{suit_letter}",
+                    description=f"Competitive / lead-directing {level}{suit_letter} overcall ({min_len}+ {suit_word})",
+                    requires=f"{suit_letter} >= {min_len}",
+                    **kw,
+                )
+            min_hcp = 8 if level == 1 else (11 if level >= 3 else 10)
+            return _make_fallback_result(
+                call_str,
+                means=f"OVERCALL_{level}{suit_letter}",
+                description=f"Natural {level}{suit_letter} overcall (5+ {suit_word})",
+                requires=f"hcp >= {min_hcp} and {suit_letter} >= 5",
+                **kw,
+            )
+        return _make_fallback_result(
+            call_str,
+            means=f"OVERCALL_{level}NT",
+            description=f"Natural {level}NT overcall",
+            **kw,
+        )
+
+    # 4D. 4NT RKCB when our side already bid a suit
+    if level == 4 and is_nt and any(int(b.strain.value) < 4 for _, b in our_bids):
+        return _make_fallback_result(
+            call_str,
+            means="RKCB_1430",
+            description="Roman Keycard Blackwood (1430)",
+            alert=True,
+            **kw,
+        )
+
+    # 4D2. RKCB keycard response or 5NT King Ask
+    if (
+        level == 5
+        and not is_nt
+        and last_bid_entry is not None
+        and last_bid_entry[0] == partner_val
+        and int(last_bid_entry[1].level) == 4
+        and int(last_bid_entry[1].strain.value) == 4
+        and any(int(b.strain.value) < 4 for _, b in our_bids)
+    ):
+        resp_desc = (
+            "RKCB response: 1 or 4 keycards"
+            if denomination == 0
+            else "RKCB response: 0 or 3 keycards"
+            if denomination == 1
+            else "RKCB response: 2 keycards without trump Queen"
+            if denomination == 2
+            else "RKCB response: 2 keycards with trump Queen"
+        )
+        return _make_fallback_result(
+            call_str,
+            means=f"RKCB_RESP_5{suit_letter}",
+            description=resp_desc,
+            alert=True,
+            **kw,
+        )
+    if (
+        level == 5
+        and is_nt
+        and any(int(b.level) == 4 and int(b.strain.value) == 4 for _, b in our_bids)
+        and any(int(b.strain.value) < 4 for _, b in our_bids)
+    ):
+        return _make_fallback_result(
+            call_str,
+            means="RKCB_5NT_KING_ASK",
+            description="5NT Grand Slam King Ask (all keycards held)",
+            alert=True,
+            **kw,
+        )
+
+    # 4E. Jacoby 2NT response over partner's uncontested 1H/1S opening
+    if (
+        level == 2
+        and is_nt
+        and len(prior_bids) == 1
+        and len(partner_bids) == 1
+        and int(partner_bids[0].level) == 1
+        and int(partner_bids[0].strain.value) in (2, 3)
+    ):
+        maj_idx = int(partner_bids[0].strain.value)
+        maj = _FB_SUIT_LETTERS[maj_idx]
+        return _make_fallback_result(
+            call_str,
+            means=f"JACOBY_2NT_{maj}",
+            description=f"Jacoby 2NT game-forcing {_FB_SUIT_WORDS[maj_idx]} raise",
+            requires=f"hcp >= 12 and {maj} >= 4",
+            alert=True,
+            **kw,
+        )
+
+    # 4F. Raise / return to partner's suit
+    first_partner_suit_idx = next(
+        (i for i, (s, b) in enumerate(prior_bids) if s == partner_val and int(b.strain.value) == denomination),
+        -1,
+    )
+    first_my_suit_idx = next(
+        (i for i, (s, b) in enumerate(prior_bids) if s == seat_val and int(b.strain.value) == denomination),
+        -1,
+    )
+    partner_introduced_suit = first_partner_suit_idx >= 0 and (
+        first_my_suit_idx < 0 or first_partner_suit_idx < first_my_suit_idx
+    )
+    if not is_nt and partner_introduced_suit:
+        partner_suit_count = sum(1 for b in partner_bids if int(b.strain.value) == denomination)
+        partner_opened_major = (
+            bool(partner_bids)
+            and int(partner_bids[0].level) == 1
+            and int(partner_bids[0].strain.value) in (2, 3)
+            and int(partner_bids[0].strain.value) == denomination
+        )
+        is_delayed_pref = (
+            partner_opened_major
+            and bool(my_bids)
+            and not any(int(b.strain.value) == denomination for b in my_bids)
+        )
+        min_supp = 2 if (partner_suit_count >= 2 or is_delayed_pref) else 3
+        is_game = (denomination >= 2 and level == 4) or (denomination < 2 and level == 5)
+        if is_delayed_pref:
+            m_tag = f"GAME_PREF_{level}{suit_letter}" if is_game else f"PREF_{level}{suit_letter}"
+            desc = (
+                f"Game preference in partner's 5+ {suit_word}"
+                if is_game
+                else f"Preference to partner's 5+ {suit_word}"
+            )
+        else:
+            m_tag = f"GAME_RAISE_{level}{suit_letter}" if is_game else f"RAISE_{level}{suit_letter}"
+            desc = (
+                f"Game raise in partner's {suit_word}"
+                if is_game
+                else f"Support raise in partner's {suit_word}"
+            )
+        return _make_fallback_result(
+            call_str,
+            means=m_tag,
+            description=desc,
+            requires=f"{suit_letter} >= {min_supp}",
+            **kw,
+        )
+
+    # 4G. Rebid / continuation of own suit
+    if not is_nt and any(int(b.strain.value) == denomination for b in my_bids):
+        partner_raised_suit = any(int(b.strain.value) == denomination for b in partner_bids)
+        if partner_raised_suit:
+            is_game = (denomination >= 2 and level == 4) or (denomination < 2 and level == 5)
+            return _make_fallback_result(
+                call_str,
+                means=f"ACCEPT_GAME_{level}{suit_letter}" if is_game else f"COMPETE_{level}{suit_letter}",
+                description=(
+                    f"Accepting game invitation in agreed {suit_word}"
+                    if is_game
+                    else f"Continuing in agreed {suit_word}"
+                ),
+                requires=f"{suit_letter} >= 4",
+                **kw,
+            )
+        min_len = 4 if partner_doubled else 5
+        return _make_fallback_result(
+            call_str,
+            means=f"REBID_{level}{suit_letter}",
+            description=f"Natural {suit_word} rebid",
+            requires=f"{suit_letter} >= {min_len}",
+            **kw,
+        )
+
+    # 4H. Cue-bid of opponents' suit in competitive auction
+    if not is_nt and any(int(b.strain.value) == denomination for b in opp_bids) and our_bids:
+        return _make_fallback_result(
+            call_str,
+            means=f"COMP_CUE_{level}{suit_letter}",
+            description=f"Cue-bid of opponents' {suit_word} (strong raise / stopper ask)",
+            alert=True,
+            **kw,
+        )
+
+    # 4I. Natural new suit
+    if not is_nt:
+        return _make_fallback_result(
+            call_str,
+            means=f"NATURAL_{level}{suit_letter}",
+            description=f"Natural {level}{suit_letter} (4+ {suit_word})",
+            requires=f"{suit_letter} >= 4" if level <= 4 else "",
+            **kw,
+        )
+
+    # 4J. Natural NT bid
+    nt_desc = (
+        "Natural 3NT (to play)"
+        if level == 3
+        else (f"Natural {level}NT slam" if level >= 6 else f"Natural {level}NT")
+    )
+    return _make_fallback_result(
+        call_str,
+        means=f"NATURAL_{level}NT",
+        description=nt_desc,
+        requires="hcp >= 6" if (level == 1 and not my_bids) else "",
+        **kw,
+    )
 
 
 def check_requires_against_hand(requires: str, hand: Any) -> List[str]:
@@ -574,11 +1291,21 @@ def check_auction_consistency(
     vuln: int = Vulnerability.NONE,
     *,
     explanations: Optional[Sequence[Optional[Any]]] = None,
+    tdsl_tree: Optional[Any] = None,
     seats: Optional[Sequence[Seat]] = None,
     hcp_slack: int = 0,
 ) -> BidConsistencyReport:
     """Verify bid explanations and contextual meanings against known 13-card hands."""
     from bid.belief_state import AuctionBeliefState
+
+    if tdsl_tree is not None and calls:
+        explanations = tdsl_tree.annotate_auction(
+            calls,
+            existing=explanations,
+            dealer=dealer,
+            vuln=vuln,
+            fallback_explain=False,
+        )
 
     valid_hands: Dict[Seat, Any] = {}
     for s in Seat:

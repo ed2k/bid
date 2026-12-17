@@ -38,6 +38,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--ckpt", default=os.path.join(REPO_ROOT, "data", "bridge_llm_brill_2500.pt"))
     ap.add_argument("--tdsl", default=os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl"))
     ap.add_argument("--boards", type=int, default=4)
+    ap.add_argument("--start-board", type=int, default=1, help="1-indexed first board to run")
     ap.add_argument("--seed", type=int, default=90210)
     ap.add_argument("--baseline", choices=("tdsl", "remote-brill"), default="remote-brill")
     ap.add_argument("--brill-cache", default=os.path.join(REPO_ROOT, "data", "brill_full_match_cache.json"))
@@ -45,7 +46,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--play-agent", choices=("hybrid", "llm-hybrid", "heuristic"), default="hybrid")
     ap.add_argument("--baseline-play", choices=("heuristic", "hybrid"), default="heuristic")
     ap.add_argument("--hybrid-worlds", type=int, default=6)
-    ap.add_argument("--use-suitc", action="store_true")
+    ap.add_argument("--use-suitc", action="store_true", default=True)
+    ap.add_argument("--no-play-suitc", action="store_true", help="Disable SuitC advisor in HybridPlayPlayer")
     ap.add_argument("--use-quirk", action="store_true")
     ap.add_argument("--adaptive-worlds", action="store_true")
     ap.add_argument("--bid-worlds", type=int, default=0)
@@ -59,7 +61,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     dev = best_device() if args.device == "auto" else args.device
-    deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
+    start_bd = max(1, int(args.start_board))
+    deals = build_deals(start_bd - 1 + args.boards, seed=args.seed, include_stratified=False)[
+        start_bd - 1 :
+    ]
 
     brill_client: Optional[BrillClient] = None
     if args.baseline == "remote-brill":
@@ -125,7 +130,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif args.play_agent == "hybrid":
             cand_player = HybridPlayPlayer(
                 num_worlds=args.hybrid_worlds,
-                use_suitc=args.use_suitc,
+                use_suitc=(args.use_suitc and not args.no_play_suitc),
                 use_quirk=args.use_quirk,
                 adaptive_worlds=args.adaptive_worlds,
             )
@@ -134,7 +139,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         arena = BiddingArena(deterministic=True)
         board_records: List[Tuple[int, Any, Any]] = []
-        for idx, deal in enumerate(deals, start=1):
+        for idx, deal in enumerate(deals, start=start_bd):
             rec = play_duplicate_board(
                 deal, cand_bidder, cand_player, base_bidder, base_player, arena=arena
             )

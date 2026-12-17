@@ -84,6 +84,14 @@ def _format_value(val: Any) -> str:
     return str(val)
 
 
+def _matches_public_auction_len(rule: TreeRule, auction_len: int) -> bool:
+    """Return False if any ``auction_len`` guard on ``rule`` fails at ``auction_len``."""
+    for cond in rule.conditions:
+        if cond.key == "auction_len" and not cond.evaluate({"auction_len": int(auction_len)}):
+            return False
+    return True
+
+
 @dataclass
 class TreeRule:
     """Single rule anchored at a specific `TreeNode`."""
@@ -468,6 +476,129 @@ class TreeDSL:
             self.explain_hand(hand, history, seat, dealer, vuln)
         )
 
+    def describe_call_at_history(
+        self,
+        history: Sequence[Call | str],
+        raw_call: Call | str,
+    ) -> Optional[Any]:
+        """Synthesize a Brill-compatible disclosure for ``raw_call`` at ``history`` from the TDSL tree."""
+        from bid.bid_result import (
+            BidResultWithExplanation,
+            format_brill_explanation_conds,
+            format_brill_requires,
+        )
+
+        hist_calls: List[Call] = [
+            c if isinstance(c, Call) else parse_call(str(c)) for c in history
+        ]
+        try:
+            call_obj = raw_call if isinstance(raw_call, Call) else parse_call(str(raw_call))
+        except Exception:
+            return None
+        call_tok = str(call_obj)
+
+        node_name, path_tokens = self.trace_node(hist_calls)
+        if node_name == FALLBACK_NODE_NAME:
+            return None
+        node = self.nodes.get(node_name)
+        if node is None or not node.rules:
+            return None
+
+        auction_len = len(hist_calls)
+        matching = [
+            r
+            for r in node.rules
+            if not r.is_negative
+            and str(r.call) == call_tok
+            and _matches_public_auction_len(r, auction_len)
+        ]
+        if not matching:
+            return None
+
+        matching.sort(key=lambda r: -int(r.priority))
+        unconditional = [r for r in matching if len(r.conditions) == 0]
+        top_rule = unconditional[0] if unconditional else matching[0]
+
+        cond_strs = [
+            f"{c.key} {c.op} {_format_value(c.value)}"
+            for c in top_rule.conditions
+            if c.key != "auction_len"
+        ]
+        requires = format_brill_requires(cond_strs)
+        exp_conds = format_brill_explanation_conds(cond_strs)
+        means = top_rule.description or top_rule.rule_id
+        explanation = f"{means} :: {exp_conds}" if exp_conds else means
+        rid_upper = top_rule.rule_id.upper()
+        alert = any(
+            k in rid_upper
+            for k in (
+                "STAY",
+                "XFER",
+                "TRF",
+                "JACOBY",
+                "RKCB",
+                "MICH",
+                "U2NT",
+                "NEGX",
+                "SPLINT",
+                "C2_WAIT",
+                "OPEN_2C",
+            )
+        )
+        return BidResultWithExplanation(
+            bid=call_tok,
+            alert=alert,
+            means=means,
+            requires=requires,
+            explanation=explanation,
+            rule_set=node_name,
+            rule_id=top_rule.rule_id,
+            priority=float(top_rule.priority),
+            fallback=False,
+            raw={
+                "node_name": node_name,
+                "path_tokens": list(path_tokens),
+                "conditions": cond_strs,
+                "source": "tdsl_annotator",
+            },
+        )
+
+    def annotate_auction(
+        self,
+        calls: Sequence[Call | str],
+        existing: Optional[Sequence[Optional[Any]]] = None,
+        *,
+        dealer: Seat = Seat.NORTH,
+        vuln: int = Vulnerability.NONE,
+        fallback_explain: bool = True,
+    ) -> List[Optional[Any]]:
+        """Annotate every call in ``calls`` using public TDSL rules (with optional fallback disclosures)."""
+        from bid.bid_result import explain_fallback_bid
+
+        annotated: List[Optional[Any]] = []
+        hist_calls: List[Call] = []
+        for idx, raw_call in enumerate(calls):
+            call_obj = raw_call if isinstance(raw_call, Call) else parse_call(str(raw_call))
+            prev = existing[idx] if (existing is not None and idx < len(existing)) else None
+            has_explicit = False
+            if prev is not None:
+                if isinstance(prev, dict):
+                    has_explicit = bool(prev.get("requires") or prev.get("explanation"))
+                else:
+                    has_explicit = bool(
+                        getattr(prev, "requires", "") or getattr(prev, "explanation", "")
+                    )
+            if has_explicit:
+                annotated.append(prev)
+            else:
+                desc = self.describe_call_at_history(hist_calls, call_obj)
+                if desc is None and fallback_explain:
+                    seat = Seat((dealer.value + idx) % 4)
+                    desc = explain_fallback_bid(call_obj, hist_calls, seat, dealer=dealer, vuln=vuln)
+                annotated.append(desc if desc is not None else prev)
+            hist_calls.append(call_obj)
+        return annotated
+
     def best_call(
         self,
         hand: Hand,
@@ -704,3 +835,31 @@ def save_tree_dsl(tree: TreeDSL, path: str) -> None:
         os.makedirs(parent, exist_ok=True)
     with open(path, "w") as fh:
         fh.write(tree.to_tdsl_str())
+
+
+def describe_tdsl_call_at_history(
+    tree: TreeDSL,
+    history: Sequence[Call | str],
+    raw_call: Call | str,
+) -> Optional[Any]:
+    """Module-level wrapper matching ``../bridge/web/tdsl.js#describeTdslCallAtHistory``."""
+    return tree.describe_call_at_history(history, raw_call)
+
+
+def annotate_auction_with_tdsl(
+    tree: TreeDSL,
+    calls: Sequence[Call | str],
+    existing: Optional[Sequence[Optional[Any]]] = None,
+    *,
+    dealer: Seat = Seat.NORTH,
+    vuln: int = Vulnerability.NONE,
+    fallback_explain: bool = True,
+) -> List[Optional[Any]]:
+    """Module-level wrapper matching ``../bridge/web/tdsl.js#annotateAuctionWithTdsl``."""
+    return tree.annotate_auction(
+        calls,
+        existing=existing,
+        dealer=dealer,
+        vuln=vuln,
+        fallback_explain=fallback_explain,
+    )

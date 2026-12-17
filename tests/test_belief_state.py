@@ -345,11 +345,11 @@ class TestBeliefStateEngine(unittest.TestCase):
         c_2d, _ = core_bidder.choose_call(Hand.from_string("S94 HKQ3 DAKJ82 C832"), _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)
         self.assertEqual(str(c_2d), "2D")
 
-        # Strong balanced hand over 1H: defer to the base 2/1 GF 2C in standalone .tdsl
+        # Strong 4-spade hand over 1H with <=4 card minors: Brill minus bids 1S up-the-line (H1_1S_4C_NOMINOR)
         c_bal_2c, e_bal_2c = core_bidder.choose_call(
             Hand.from_string("SAKQ2 H83 DAQ4 CK832"), _calls("1H", "PASS"), Seat.SOUTH, Seat.NORTH
         )
-        self.assertEqual(str(c_bal_2c), "2C")
+        self.assertEqual(str(c_bal_2c), "1S")
         self.assertEqual(e_bal_2c.source, "dsl_fallback")
 
         c_1nt_r, _ = core_bidder.choose_call(Hand.from_string("S94 HK832 DQ942 CJ32"), _calls("1S", "PASS"), Seat.SOUTH, Seat.NORTH)

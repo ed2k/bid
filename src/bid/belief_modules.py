@@ -90,7 +90,7 @@ def decide_opening(
     is_vul = Vulnerability.is_vulnerable(vuln, my_seat)
 
     # Strong 2C opening
-    if hcp >= 22 or (hcp >= 20 and (not is_bal) and ltc <= 4 and qt >= 4.0):
+    if hcp >= 22 or (hcp >= 20 and (not is_bal) and ltc <= 3 and qt >= 4.0):
         c = _legal(Call(CallType.BID, 2, Strain.CLUBS), last_bid, x_ok, xx_ok)
         if c is not None:
             return c, "BS_OPEN_2C", f"Strong 2C opening ({hcp} HCP, LTC={ltc}, QT={qt:.1f})"
@@ -121,13 +121,21 @@ def decide_opening(
     need_qt = 1.5 if seat_pos >= 2 else 2.0
     is_r21 = (r21_total >= 21) and (qt >= need_qt)
     longest_idx = max((3, 2, 1, 0), key=lambda i: (hand_feats[_LEN_KEYS[i]], i))
+    r20_major = (
+        r21_total >= 20
+        and hcp >= 11
+        and longest >= 5
+        and longest_idx in (2, 3)
+        and qt >= 2.0
+        and int(hand_feats.get(_TOP3_KEYS[longest_idx], 0)) >= 2
+    )
     third_seat_light = (
         seat_pos == 2
         and hcp >= 10
         and longest >= 5
         and int(hand_feats.get(_TOP3_KEYS[longest_idx], 0)) >= 2
     )
-    if hcp >= 12 or is_r21 or third_seat_light:
+    if hcp >= 12 or is_r21 or r20_major or third_seat_light:
         if s_len >= 5 or h_len >= 5:
             st = Strain.SPADES if s_len >= h_len else Strain.HEARTS
         elif d_len >= 4 and d_len >= c_len:

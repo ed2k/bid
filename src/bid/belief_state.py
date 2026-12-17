@@ -740,13 +740,14 @@ class AuctionBeliefState:
 
                 # Suit overcall: simple vs weak jump overcall
                 if _is_suit_idx(st_idx):
-                    is_simple_1 = (opening.level == 1 and lvl == 1)
-                    is_simple_2 = (
-                        opening.level == 1
-                        and lvl == 2
-                        and _is_suit_idx(op_st)
-                        and st_idx < op_st
+                    prev_bid = last_bid or opening
+                    prev_lvl = int(prev_bid.level)
+                    prev_st = _strain_idx(prev_bid)
+                    cheapest_lvl = (
+                        prev_lvl if (_is_suit_idx(prev_st) and st_idx > prev_st) else prev_lvl + 1
                     )
+                    is_simple_1 = (not op_side.preempted and lvl == 1 and lvl == cheapest_lvl)
+                    is_simple_2_or_3 = (not op_side.preempted and lvl in (2, 3) and lvl == cheapest_lvl)
                     if is_simple_1:
                         lo_o = 8 if not sb.passed_hand else 8
                         return BidMeaning(
@@ -759,14 +760,14 @@ class AuctionBeliefState:
                             suit_lens={st_idx: (5, 13)},
                             natural_suit=st_idx,
                         )
-                    if is_simple_2:
-                        lo_o = 10 if not sb.passed_hand else 9
+                    if is_simple_2_or_3:
+                        lo_o = 11 if lvl == 3 else (10 if not sb.passed_hand else 9)
                         return BidMeaning(
                             idx=idx,
                             seat=seat,
                             call=call,
                             category="OVERCALL_2_SUIT",
-                            summary=f"Natural 2-level overcall {call} ({lo_o}-17 HCP, 5+ {st_name})",
+                            summary=f"Natural {lvl}-level overcall {call} ({lo_o}-17 HCP, 5+ {st_name})",
                             hcp_range=(lo_o, 17),
                             suit_lens={st_idx: (5, 13)},
                             natural_suit=st_idx,
@@ -783,8 +784,8 @@ class AuctionBeliefState:
                             suit_lens={st_idx: (5, 13)},
                             natural_suit=st_idx,
                         )
-                    # Jump overcall over 1-level suit (weak jump overcall)
-                    if not op_side.preempted and ((lvl == 2 and _is_suit_idx(op_st) and st_idx > op_st) or lvl >= 3):
+                    # True jump overcall over a non-preemptive opening/contract bid
+                    if not op_side.preempted and lvl > cheapest_lvl:
                         min_j = 6 if lvl == 2 else 7
                         return BidMeaning(
                             idx=idx,

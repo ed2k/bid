@@ -903,9 +903,19 @@ class BeliefStateBidder:
         """Brill-style bid result; uses the base DSL + contextual meaning."""
         from bid.bid_result import (
             BidResultWithExplanation,
+            explain_fallback_bid,
             format_brill_explanation_conds,
         )
         call, exp = self.choose_call(hand, history, my_seat, dealer, vuln)
+        if exp.source == "hybrid_fallback":
+            return explain_fallback_bid(
+                call,
+                history,
+                my_seat,
+                dealer=dealer,
+                vuln=vuln,
+                extra_raw={"belief_reason": exp.reason},
+            )
         base = exp.fallback_explanation
         if base is None:
             base = (
@@ -922,11 +932,6 @@ class BeliefStateBidder:
             rule_id=exp.rule_id,
             rule_set=str(getattr(base, "node_name", "") or ""),
         )
-        if exp.source == "hybrid_fallback":
-            meaning_res.rule_id = "HYB_FALLBACK"
-            meaning_res.raw["source"] = "hybrid_fallback"
-            meaning_res.raw["belief_reason"] = exp.reason
-            return meaning_res
 
         result = (
             BidResultWithExplanation.from_tree_explanation(base)

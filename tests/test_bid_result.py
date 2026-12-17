@@ -2,11 +2,20 @@
 import os
 import unittest
 
-from bid.bid_result import BidResultWithExplanation
+from bid.bid_result import (
+    BidResultWithExplanation,
+    check_auction_consistency,
+    explain_fallback_bid,
+)
 from bid.brill.convert import parse_call
 from bid.diff_dsl_net import DiffDSLNet
 from bid.eval_vs_dds import build_deals, load_bidding_system
-from bid.models import Seat
+from bid.models import Hand, Seat
+from bid.tree_dsl import (
+    annotate_auction_with_tdsl,
+    describe_tdsl_call_at_history,
+    load_tree_dsl,
+)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TDSL = os.path.join(REPO_ROOT, "system", "brill_jps_diff.tdsl")
@@ -142,6 +151,113 @@ class TestBidResultWithExplanation(unittest.TestCase):
         rep_partial = check_auction_consistency({Seat.NORTH: h_fake.cards[:12]}, calls, dealer=Seat.NORTH)
         self.assertEqual(rep_partial.checked_seats, [])
         self.assertEqual(rep_partial.total_calls_checked, 0)
+
+    def test_describe_tdsl_call_at_history_and_catchall_pass(self):
+        tree = load_tree_dsl(TDSL)
+        d_1nt = describe_tdsl_call_at_history(tree, [], "1NT")
+        self.assertIsNotNone(d_1nt)
+        self.assertEqual(d_1nt.bid, "1NT")
+        self.assertFalse(d_1nt.alert)
+        self.assertIn("hcp >= 15", d_1nt.requires)
+
+        d_stay = describe_tdsl_call_at_history(tree, ["1NT", "PASS"], "2C")
+        self.assertIsNotNone(d_stay)
+        self.assertTrue(d_stay.alert)
+
+        # Unconditional catch-all PASS after 1NT - PASS must not leak narrower sibling requires
+        d_pass = describe_tdsl_call_at_history(tree, ["1NT", "PASS"], "PASS")
+        self.assertIsNotNone(d_pass)
+        self.assertEqual(d_pass.requires, "")
+
+        # Off-tree path returns None
+        self.assertIsNone(describe_tdsl_call_at_history(tree, ["7NT", "X", "XX"], "PASS"))
+
+    def test_annotate_auction_with_tdsl_preserves_and_falls_back(self):
+        tree = load_tree_dsl(TDSL)
+        calls = [parse_call(c) for c in "1NT PASS 2C PASS 2H PASS 4H PASS PASS PASS".split()]
+        existing = [None] * len(calls)
+        existing[2] = BidResultWithExplanation(
+            bid="2C",
+            alert=True,
+            means="CUSTOM_STAYMAN",
+            requires="hcp >= 8",
+            explanation="Custom Stayman :: HCP >= 8",
+        )
+        annotated = annotate_auction_with_tdsl(tree, calls, existing=existing, dealer=Seat.NORTH)
+        self.assertEqual(len(annotated), len(calls))
+        self.assertEqual(annotated[2].means, "CUSTOM_STAYMAN")
+        self.assertIn("hcp >= 15", annotated[0].requires)
+
+        # Off-tree call gets fallback explanation when fallback_explain=True
+        off_calls = [parse_call(c) for c in "1H 1S 7NT".split()]
+        off_ann = annotate_auction_with_tdsl(tree, off_calls, dealer=Seat.NORTH, fallback_explain=True)
+        self.assertIsNotNone(off_ann[-1])
+        self.assertEqual(off_ann[-1].rule_set, "hybrid_fallback")
+
+    def test_explain_fallback_bid_contextual_cases(self):
+        def _fb(hist_s: str, bid_s: str, seat_i: int) -> BidResultWithExplanation:
+            hist = [parse_call(x) for x in hist_s.split()] if hist_s else []
+            return explain_fallback_bid(parse_call(bid_s), hist, Seat(seat_i), dealer=Seat.NORTH)
+
+        p_open = _fb("", "PASS", 0)
+        self.assertEqual(p_open.means, "PASS_OPEN")
+        self.assertEqual(p_open.requires, "hcp <= 13")
+
+        neg_x = _fb("1D 1S", "X", 2)
+        self.assertEqual(neg_x.means, "NEGATIVE_DOUBLE")
+        self.assertTrue(neg_x.alert)
+
+        tko_x = _fb("1S", "X", 1)
+        self.assertEqual(tko_x.means, "TAKEOUT_DOUBLE")
+        self.assertEqual(tko_x.requires, "hcp >= 11")
+
+        xx = _fb("1S X", "XX", 2)
+        self.assertEqual(xx.means, "STRENGTH_REDOUBLE")
+        self.assertEqual(xx.requires, "hcp >= 10")
+
+        stay = _fb("1NT PASS", "2C", 2)
+        self.assertEqual(stay.means, "STAYMAN")
+        self.assertTrue(stay.alert)
+
+        xfer_s = _fb("1NT PASS", "2H", 2)
+        self.assertEqual(xfer_s.means, "JACOBY_TRANSFER_S")
+        self.assertTrue(xfer_s.alert)
+
+        rkcb = _fb("1S PASS 3S PASS", "4NT", 0)
+        self.assertEqual(rkcb.means, "RKCB_1430")
+        self.assertTrue(rkcb.alert)
+
+        r5d = _fb("1S PASS 3S PASS 4NT PASS", "5D", 2)
+        self.assertEqual(r5d.means, "RKCB_RESP_5D")
+        self.assertTrue(r5d.alert)
+
+        j2n = _fb("1S PASS", "2NT", 2)
+        self.assertEqual(j2n.means, "JACOBY_2NT_S")
+        self.assertTrue(j2n.alert)
+
+        wjo = _fb("1D", "2S", 1)
+        self.assertEqual(wjo.means, "WJO_2S")
+        self.assertEqual(wjo.requires, "S >= 6")
+
+        g_raise = _fb("1S PASS", "4S", 2)
+        self.assertEqual(g_raise.means, "GAME_RAISE_4S")
+        self.assertEqual(g_raise.requires, "S >= 3")
+
+        g_pref = _fb("1S PASS 2C PASS", "4S", 2)
+        self.assertEqual(g_pref.means, "GAME_PREF_4S")
+        self.assertEqual(g_pref.requires, "S >= 2")
+
+        cue = _fb("1D 1H", "2H", 2)
+        self.assertEqual(cue.means, "COMP_CUE_2H")
+        self.assertTrue(cue.alert)
+
+    def test_check_auction_consistency_with_tdsl_tree(self):
+        tree = load_tree_dsl(TDSL)
+        weak_north = Hand.from_string("S:Q432 H:843 D:943 C:K32")  # 5 HCP
+        calls = [parse_call(c) for c in "1NT PASS PASS PASS".split()]
+        rep = check_auction_consistency({Seat.NORTH: weak_north}, calls, dealer=Seat.NORTH, tdsl_tree=tree)
+        self.assertFalse(rep.is_consistent)
+        self.assertTrue(any(i.source == "requires" and "hcp" in i.expected.lower() for i in rep.issues))
 
 
 if __name__ == "__main__":
