@@ -387,8 +387,8 @@ Training and inference upgrades added for the `50k` generation:
 
 Both checkpoints and training datasets are publicly hosted on Kaggle:
 
-- **Kaggle Model**: https://www.kaggle.com/models/ed2ked2k/bridge-llm (PyTorch `default` instance, version 1: all 5 `bridge_llm_*.pt` checkpoints + `brill_jps_diff.tdsl`)
-- **Kaggle Dataset**: https://www.kaggle.com/datasets/ed2ked2k/bridge-llm-datasets (all 7 `.pt` datasets: Stage 1 `2k`/`10k` + Brill `500`/`2000`/`2500`/`combined`/`dagger`)
+- **Kaggle Model**: https://www.kaggle.com/models/ed2ked2k/bridge-llm (PyTorch `default` instance, version `2`: all 9 `bridge_llm_*.pt` checkpoints + `brill_jps_diff.tdsl` + `BRIDGE_LLM_TRAINING_AND_FINETUNING.md` + `bridge_llm_code.tar.gz`)
+- **Kaggle Dataset**: https://www.kaggle.com/datasets/ed2ked2k/bridge-llm-datasets (version `2`: all 12 `.pt` datasets — Stage 1 `2k`/`10k`/`50k` + `stage1_replay_50k` + Brill `500`/`2000`/`2500`/`combined`/`dagger` + alert-matched `brill_2500_alerts`/`brill_dagger_128_alerts`/`brill_train_alerts`)
 
 **Download via Kaggle CLI:**
 
@@ -397,5 +397,5 @@ Both checkpoints and training datasets are publicly hosted on Kaggle:
 .venv/bin/kaggle datasets download -d ed2ked2k/bridge-llm-datasets -p data --unzip
 
 # Download model checkpoints & system/brill_jps_diff.tdsl into data/
-.venv/bin/kaggle models instances versions download ed2ked2k/bridge-llm/pyTorch/default/1 -p data --untar
+.venv/bin/kaggle models instances versions download ed2ked2k/bridge-llm/pyTorch/default/2 -p data --untar
 ```
