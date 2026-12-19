@@ -1125,14 +1125,47 @@ def explain_fallback_bid(
             and bool(my_bids)
             and not any(int(b.strain.value) == denomination for b in my_bids)
         )
-        min_supp = 2 if (partner_suit_count >= 2 or is_delayed_pref) else 3
+        is_partner_rebid_six_plus = partner_suit_count >= 2
+        first_partner_suit_call_idx = next(
+            (
+                i
+                for i, (s, c) in enumerate(prior_calls)
+                if s == partner_val and c.type == CallType.BID and int(c.strain.value) == denomination
+            ),
+            -1,
+        )
+        partner_passed_before_suit = first_partner_suit_call_idx > 0 and any(
+            s == partner_val and c.type == CallType.PASS
+            for s, c in prior_calls[:first_partner_suit_call_idx]
+        )
+        is_partner_preempt = (
+            first_partner_suit_call_idx >= 0
+            and int(prior_calls[first_partner_suit_call_idx][1].level) >= 3
+        )
+        is_partner_balancing_two_level = (
+            partner_passed_before_suit
+            and first_partner_suit_call_idx >= 0
+            and int(prior_calls[first_partner_suit_call_idx][1].level) >= 2
+        )
+        if is_partner_rebid_six_plus and is_delayed_pref:
+            min_supp = 1
+        elif (
+            is_partner_rebid_six_plus
+            or is_delayed_pref
+            or is_partner_balancing_two_level
+            or is_partner_preempt
+        ):
+            min_supp = 2
+        else:
+            min_supp = 3
         is_game = (denomination >= 2 and level == 4) or (denomination < 2 and level == 5)
         if is_delayed_pref:
             m_tag = f"GAME_PREF_{level}{suit_letter}" if is_game else f"PREF_{level}{suit_letter}"
+            p_len_lbl = "6+" if is_partner_rebid_six_plus else "5+"
             desc = (
-                f"Game preference in partner's 5+ {suit_word}"
+                f"Game preference in partner's {p_len_lbl} {suit_word}"
                 if is_game
-                else f"Preference to partner's 5+ {suit_word}"
+                else f"Preference to partner's {p_len_lbl} {suit_word}"
             )
         else:
             m_tag = f"GAME_RAISE_{level}{suit_letter}" if is_game else f"RAISE_{level}{suit_letter}"

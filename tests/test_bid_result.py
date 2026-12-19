@@ -259,6 +259,65 @@ class TestBidResultWithExplanation(unittest.TestCase):
         self.assertFalse(rep.is_consistent)
         self.assertTrue(any(i.source == "requires" and "hcp" in i.expected.lower() for i in rep.issues))
 
+    def test_ace_topology_feature(self):
+        from bid.features import BridgeFeatures
+
+        cases = [
+            ("S:A432 H:A432 D:32 C:432", "RANK"),
+            ("S:432 H:432 D:A432 C:A32", "RANK"),
+            ("S:A432 H:432 D:32 C:A432", "COLOR"),
+            ("S:432 H:A432 D:A32 C:432", "COLOR"),
+            ("S:A432 H:432 D:A32 C:432", "MIXED"),
+            ("S:432 H:A432 D:32 C:A432", "MIXED"),
+            ("S:A432 H:A432 D:A32 C:432", "NONE"),
+            ("S:K432 H:Q432 D:32 C:J432", "NONE"),
+        ]
+        for h_str, expected in cases:
+            feats = BridgeFeatures.extract_all(Hand.from_string(h_str), [], Seat.NORTH, Seat.NORTH, 0)
+            self.assertEqual(feats["ace_topology"], expected, h_str)
+
+    def test_tdsl_imports_blue_club_and_precision(self):
+        for rel in ("system/blue_club.tdsl", "system/precision.tdsl"):
+            path = os.path.join(REPO_ROOT, rel)
+            t = load_tree_dsl(path)
+            self.assertIn("brill_minus", t.imports)
+            self.assertIn("brill_minus", t.imported_trees)
+            cross = [
+                (n.name, tok, tgt)
+                for n in t.nodes.values()
+                for tok, tgt in n.transitions.items()
+                if "::" in tgt
+            ]
+            self.assertGreater(len(cross), 0)
+            # Find one cross-system transition from root and verify trace_node resolves into brill_minus::*
+            root_cross = next((item for item in cross if item[0] == t.root_name), None)
+            if root_cross is not None:
+                _, tok, tgt = root_cross
+                node_name, _ = t.trace_node([parse_call(tok)])
+                self.assertEqual(node_name, tgt)
+
+        # Verify delayed-pref after partner rebid (6+) uses min_supp=1 and preempt raise uses min_supp=2
+        del_6 = explain_fallback_bid(
+            parse_call("3S"),
+            [parse_call(c) for c in "1S PASS 2C PASS 2S PASS".split()],
+            Seat.SOUTH,
+            dealer=Seat.NORTH,
+            vuln=0,
+        )
+        self.assertEqual(del_6.means, "PREF_3S")
+        self.assertEqual(del_6.requires, "S >= 1")
+        self.assertIn("6+", del_6.explanation)
+
+        pre_r = explain_fallback_bid(
+            parse_call("4H"),
+            [parse_call(c) for c in "3H PASS".split()],
+            Seat.SOUTH,
+            dealer=Seat.NORTH,
+            vuln=0,
+        )
+        self.assertEqual(pre_r.means, "GAME_RAISE_4H")
+        self.assertEqual(pre_r.requires, "H >= 2")
+
 
 if __name__ == "__main__":
     unittest.main()

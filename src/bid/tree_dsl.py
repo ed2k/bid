@@ -72,6 +72,26 @@ def resolve_fallback_path(fallback_path: str, base_dir: Optional[str] = None) ->
     return fallback_path
 
 
+def resolve_import_path(import_name: str, base_dir: Optional[str] = None) -> str:
+    """Resolve an ``IMPORT <system>`` directive to a ``.tdsl`` file path."""
+    key = import_name.strip().lower()
+    candidates: List[str] = [f"{import_name}.tdsl"]
+    if key != import_name:
+        candidates.append(f"{key}.tdsl")
+    if key == "brill_minus":
+        candidates.append("brill_jps_diff.tdsl")
+    search_dirs: List[str] = []
+    if base_dir is not None:
+        search_dirs.append(base_dir)
+    search_dirs.append(os.path.join(_repo_root(), "system"))
+    for d in search_dirs:
+        for fname in candidates:
+            cand = os.path.join(d, fname)
+            if os.path.exists(cand):
+                return os.path.abspath(cand)
+    return os.path.join(search_dirs[0], candidates[0])
+
+
 def _format_value(val: Any) -> str:
     if isinstance(val, list):
         return "[" + ", ".join(_format_value(v) for v in val) + "]"
@@ -186,12 +206,18 @@ class TreeDSL:
         root_name: str = "root",
         fallback_path: Optional[str] = None,
         fallback_net: Optional[DecisionNet] = None,
+        imports: Optional[List[str]] = None,
+        imported_trees: Optional[Dict[str, "TreeDSL"]] = None,
     ):
         self.name = name
         self.root_name = root_name
         self.nodes: Dict[str, TreeNode] = nodes if nodes is not None else {root_name: TreeNode(root_name)}
         self.fallback_path = fallback_path
         self.fallback_net = fallback_net
+        self.imports: List[str] = list(imports) if imports is not None else []
+        self.imported_trees: Dict[str, "TreeDSL"] = (
+            dict(imported_trees) if imported_trees is not None else {}
+        )
         self.last_explanation: Optional[TreeBidExplanation] = None
 
     def clone(self) -> "TreeDSL":
@@ -201,6 +227,8 @@ class TreeDSL:
             root_name=self.root_name,
             fallback_path=self.fallback_path,
             fallback_net=self.fallback_net,
+            imports=list(self.imports),
+            imported_trees=dict(self.imported_trees),
         )
 
     def node_names_in_order(self) -> List[str]:
@@ -211,25 +239,62 @@ class TreeDSL:
                 names.append(k)
         return names
 
-    def trace_node(self, history: Sequence[Call]) -> Tuple[str, List[str]]:
-        """Walk `history` from `root_name` and return `(current_node_name, path_tokens)`."""
+    def _resolve_transition(
+        self,
+        current_tree: "TreeDSL",
+        target: Optional[str],
+    ) -> Optional[Tuple["TreeDSL", str]]:
+        """Resolve local or cross-system ``<system>::<node>`` transition target."""
+        if not target or target == FALLBACK_NODE_NAME:
+            return None
+        if "::" in target:
+            ref_sys, ref_node = target.split("::", 1)
+            ref_key = ref_sys.strip().lower()
+            ref_name = ref_node.strip()
+            next_tree = current_tree.imported_trees.get(ref_key) or self.imported_trees.get(ref_key)
+            if next_tree is not None and ref_name in next_tree.nodes:
+                return next_tree, ref_name
+            return None
+        if target in current_tree.nodes:
+            return current_tree, target
+        return None
+
+    def trace_node_resolved(
+        self,
+        history: Sequence[Call],
+    ) -> Tuple[Optional["TreeDSL"], str, List[str]]:
+        """Walk ``history`` supporting ``IMPORT`` cross-system transitions."""
+        cur_tree: Optional[TreeDSL] = self
         cur = self.root_name
         path: List[str] = []
         for call in history:
             tok = str(call)
             path.append(tok)
-            node = self.nodes.get(cur)
+            if cur_tree is None or cur == FALLBACK_NODE_NAME:
+                cur = FALLBACK_NODE_NAME
+                cur_tree = None
+                continue
+            node = cur_tree.nodes.get(cur)
             if node is None:
                 cur = FALLBACK_NODE_NAME
+                cur_tree = None
                 continue
-            nxt = node.transitions.get(tok)
-            if nxt is None or nxt not in self.nodes:
-                nxt = node.transitions.get("*")
-            if nxt is None or nxt not in self.nodes:
+            resolved = self._resolve_transition(cur_tree, node.transitions.get(tok))
+            if resolved is None:
+                resolved = self._resolve_transition(cur_tree, node.transitions.get("*"))
+            if resolved is None:
                 cur = FALLBACK_NODE_NAME
+                cur_tree = None
             else:
-                cur = nxt
-        return cur, path
+                cur_tree, cur = resolved
+        return cur_tree, cur, path
+
+    def trace_node(self, history: Sequence[Call]) -> Tuple[str, List[str]]:
+        """Walk `history` from `root_name` and return `(current_node_name, path_tokens)`."""
+        owner, local_name, path = self.trace_node_resolved(history)
+        if owner is not None and owner is not self and local_name != FALLBACK_NODE_NAME:
+            return f"{owner.name}::{local_name}", path
+        return local_name, path
 
     @staticmethod
     def _eval_rule_list(
@@ -293,8 +358,17 @@ class TreeDSL:
         hist_list = list(history)
         feats = BridgeFeatures.extract_all(hand, hist_list, my_seat, dealer, vuln)
         last_bid, x_ok, xx_ok = auction_legality_flags(hist_list, my_seat, dealer)
-        node_name, path_tokens = self.trace_node(hist_list)
-        node = self.nodes.get(node_name) if node_name != FALLBACK_NODE_NAME else None
+        owner, local_name, path_tokens = self.trace_node_resolved(hist_list)
+        node_name = (
+            f"{owner.name}::{local_name}"
+            if (owner is not None and owner is not self and local_name != FALLBACK_NODE_NAME)
+            else local_name
+        )
+        node = (
+            owner.nodes.get(local_name)
+            if (owner is not None and local_name != FALLBACK_NODE_NAME)
+            else None
+        )
 
         if node is not None and node.rules:
             winners, vetoed_map, matched, vetoed_traces = self._eval_rule_list(
@@ -497,12 +571,15 @@ class TreeDSL:
             return None
         call_tok = str(call_obj)
 
-        node_name, path_tokens = self.trace_node(hist_calls)
-        if node_name == FALLBACK_NODE_NAME:
+        owner, local_name, path_tokens = self.trace_node_resolved(hist_calls)
+        if owner is None or local_name == FALLBACK_NODE_NAME:
             return None
-        node = self.nodes.get(node_name)
+        node = owner.nodes.get(local_name)
         if node is None or not node.rules:
             return None
+        node_name = (
+            f"{owner.name}::{local_name}" if owner is not self else local_name
+        )
 
         auction_len = len(hist_calls)
         matching = [
@@ -522,7 +599,7 @@ class TreeDSL:
         cond_strs = [
             f"{c.key} {c.op} {_format_value(c.value)}"
             for c in top_rule.conditions
-            if c.key != "auction_len"
+            if c.key not in ("auction_len", "ace_topology")
         ]
         requires = format_brill_requires(cond_strs)
         exp_conds = format_brill_explanation_conds(cond_strs)
@@ -624,6 +701,8 @@ class TreeDSL:
     def to_tdsl_str(self) -> str:
         """Serialize the `TreeDSL` cleanly into canonical human-readable `.tdsl` text."""
         lines: List[str] = [f"SYSTEM {self.name}"]
+        for imp in self.imports:
+            lines.append(f"IMPORT {imp}")
         if self.fallback_path:
             lines.append(f"FALLBACK {self.fallback_path}")
         lines.append("")
@@ -719,10 +798,13 @@ def parse_tree_dsl(
     text: str,
     base_dir: Optional[str] = None,
     load_fallback: bool = True,
+    load_imports: bool = True,
+    _loading_stack: Optional[Set[str]] = None,
 ) -> TreeDSL:
     """Parse `.tdsl` source text into a `TreeDSL` instance."""
     system_name = "tree_dsl"
     fallback_path: Optional[str] = None
+    imports: List[str] = []
     nodes: Dict[str, TreeNode] = {}
     root_name = "root"
 
@@ -746,6 +828,14 @@ def parse_tree_dsl(
                 continue
             if stripped.startswith("FALLBACK "):
                 fallback_path = stripped.split("FALLBACK ", 1)[1].strip()
+                continue
+            if stripped.startswith("IMPORT "):
+                raw_imp = stripped.split("IMPORT ", 1)[1].strip()
+                imp_key = raw_imp.lower()
+                if not raw_imp:
+                    raise ValueError(f"Line {lineno}: empty IMPORT directive.")
+                if imp_key not in imports:
+                    imports.append(imp_key)
                 continue
             m_node = re.match(r"^NODE\s+(\S+):$", stripped)
             if m_node:
@@ -799,8 +889,57 @@ def parse_tree_dsl(
     # Validate GOTO targets
     for n_name, node in nodes.items():
         for call_tok, tgt in node.transitions.items():
-            if tgt != FALLBACK_NODE_NAME and tgt not in nodes:
+            if tgt == FALLBACK_NODE_NAME:
+                continue
+            if "::" in tgt:
+                ref_sys, ref_node = tgt.split("::", 1)
+                ref_key = ref_sys.strip().lower()
+                ref_name = ref_node.strip()
+                if not ref_key or not ref_name:
+                    raise ValueError(
+                        f"Node {n_name!r} transition ON {call_tok} has malformed cross-system target {tgt!r}"
+                    )
+                if ref_key not in imports:
+                    raise ValueError(
+                        f"Node {n_name!r} transition ON {call_tok} targets {tgt!r} without 'IMPORT {ref_key}'"
+                    )
+                continue
+            if tgt not in nodes:
                 raise ValueError(f"Node {n_name!r} transition ON {call_tok} points to unknown node {tgt!r}")
+
+    imported_trees: Dict[str, TreeDSL] = {}
+    if load_imports and imports:
+        stack = set(_loading_stack) if _loading_stack is not None else set()
+        stack.add(system_name.lower())
+        for imp_key in imports:
+            if imp_key in stack:
+                raise ValueError(f"Circular TDSL IMPORT detected involving {imp_key!r}")
+            imp_path = resolve_import_path(imp_key, base_dir=base_dir)
+            if not os.path.exists(imp_path):
+                raise FileNotFoundError(
+                    f"IMPORT TDSL file not found: {imp_key!r} (resolved {imp_path!r})"
+                )
+            with open(imp_path, "r") as fh:
+                imp_text = fh.read()
+            imported_trees[imp_key] = parse_tree_dsl(
+                imp_text,
+                base_dir=os.path.dirname(os.path.abspath(imp_path)),
+                load_fallback=load_fallback,
+                load_imports=True,
+                _loading_stack=stack,
+            )
+        for n_name, node in nodes.items():
+            for call_tok, tgt in node.transitions.items():
+                if "::" not in tgt:
+                    continue
+                ref_sys, ref_node = tgt.split("::", 1)
+                ref_key = ref_sys.strip().lower()
+                ref_name = ref_node.strip()
+                ref_tree = imported_trees.get(ref_key)
+                if ref_tree is not None and ref_name not in ref_tree.nodes:
+                    raise ValueError(
+                        f"Node {n_name!r} transition ON {call_tok} targets unknown node {ref_name!r} in imported system {ref_key!r}"
+                    )
 
     fallback_net: Optional[DecisionNet] = None
     if load_fallback and fallback_path:
@@ -815,6 +954,8 @@ def parse_tree_dsl(
         root_name=root_name,
         fallback_path=fallback_path,
         fallback_net=fallback_net,
+        imports=imports,
+        imported_trees=imported_trees,
     )
 
 

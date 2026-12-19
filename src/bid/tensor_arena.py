@@ -97,6 +97,9 @@ VULN_PRESSURE_TO_CODE: Dict[str, int] = {
 STRENGTH_CLASS_TO_CODE: Dict[str, int] = {
     "unknown": 0, "weak": 1, "strong": 2
 }
+ACE_TOPOLOGY_TO_CODE: Dict[str, int] = {
+    "NONE": 0, "RANK": 1, "COLOR": 2, "MIXED": 3
+}
 
 CALL_STRING_FEATURES = {
     "my_first_call", "my_last_call", "opening_bid",
@@ -144,6 +147,8 @@ def encode_feature_value(key: str, val: Any) -> float:
         return float(VULN_PRESSURE_TO_CODE.get(str(val).strip(), -999))
     if key == "opp_strength_class":
         return float(STRENGTH_CLASS_TO_CODE.get(str(val).strip(), -999))
+    if key == "ace_topology":
+        return float(ACE_TOPOLOGY_TO_CODE.get(str(val).strip(), -999))
     if key == "shape_pattern":
         return float(int(str(val).strip()))
     if isinstance(val, (int, float)):

@@ -179,6 +179,18 @@ class BridgeFeatures:
         # 4. Controls & Honor counts
         features["controls"] = hand.controls
         features["ace_count"] = hand.ace_count
+        s_ace = bool(s_mask & (1 << 12))
+        h_ace = bool(h_mask & (1 << 12))
+        d_ace = bool(d_mask & (1 << 12))
+        c_ace = bool(c_mask & (1 << 12))
+        if hand.ace_count != 2:
+            features["ace_topology"] = "NONE"
+        elif (s_ace and h_ace) or (d_ace and c_ace):
+            features["ace_topology"] = "RANK"
+        elif (s_ace and c_ace) or (h_ace and d_ace):
+            features["ace_topology"] = "COLOR"
+        else:
+            features["ace_topology"] = "MIXED"
 
         king_count = sum(((m >> 11) & 1) for m in (s_mask, h_mask, d_mask, c_mask))
         queen_count = sum(((m >> 10) & 1) for m in (s_mask, h_mask, d_mask, c_mask))
