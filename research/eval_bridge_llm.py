@@ -551,6 +551,18 @@ def main() -> int:
                     help="PIMC worlds for baseline hybrid player (defaults to --hybrid-worlds)")
     ap.add_argument("--oversample-mult", type=int, default=1)
     ap.add_argument("--belief-beta", type=float, default=0.0)
+    ap.add_argument("--bayes-bid-beta", type=float, default=0.0,
+                    help="Generative Bayes' rule bid log-likelihood weight for world reweighting (0 disables)")
+    ap.add_argument("--bayes-max-ply", type=int, default=8,
+                    help="Max played-card ply at which Bayes reweighting runs during play (<0 = all plies)")
+    default_sd_ckpt = os.path.join(REPO_ROOT, "data", "ben_sd_lead.pt")
+    default_sd_ckpt = default_sd_ckpt if os.path.exists(default_sd_ckpt) else None
+    ap.add_argument("--sd-ckpt", default=default_sd_ckpt,
+                    help="Path to BEN Single-Dummy checkpoint (default: data/ben_sd_lead.pt if present; 'none' disables)")
+    ap.add_argument("--sd-blend", type=float, default=1.0,
+                    help="Blend weight of SD vs DD EV in bid rollouts (1.0 = pure SD, 0.0 = pure DD)")
+    ap.add_argument("--sd-lead-weight", type=float, default=0.5,
+                    help="Weight for SD opening-lead bonus at ply 0 (default: 0.5; 0 disables)")
     ap.add_argument("--prior-weight", type=float, default=0.0)
     ap.add_argument("--entropy-threshold", type=float, default=0.0)
     ap.add_argument("--bid-worlds", type=int, default=0,
@@ -569,6 +581,10 @@ def main() -> int:
     dev = best_device() if args.device == "auto" else args.device
     deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
     base_w = args.hybrid_worlds if args.base_worlds is None else args.base_worlds
+    sd_evaluator: Optional[Any] = None
+    if args.sd_ckpt and str(args.sd_ckpt).strip().lower() != "none":
+        from bid.single_dummy_nn import SingleDummyContractEvaluator
+        sd_evaluator = SingleDummyContractEvaluator.from_checkpoint(args.sd_ckpt, device=dev)
 
     brill_client: Optional[BrillClient] = None
     if args.baseline == "remote-brill":
@@ -611,12 +627,17 @@ def main() -> int:
                         num_worlds=args.hybrid_worlds,
                         oversample_mult=args.oversample_mult,
                         belief_beta=args.belief_beta,
+                        bayes_bid_beta=args.bayes_bid_beta,
+                        bayes_max_ply=args.bayes_max_ply,
                         prior_weight=args.prior_weight,
                         entropy_threshold=args.entropy_threshold,
                         bid_worlds=args.bid_worlds,
                         bid_top_k=args.bid_top_k,
                         bid_entropy_threshold=args.bid_entropy_threshold,
                         continuation_bidder=cont,
+                        sd_evaluator=sd_evaluator,
+                        sd_blend=args.sd_blend,
+                        sd_lead_weight=args.sd_lead_weight,
                     )
                 return llm_hybrid_shared
 
@@ -689,11 +710,16 @@ def main() -> int:
                     num_worlds=args.hybrid_worlds,
                     oversample_mult=args.oversample_mult,
                     belief_beta=args.belief_beta,
+                    bayes_bid_beta=args.bayes_bid_beta,
+                    bayes_max_ply=args.bayes_max_ply,
                     prior_weight=args.prior_weight,
                     entropy_threshold=args.entropy_threshold,
                     bid_worlds=args.bid_worlds,
                     bid_top_k=args.bid_top_k,
                     bid_entropy_threshold=args.bid_entropy_threshold,
+                    sd_evaluator=sd_evaluator,
+                    sd_blend=args.sd_blend,
+                    sd_lead_weight=args.sd_lead_weight,
                 )
             )
             res = evaluate_duplicate_match(

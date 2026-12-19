@@ -380,6 +380,7 @@ Training and inference upgrades added for the `50k` generation:
    - **Remote Brill fallback bidding:** [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) (`+0.09` IMP/bd on `32bd` Remote Brill).
    - **Balanced bidding + `AKQJT` belief / trick estimation:** [bridge_llm_brill_50k_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_alerts.pt) (`83.2%` Brill agree, `AKQJT=48.90%`, `trk_mae=0.82`).
    - **Standalone TDSL / card-play / `llm-hybrid` backbone:** [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) (`+5.88` IMP/bd, `29/0/3` on `32bd`).
+4. **Next-stage BEN-inspired neural upgrades:** see [BEN_BAYES_AND_SD_INTEGRATION.md](file:///Users/admin/Documents/GitHub/bid/docs/BEN_BAYES_AND_SD_INTEGRATION.md) for generative Bayes' rule hand sampling (`--bayes-bid-beta`) and Single-Dummy trick evaluation (`--sd-ckpt`, `--sd-blend`, `--sd-lead-weight`).
 
 ---
 

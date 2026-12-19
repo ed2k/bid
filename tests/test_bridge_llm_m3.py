@@ -21,6 +21,7 @@ from bid.bridge_llm_hybrid import (  # noqa: E402
     BridgeLLMHybridAgent,
     _infer_shown_voids,
     _sample_void_consistent_worlds,
+    bayes_bid_reweight_worlds,
 )
 from bid.eval_vs_dds import build_deals  # noqa: E402
 from bid.models import Call, CallType, Seat, Strain, Suit  # noqa: E402
@@ -290,6 +291,200 @@ class TestBridgeLLMMilestone3(unittest.TestCase):
             c_hi, info_hi = hybrid_conf.choose_call(deal.hands[Seat.NORTH], hist, Seat.NORTH, Seat.NORTH, vuln=0)
         self.assertEqual(c_hi, pass_c)
         self.assertEqual(info_hi["source"], "bridge_llm")
+
+    def test_bayes_bid_reweight_worlds_prefers_consistent_hand(self):
+        from bid.bridge_tokenizer import call_to_action_id
+
+        deal = build_deals(1, seed=212, include_stratified=False)[0]
+        # East is hidden; auction: North 1S, East 2H (observed)
+        calls = [Call(CallType.BID, 1, Strain.SPADES), Call(CallType.BID, 2, Strain.HEARTS)]
+        h2_id = call_to_action_id(calls[1])
+        pass_id = call_to_action_id(Call(CallType.PASS))
+
+        w_good = {s: list(deal.hands[s].cards) for s in Seat}
+        # Swap East/West hands to form a distinct second candidate world
+        w_bad = {
+            Seat.NORTH: list(deal.hands[Seat.NORTH].cards),
+            Seat.SOUTH: list(deal.hands[Seat.SOUTH].cards),
+            Seat.EAST: list(deal.hands[Seat.WEST].cards),
+            Seat.WEST: list(deal.hands[Seat.EAST].cards),
+        }
+        good_hcp = deal.hands[Seat.EAST].hcp
+        good_tok = None
+        from bid.bridge_tokenizer import TOKEN_TO_ID
+        good_tok = TOKEN_TO_ID[f"HCP:{good_hcp}"]
+
+        class _MockBayesModel:
+            def __init__(self):
+                self.training = False
+                self.cfg = BridgeLLMConfig.from_preset("tiny", max_seq_len=384)
+
+            def eval(self):
+                self.training = False
+                return self
+
+            def train(self):
+                self.training = True
+                return self
+
+            @staticmethod
+            def mask_policy_logits(logits, mask):
+                return BridgeLLM.mask_policy_logits(logits, mask)
+
+            def forward(self, inp, seq_lens=None, return_lm=False):
+                bsz = inp.size(0)
+                logits = torch.full((bsz, 90), -2.0, dtype=torch.float32)
+                for i in range(bsz):
+                    # High probability for observed 2H when world matches good_hcp token
+                    if good_tok in inp[i].tolist():
+                        logits[i, h2_id] = 6.0
+                    else:
+                        logits[i, pass_id] = 6.0
+                return {"policy_logits": logits}
+
+        class _MockNeuralWrap:
+            def __init__(self):
+                self.model = _MockBayesModel()
+                self.device = torch.device("cpu")
+
+        ctx = PlayContext(
+            known_hands={
+                Seat.NORTH: list(deal.hands[Seat.NORTH].cards),
+                Seat.SOUTH: list(deal.hands[Seat.SOUTH].cards),
+            },
+            to_play=Seat.SOUTH,
+            level=2,
+            strain=Strain.HEARTS,
+            declarer=Seat.EAST,
+            calls=calls,
+            dealer=Seat.NORTH,
+        )
+        # Put bad world first with equal symbolic prior; Bayes should flip good world to #1
+        out = bayes_bid_reweight_worlds(
+            _MockNeuralWrap(),
+            ctx,
+            [(w_bad, 1.0), (w_good, 1.0)],
+            num_worlds=2,
+            bayes_bid_beta=1.0,
+        )
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0][0][Seat.EAST], w_good[Seat.EAST])
+        self.assertAlmostEqual(out[0][1], 1.0, places=5)
+        self.assertLess(out[1][1], out[0][1])
+
+        # With beta=0.0, order is preserved unchanged
+        out_zero = bayes_bid_reweight_worlds(
+            _MockNeuralWrap(),
+            ctx,
+            [(w_bad, 1.0), (w_good, 1.0)],
+            num_worlds=2,
+            bayes_bid_beta=0.0,
+        )
+        self.assertEqual(out_zero[0][0][Seat.EAST], w_bad[Seat.EAST])
+
+    def test_single_dummy_ev_bid_rollout_and_opening_lead(self):
+        from unittest import mock
+        from bid.bridge_tokenizer import call_to_action_id
+        from bid.dds import DDSolver
+        from bid.single_dummy_nn import SingleDummyContractEvaluator
+
+        sd_path = os.path.join(REPO_ROOT, "data", "ben_sd_lead.pt")
+        if not os.path.exists(sd_path):
+            self.skipTest("data/ben_sd_lead.pt not present")
+        sd_eval = SingleDummyContractEvaluator.from_checkpoint(sd_path, device="cpu")
+        deal = build_deals(1, seed=212, include_stratified=False)[0]
+
+        # Direct test of predict_tricks_for_leads
+        lead_hand = list(deal.hands[Seat.WEST].cards)
+        cands = lead_hand[:3]
+        probs = sd_eval.predict_tricks_for_leads(
+            [deal] * len(cands),
+            [Strain.NT] * len(cands),
+            [Seat.SOUTH] * len(cands),
+            cands,
+        )
+        self.assertEqual(tuple(probs.shape), (3, 14))
+        for row in probs:
+            self.assertAlmostEqual(float(row.sum().item()), 1.0, places=4)
+
+        # Bid EV rollout with sd_blend=1.0 skips DDSolver.get_tricks
+        pass_c = Call(CallType.PASS)
+        s4_c = Call(CallType.BID, 4, Strain.SPADES)
+        pass_id = call_to_action_id(pass_c)
+        s4_id = call_to_action_id(s4_c)
+        probs_close = torch.zeros(90, dtype=torch.float32)
+        probs_close[pass_id] = 0.45
+        probs_close[s4_id] = 0.42
+        belief_uniform = torch.full((52, 4), 0.25, dtype=torch.float32)
+
+        class _MockNeural:
+            def choose_call(self, hand, history, seat, dealer, vuln=0):
+                return pass_c, {
+                    "source": "bridge_llm",
+                    "action_id": pass_id,
+                    "entropy": 0.85,
+                    "prob": 0.45,
+                    "policy_probs": probs_close,
+                    "expected_tricks": 9.0,
+                    "expected_imp": 0.0,
+                    "belief_probs": belief_uniform,
+                }
+
+        class _PassCont:
+            def best_call(self, hand, history, seat, dealer, vuln=0):
+                return Call(CallType.PASS)
+
+        hist = [
+            Call(CallType.BID, 1, Strain.SPADES),
+            Call(CallType.PASS),
+            Call(CallType.BID, 2, Strain.SPADES),
+            Call(CallType.PASS),
+        ]
+        hybrid_sd = BridgeLLMHybridAgent(
+            neural=_MockNeural(),
+            bid_worlds=4,
+            bid_top_k=2,
+            bid_entropy_threshold=0.35,
+            continuation_bidder=_PassCont(),
+            sd_evaluator=sd_eval,
+            sd_blend=1.0,
+            seed=77,
+        )
+        with mock.patch.object(DDSolver, "get_tricks", side_effect=AssertionError("SD should skip DD")):
+            chosen, info = hybrid_sd.choose_call(
+                deal.hands[Seat.NORTH], hist, Seat.NORTH, Seat.NORTH, vuln=0
+            )
+        self.assertIn(chosen, (pass_c, s4_c))
+        self.assertEqual(info["source"], "bridge_llm_bid_ev")
+        self.assertIn("PASS", info["bid_ev"])
+        self.assertIn("4S", info["bid_ev"])
+
+        # Opening lead evaluation at ply == 0 attaches sd_lead_ev and returns legal card
+        hybrid_lead = BridgeLLMHybridAgent(
+            neural=self.neural,
+            num_worlds=4,
+            sd_evaluator=sd_eval,
+            sd_lead_weight=0.5,
+            entropy_threshold=0.0,
+            seed=77,
+        )
+        lead_card, lead_info = hybrid_lead.choose_card(
+            hand=deal.hands[Seat.WEST].cards,
+            played=[],
+            calls=[Call(CallType.BID, 3, Strain.NT)],
+            to_play=Seat.WEST,
+            dealer=Seat.SOUTH,
+            declarer=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            doubled=0,
+            vuln=deal.vuln,
+            dummy_cards=None,
+        )
+        self.assertIn(lead_card, deal.hands[Seat.WEST].cards)
+        self.assertEqual(lead_info["source"], "bridge_llm_hybrid")
+        self.assertIn("sd_lead_ev", lead_info)
+        self.assertGreater(len(lead_info["sd_lead_ev"]), 0)
 
 
 if __name__ == "__main__":

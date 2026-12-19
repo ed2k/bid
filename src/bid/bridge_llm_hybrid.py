@@ -4,12 +4,19 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+import torch
+import torch.nn.functional as F
+
 from bid.bridge_llm import BridgeLLMAgent
 from bid.bridge_tokenizer import (
     NUM_CALL_ACTIONS,
     action_id_to_call,
+    call_to_action_id,
     card_to_action_id,
     card_to_id52,
+    encode_bidding_state,
+    infer_auction_alerts,
+    legal_bidding_mask,
 )
 from bid.dds import DDSolver
 from bid.models import (
@@ -111,6 +118,149 @@ def _simulate_auction_continuation(
     return hist
 
 
+def _expected_contract_score_from_probs(
+    probs_14: Sequence[float],
+    level: int,
+    strain: Strain,
+    doubled: int,
+    is_vul: bool,
+) -> float:
+    """Compute nonlinear expected declarer duplicate score from 14 trick probs."""
+    total = 0.0
+    for k in range(14):
+        p = float(probs_14[k])
+        if p > 0.0:
+            total += p * calculate_contract_score(
+                level=level,
+                strain=strain,
+                doubled=doubled,
+                is_vulnerable=is_vul,
+                tricks_taken=k,
+            )
+    return total
+
+
+def bayes_bid_reweight_worlds(
+    neural: Any,
+    ctx: PlayContext,
+    weighted_worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
+    num_worlds: int,
+    bayes_bid_beta: float,
+    min_prob: float = 0.02,
+    batch_size: int = 256,
+) -> List[Tuple[Dict[Seat, List[Card]], float]]:
+    """Reweight/filter worlds using BridgeLLM's generative bid log-likelihood.
+
+    Scores each candidate world ``w`` by summing
+    ``log(max(min_prob, P(a_t | hand_{w,s_t}, history_{<t})))`` across all
+    observed auction calls made by hidden seats (not in ``ctx.known_hands``),
+    then selects the top ``num_worlds`` by
+    ``log(sym_w) + bayes_bid_beta * ll_bids``.
+    """
+    if (
+        bayes_bid_beta <= 0.0
+        or not weighted_worlds
+        or not ctx.calls
+        or num_worlds <= 0
+    ):
+        return list(weighted_worlds[:num_worlds])
+
+    model = getattr(neural, "model", None)
+    device = getattr(neural, "device", None)
+    if model is None or device is None:
+        return list(weighted_worlds[:num_worlds])
+
+    calls_list = list(ctx.calls)
+    use_alerts = bool(getattr(model.cfg, "use_auto_alerts", False))
+    max_len = int(model.cfg.max_seq_len)
+    alerts_full = (
+        infer_auction_alerts(calls_list, dealer=ctx.dealer, vuln=ctx.vuln)
+        if use_alerts
+        else None
+    )
+
+    hidden_steps: List[Tuple[int, Seat, int, torch.Tensor, List[Call], Optional[List[Optional[str]]]]] = []
+    for t, call_t in enumerate(calls_list):
+        seat_t = Seat((ctx.dealer.value + t) % 4)
+        if seat_t in ctx.known_hands:
+            continue
+        try:
+            aid = call_to_action_id(call_t)
+        except ValueError:
+            continue
+        hist_prefix = calls_list[:t]
+        mask_t = legal_bidding_mask(hist_prefix, seat_t, ctx.dealer)
+        alerts_prefix = alerts_full[:t] if (alerts_full is not None and t > 0) else None
+        hidden_steps.append((t, seat_t, aid, mask_t, hist_prefix, alerts_prefix))
+
+    if not hidden_steps:
+        return list(weighted_worlds[:num_worlds])
+
+    seq_ids_list: List[List[int]] = []
+    masks_list: List[torch.Tensor] = []
+    meta: List[Tuple[int, int]] = []  # (world_idx, action_id)
+    for w_idx, (world_map, _) in enumerate(weighted_worlds):
+        for _, seat_t, aid, mask_t, hist_prefix, alerts_prefix in hidden_steps:
+            cards_s = world_map.get(seat_t)
+            if not cards_s:
+                continue
+            toks = encode_bidding_state(
+                hand=cards_s,
+                history=hist_prefix,
+                seat=seat_t,
+                dealer=ctx.dealer,
+                vuln=ctx.vuln,
+                alerts=alerts_prefix,
+                auto_alerts=False,
+                max_seq_len=max_len,
+            )
+            seq_ids_list.append(toks)
+            masks_list.append(mask_t)
+            meta.append((w_idx, aid))
+
+    if not seq_ids_list:
+        return list(weighted_worlds[:num_worlds])
+
+    ll_bids = [0.0] * len(weighted_worlds)
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            for start in range(0, len(seq_ids_list), max(1, batch_size)):
+                end = min(len(seq_ids_list), start + max(1, batch_size))
+                chunk_seqs = seq_ids_list[start:end]
+                chunk_lens = [len(s) for s in chunk_seqs]
+                max_t = max(chunk_lens)
+                inp = torch.zeros((end - start, max_t), dtype=torch.long, device=device)
+                for row, s in enumerate(chunk_seqs):
+                    inp[row, : len(s)] = torch.tensor(s, dtype=torch.long, device=device)
+                lens_t = torch.tensor(chunk_lens, dtype=torch.long, device=device)
+                mask_b = torch.stack(masks_list[start:end], dim=0).to(device)
+                out = model.forward(inp, seq_lens=lens_t, return_lm=False)
+                masked_logits = model.mask_policy_logits(out["policy_logits"], mask_b)
+                probs = F.softmax(masked_logits, dim=-1).cpu()
+                for row in range(end - start):
+                    w_idx, aid = meta[start + row]
+                    p_val = float(probs[row, aid].item())
+                    ll_bids[w_idx] += math.log(max(min_prob, p_val))
+    finally:
+        if was_training:
+            model.train()
+
+    scored: List[Tuple[float, Dict[Seat, List[Card]]]] = []
+    for w_idx, (world_map, w_raw) in enumerate(weighted_worlds):
+        comb = math.log(max(1e-6, float(w_raw))) + float(bayes_bid_beta) * ll_bids[w_idx]
+        scored.append((comb, world_map))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    top = scored[:num_worlds]
+    best = top[0][0]
+    return [
+        (w_map, math.exp(max(-6.0, min(0.0, comb - best))))
+        for comb, w_map in top
+    ]
+
+
 class BridgeLLMHybridAgent:
     """Method-2 hybrid agent: EV bid rollout/priors/beliefs + likelihood-weighted PIMC DDS."""
 
@@ -119,6 +269,8 @@ class BridgeLLMHybridAgent:
         neural: BridgeLLMAgent,
         num_worlds: int = 8,
         belief_beta: float = 0.0,
+        bayes_bid_beta: float = 0.0,
+        bayes_max_ply: int = 8,
         prior_weight: float = 0.0,
         entropy_threshold: float = 0.0,
         oversample_mult: int = 1,
@@ -127,12 +279,17 @@ class BridgeLLMHybridAgent:
         bid_entropy_threshold: float = 0.35,
         bid_min_prob: float = 0.08,
         continuation_bidder: Optional[Any] = None,
+        sd_evaluator: Optional[Any] = None,
+        sd_blend: float = 1.0,
+        sd_lead_weight: float = 0.0,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ):
         self.neural = neural
         self.num_worlds = int(num_worlds)
         self.belief_beta = float(belief_beta)
+        self.bayes_bid_beta = float(bayes_bid_beta)
+        self.bayes_max_ply = int(bayes_max_ply)
         self.prior_weight = float(prior_weight)
         self.entropy_threshold = float(entropy_threshold)
         self.oversample_mult = max(1, int(oversample_mult))
@@ -141,6 +298,9 @@ class BridgeLLMHybridAgent:
         self.bid_entropy_threshold = float(bid_entropy_threshold)
         self.bid_min_prob = float(bid_min_prob)
         self.continuation_bidder = continuation_bidder
+        self.sd_evaluator = sd_evaluator
+        self.sd_blend = max(0.0, min(1.0, float(sd_blend)))
+        self.sd_lead_weight = float(sd_lead_weight)
         self.seed = int(seed)
         self.name = name
 
@@ -152,6 +312,8 @@ class BridgeLLMHybridAgent:
         temperature: float = 0.0,
         num_worlds: int = 8,
         belief_beta: float = 0.0,
+        bayes_bid_beta: float = 0.0,
+        bayes_max_ply: int = 8,
         prior_weight: float = 0.0,
         entropy_threshold: float = 0.0,
         oversample_mult: int = 1,
@@ -160,16 +322,27 @@ class BridgeLLMHybridAgent:
         bid_entropy_threshold: float = 0.35,
         bid_min_prob: float = 0.08,
         continuation_bidder: Optional[Any] = None,
+        sd_evaluator: Optional[Any] = None,
+        sd_ckpt: Optional[str] = None,
+        sd_blend: float = 1.0,
+        sd_lead_weight: float = 0.0,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ) -> "BridgeLLMHybridAgent":
         neural = BridgeLLMAgent.from_checkpoint(
             path, device=device, temperature=temperature
         )
+        if sd_evaluator is None and sd_ckpt:
+            from bid.single_dummy_nn import SingleDummyContractEvaluator
+
+            sd_dev = device if device is not None else neural.device
+            sd_evaluator = SingleDummyContractEvaluator.from_checkpoint(sd_ckpt, device=sd_dev)
         return cls(
             neural=neural,
             num_worlds=num_worlds,
             belief_beta=belief_beta,
+            bayes_bid_beta=bayes_bid_beta,
+            bayes_max_ply=bayes_max_ply,
             prior_weight=prior_weight,
             entropy_threshold=entropy_threshold,
             oversample_mult=oversample_mult,
@@ -178,6 +351,9 @@ class BridgeLLMHybridAgent:
             bid_entropy_threshold=bid_entropy_threshold,
             bid_min_prob=bid_min_prob,
             continuation_bidder=continuation_bidder,
+            sd_evaluator=sd_evaluator,
+            sd_blend=sd_blend,
+            sd_lead_weight=sd_lead_weight,
             seed=seed,
             name=name,
         )
@@ -243,59 +419,140 @@ class BridgeLLMHybridAgent:
             calls=hist_list,
             dealer=dealer,
         )
+        pool_n = (
+            min(24, max(self.bid_worlds, self.bid_worlds * 2))
+            if self.bayes_bid_beta > 0.0 and hist_list
+            else self.bid_worlds
+        )
         sampled_worlds = sample_worlds(
             ctx,
-            num_worlds=self.bid_worlds,
+            num_worlds=pool_n,
             seed=self.seed + len(hist_list) * 37,
             oversample_mult=60,
             belief_probs=info.get("belief_probs"),
             belief_beta=self.belief_beta,
         )
+        if self.bayes_bid_beta > 0.0 and hist_list and sampled_worlds:
+            sampled_worlds = bayes_bid_reweight_worlds(
+                self.neural,
+                ctx,
+                sampled_worlds,
+                num_worlds=self.bid_worlds,
+                bayes_bid_beta=self.bayes_bid_beta,
+            )
         if not sampled_worlds:
             return neural_call, info
 
         cont_bidder = self.continuation_bidder if self.continuation_bidder is not None else self.neural
+        use_sd = self.sd_evaluator is not None and self.sd_blend > 0.0
+        use_dd = (not use_sd) or self.sd_blend < 1.0
+
+        deals: List[Deal] = [
+            Deal(
+                hands={s: Hand(cards) for s, cards in world_map.items()},
+                dealer=dealer,
+                vuln=vuln,
+            )
+            for world_map, _ in sampled_worlds
+        ]
+        world_contracts: List[Dict[Call, Optional[Tuple[int, Strain, Seat, int]]]] = []
+        unique_sd_keys: Dict[Tuple[int, int, Strain, Seat, int], int] = {}
+        sd_deals: List[Deal] = []
+        sd_levels: List[int] = []
+        sd_strains: List[Strain] = []
+        sd_declarers: List[Seat] = []
+        sd_dbls: List[int] = []
+
+        for w_idx, deal in enumerate(deals):
+            c_map: Dict[Call, Optional[Tuple[int, Strain, Seat, int]]] = {}
+            for c in candidates:
+                final_hist = _simulate_auction_continuation(
+                    deal, hist_list + [c], cont_bidder
+                )
+                con = contract_of(final_hist, dealer, vuln)
+                c_map[c] = con
+                if con is not None and use_sd:
+                    lvl, st, decl, dbl = con
+                    sd_key = (w_idx, lvl, st, decl, dbl)
+                    if sd_key not in unique_sd_keys:
+                        unique_sd_keys[sd_key] = len(sd_deals)
+                        sd_deals.append(deal)
+                        sd_levels.append(lvl)
+                        sd_strains.append(st)
+                        sd_declarers.append(decl)
+                        sd_dbls.append(dbl)
+            world_contracts.append(c_map)
+
+        sd_score_cache: Dict[Tuple[int, int, Strain, Seat, int], float] = {}
+        if use_sd and sd_deals:
+            _, trick_probs = self.sd_evaluator.predict_lead_and_tricks(
+                sd_deals, sd_levels, sd_strains, sd_declarers, sd_dbls
+            )
+            tp_cpu = trick_probs.detach().cpu().tolist()
+            for sd_key, row_i in unique_sd_keys.items():
+                _, lvl, st, decl, dbl = sd_key
+                is_vul = Vulnerability.is_vulnerable(vuln, decl)
+                sd_score_cache[sd_key] = _expected_contract_score_from_probs(
+                    tp_cpu[row_i], lvl, st, dbl, is_vul
+                )
+
         dd_cache: Dict[Tuple[int, Strain, Seat], int] = {}
         acc: Dict[Call, Dict[str, float]] = {
             c: {"weight": 0.0, "score": 0.0, "imp": 0.0, "win": 0.0}
             for c in candidates
         }
 
-        for w_idx, (world_map, w_raw) in enumerate(sampled_worlds):
+        for w_idx, (_, w_raw) in enumerate(sampled_worlds):
             weight = max(1e-6, float(w_raw))
-            deal = Deal(
-                hands={s: Hand(cards) for s, cards in world_map.items()},
-                dealer=dealer,
-                vuln=vuln,
-            )
-            world_scores: Dict[Call, int] = {}
+            deal = deals[w_idx]
+            c_map = world_contracts[w_idx]
+            world_scores: Dict[Call, float] = {}
             for c in candidates:
-                final_hist = _simulate_auction_continuation(
-                    deal, hist_list + [c], cont_bidder
-                )
-                con = contract_of(final_hist, dealer, vuln)
+                con = c_map[c]
                 if con is None:
-                    world_scores[c] = 0
+                    world_scores[c] = 0.0
                     continue
                 lvl, st, decl, dbl = con
-                key = (w_idx, st, decl)
-                if key not in dd_cache:
-                    dd_cache[key] = int(DDSolver.get_tricks(deal, st, decl))
-                tricks = dd_cache[key]
-                is_vul = Vulnerability.is_vulnerable(vuln, decl)
-                decl_score = calculate_contract_score(
-                    level=lvl,
-                    strain=st,
-                    doubled=dbl,
-                    is_vulnerable=is_vul,
-                    tricks_taken=tricks,
-                )
+                decl_score = 0.0
+                if use_sd:
+                    sd_val = sd_score_cache[(w_idx, lvl, st, decl, dbl)]
+                    if use_dd:
+                        key = (w_idx, st, decl)
+                        if key not in dd_cache:
+                            dd_cache[key] = int(DDSolver.get_tricks(deal, st, decl))
+                        is_vul = Vulnerability.is_vulnerable(vuln, decl)
+                        dd_val = float(
+                            calculate_contract_score(
+                                level=lvl,
+                                strain=st,
+                                doubled=dbl,
+                                is_vulnerable=is_vul,
+                                tricks_taken=dd_cache[key],
+                            )
+                        )
+                        decl_score = self.sd_blend * sd_val + (1.0 - self.sd_blend) * dd_val
+                    else:
+                        decl_score = sd_val
+                else:
+                    key = (w_idx, st, decl)
+                    if key not in dd_cache:
+                        dd_cache[key] = int(DDSolver.get_tricks(deal, st, decl))
+                    is_vul = Vulnerability.is_vulnerable(vuln, decl)
+                    decl_score = float(
+                        calculate_contract_score(
+                            level=lvl,
+                            strain=st,
+                            doubled=dbl,
+                            is_vulnerable=is_vul,
+                            tricks_taken=dd_cache[key],
+                        )
+                    )
                 world_scores[c] = decl_score if decl in (seat, seat.partner) else -decl_score
 
             base_score = world_scores[neural_call]
             for c in candidates:
                 sc = world_scores[c]
-                imp_diff = float(score_to_imp(sc - base_score))
+                imp_diff = float(score_to_imp(int(round(sc - base_score))))
                 win = 1.0 if sc >= base_score else 0.0
                 b = acc[c]
                 b["weight"] += weight
@@ -467,22 +724,96 @@ class BridgeLLMHybridAgent:
             trick=trick,
         )
         eff_oversample = max(60, self.oversample_mult * 10) if self.oversample_mult > 1 else 60
+        use_bayes_play = (
+            self.bayes_bid_beta > 0.0
+            and bool(ctx.calls)
+            and (self.bayes_max_ply < 0 or len(played_list) <= self.bayes_max_ply)
+        )
+        pool_n = (
+            min(16, max(self.num_worlds, self.num_worlds * 2))
+            if use_bayes_play
+            else self.num_worlds
+        )
         weighted_worlds = sample_worlds(
             ctx,
-            num_worlds=self.num_worlds,
+            num_worlds=pool_n,
             seed=self.seed + len(played_list) * 31,
             oversample_mult=eff_oversample,
             belief_probs=info["belief_probs"],
             belief_beta=self.belief_beta,
         )
+        if use_bayes_play and weighted_worlds:
+            weighted_worlds = bayes_bid_reweight_worlds(
+                self.neural,
+                ctx,
+                weighted_worlds,
+                num_worlds=self.num_worlds,
+                bayes_bid_beta=self.bayes_bid_beta,
+            )
 
         res = evaluate_worlds(ctx, legal, weighted_worlds)
         if res is None or not res.per_card:
             return neural_card, {**info, "source": "bridge_llm_fast"}
 
-        if self.prior_weight == 0.0:
+        sd_lead_ev: Optional[Dict[str, float]] = None
+        use_sd_lead = (
+            len(played_list) == 0
+            and self.sd_evaluator is not None
+            and self.sd_lead_weight > 0.0
+            and weighted_worlds
+        )
+        if self.prior_weight == 0.0 and not use_sd_lead:
             best_card = res.card if res.card in legal else neural_card
         else:
+            sd_bonus_by_card: Dict[Card, float] = {}
+            if use_sd_lead:
+                cand_cards = [c for c in res.per_card.keys() if c in legal]
+                if cand_cards:
+                    w_deals = [
+                        Deal(
+                            hands={s: Hand(cards) for s, cards in world_map.items()},
+                            dealer=dealer,
+                            vuln=vuln,
+                        )
+                        for world_map, _ in weighted_worlds
+                    ]
+                    w_weights = [max(1e-6, float(w_raw)) for _, w_raw in weighted_worlds]
+                    is_vul = Vulnerability.is_vulnerable(vuln, declarer)
+                    batch_deals: List[Deal] = []
+                    batch_strains: List[Strain] = []
+                    batch_decls: List[Seat] = []
+                    batch_leads: List[Card] = []
+                    for deal in w_deals:
+                        for c in cand_cards:
+                            batch_deals.append(deal)
+                            batch_strains.append(strain)
+                            batch_decls.append(declarer)
+                            batch_leads.append(c)
+                    probs_batch = self.sd_evaluator.predict_tricks_for_leads(
+                        batch_deals, batch_strains, batch_decls, batch_leads
+                    ).detach().cpu().tolist()
+                    ev_by_card: Dict[Card, float] = {}
+                    n_c = len(cand_cards)
+                    for c_i, c in enumerate(cand_cards):
+                        w_sum = 0.0
+                        s_sum = 0.0
+                        for w_i, w_wt in enumerate(w_weights):
+                            decl_sc = _expected_contract_score_from_probs(
+                                probs_batch[w_i * n_c + c_i],
+                                level,
+                                strain,
+                                doubled,
+                                is_vul,
+                            )
+                            def_sc = -decl_sc if to_play not in (declarer, declarer.partner) else decl_sc
+                            w_sum += w_wt
+                            s_sum += w_wt * def_sc
+                        ev_by_card[c] = s_sum / max(1e-8, w_sum)
+                    best_sd = max(ev_by_card.values())
+                    for c, sc in ev_by_card.items():
+                        sd_bonus_by_card[c] = math.exp(-max(0.0, best_sd - sc) / 200.0)
+                    sd_lead_ev = {str(c): round(sc, 2) for c, sc in ev_by_card.items()}
+
             policy_probs = info["policy_probs"]  # [90]
             best_card = max(
                 res.per_card.keys(),
@@ -491,8 +822,17 @@ class BridgeLLMHybridAgent:
                         "composite_utility", res.per_card[c]["expected_score"]
                     )
                 )
-                + self.prior_weight
-                * math.log(max(1e-4, float(policy_probs[card_to_action_id(c)].item()))),
+                + (
+                    self.prior_weight
+                    * math.log(max(1e-4, float(policy_probs[card_to_action_id(c)].item())))
+                    if self.prior_weight != 0.0
+                    else 0.0
+                )
+                + (
+                    self.sd_lead_weight * sd_bonus_by_card.get(c, 0.0)
+                    if use_sd_lead
+                    else 0.0
+                ),
             )
             if best_card not in legal:
                 best_card = res.card if res.card in legal else neural_card
@@ -505,4 +845,6 @@ class BridgeLLMHybridAgent:
             "hybrid_expected_score": float(stats.get("expected_score", 0.0)),
             "hybrid_expected_tricks": float(stats.get("expected_declarer_tricks", 0.0)),
         }
+        if sd_lead_ev is not None:
+            out_info["sd_lead_ev"] = sd_lead_ev
         return best_card, out_info

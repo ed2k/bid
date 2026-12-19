@@ -20,7 +20,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from bid import tensor_arena as ga
-from bid.models import Hand, Rank, Seat, Strain, Suit
+from bid.models import Card, Hand, Rank, Seat, Strain, Suit
 from bid.sampling import Deal
 from bid.scoring import Vulnerability
 
@@ -209,6 +209,47 @@ class SingleDummyContractEvaluator(nn.Module):
 
         trick_probs = self.sd_net(x_sd)
         return lead_cards, trick_probs
+
+    @torch.no_grad()
+    def predict_tricks_for_leads(
+        self,
+        deals: Sequence[Deal],
+        strains: Sequence[Strain],
+        declarers: Sequence[Seat],
+        lead_cards: Sequence[Card],
+    ) -> torch.Tensor:
+        """Return `trick_probs: (N, 14)` for explicit opening `lead_cards`."""
+        n = len(deals)
+        dev = next(self.parameters()).device
+        if n == 0:
+            return torch.empty((0, 14), dtype=torch.float32, device=dev)
+        if not (len(strains) == len(declarers) == len(lead_cards) == n):
+            raise ValueError("deals, strains, declarers, and lead_cards must have equal length")
+
+        hands32_cache: Dict[Tuple[int, Seat], torch.Tensor] = {}
+
+        def _h32(w_i: int, s: Seat) -> torch.Tensor:
+            key = (w_i, s)
+            t = hands32_cache.get(key)
+            if t is None:
+                t = hand_to_ben32(deals[w_i].hands[s]).to(dev)
+                hands32_cache[key] = t
+            return t
+
+        x_sd = torch.zeros((n, 165), dtype=torch.float32, device=dev)
+        for i in range(n):
+            card = lead_cards[i]
+            lead_idx = _BEN_SUIT_ORDER.index(card.suit) * 8 + _RANK32_SLOT.get(card.rank, 7)
+            x_sd[i, lead_idx] = 1.0
+            decl = declarers[i]
+            st_nshdc = 4 - strains[i].value
+            x_sd[i, 32 + st_nshdc] = 1.0
+            x_sd[i, 37:69] = _h32(i, Seat((decl.value + 1) % 4))
+            x_sd[i, 69:101] = _h32(i, Seat((decl.value + 2) % 4))
+            x_sd[i, 101:133] = _h32(i, Seat((decl.value + 3) % 4))
+            x_sd[i, 133:165] = _h32(i, decl)
+
+        return self.sd_net(x_sd)
 
     @torch.no_grad()
     def evaluate_env_terminals(
