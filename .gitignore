@@ -1,3 +1,4 @@
+.DS_Store
 __pycache__/
 *.py[cod]
 *$py.class
@@ -59,6 +60,8 @@ data/cot_model/*.candidate.pt
 data/cot_model/*.candidate.pt.vocab.json
 data/cot_model/refresh_last.log*
 data/examples.txt
+data/*.gz
+data/*.pt
 
 # ---------------------------------------------------------------------------
 # Brill distillation artifacts (2026-12-07) -- research/distill_brill_llm.py.

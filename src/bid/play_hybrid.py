@@ -1115,10 +1115,18 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
         )
     hidden_played_sets = {seat: set(played_by_seat[seat]) for seat in hidden}
 
+    # Asymmetric effective beta (declarer benefits more from NN shape/finesse info)
+    is_declarer_side = ctx.to_play in (ctx.declarer, ctx.declarer.partner)
+    eff_beta = float(belief_beta) if is_declarer_side else (0.5 * float(belief_beta))
+
+    # HCP-graduated AKQJT weights with a small spot-card floor to preserve suit-split signal
+    _BELIEF_HONOR_WEIGHTS = {14: 1.6, 13: 1.4, 12: 1.0, 11: 0.75, 10: 0.5}
+    _BELIEF_SPOT_WEIGHT = 0.20
+
     def _card_id52(card: Card) -> int:
         return int(card.suit.value) * 13 + (int(card.rank.value) - 2)
 
-    def _score_world(world_map: Dict[Seat, List[Card]]) -> float:
+    def _score_world(world_map: Dict[Seat, List[Card]], nn_beta: Optional[float] = None) -> float:
         score = (
             auction_log_likelihood(world_map, ctx.calls, ctx.dealer)
             + play_log_likelihood(
@@ -1131,7 +1139,8 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
             score += belief_state_log_likelihood(
                 world_map, belief_constraints, hidden_seats=hidden
             )
-        if belief_mat is not None:
+        b_nn = eff_beta if nn_beta is None else float(nn_beta)
+        if belief_mat is not None and b_nn > 0.0:
             ll_nn = 0.0
             for seat in hidden:
                 rel = (seat.value - ctx.to_play.value) % 4
@@ -1139,8 +1148,9 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                 for card in world_map[seat]:
                     if card in p_set:
                         continue
-                    ll_nn += math.log(max(1e-4, float(belief_mat[_card_id52(card)][rel])))
-            score += float(belief_beta) * ll_nn
+                    w_c = _BELIEF_HONOR_WEIGHTS.get(int(card.rank.value), _BELIEF_SPOT_WEIGHT)
+                    ll_nn += w_c * math.log(max(0.05, float(belief_mat[_card_id52(card)][rel])))
+            score += b_nn * ll_nn
         return score
 
     def _build_world(assigned: Dict[Seat, List[Card]]) -> Dict[Seat, List[Card]]:
@@ -1189,7 +1199,7 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
         if exact_worlds:
             cap_limit = max(target_n, 48)
             cap = min(len(exact_worlds), cap_limit)
-            if ctx.calls:
+            if ctx.calls or belief_mat is not None:
                 scored = sorted(
                     ((w, _score_world(w)) for w in exact_worlds),
                     key=lambda item: item[1],
@@ -1206,9 +1216,10 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
     use_oversample = (bool(ctx.calls) or belief_mat is not None) and oversample_mult > 1
     if use_oversample:
         high_contract = ctx.level >= 5
+        min_pool = 240 if belief_mat is not None else 120
         pool_goal = min(
             1800 if high_contract else 900,
-            max(120, target_n * oversample_mult),
+            max(min_pool, target_n * oversample_mult),
         )
     else:
         pool_goal = target_n
@@ -1219,10 +1230,26 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
         else {}
     )
 
+    # Split eff_beta cleanly without double-counting: half steers AKQJT honors into
+    # the oversampled pool, half scores HCP+spot belief in _score_world.
+    if belief_mat is not None:
+        if use_oversample:
+            draw_beta = 0.5 * eff_beta
+            score_beta = 0.5 * eff_beta
+            draw_honors_only = True
+        else:
+            draw_beta = eff_beta
+            score_beta = 0.0
+            draw_honors_only = False
+    else:
+        draw_beta = 0.0
+        score_beta = 0.0
+        draw_honors_only = False
+
     def _draw_assigned() -> Optional[Dict[Seat, List[Card]]]:
         pool = list(unseen)
         rng.shuffle(pool)
-        if not has_hidden_voids and belief_mat is None:
+        if not has_hidden_voids and draw_beta <= 0.0:
             assigned: Dict[Seat, List[Card]] = {}
             offset = 0
             for seat in hidden:
@@ -1242,12 +1269,15 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
             ]
             if not eligible:
                 return None
-            if belief_mat is not None:
+            if (
+                draw_beta > 0.0
+                and belief_mat is not None
+                and (not draw_honors_only or int(card.rank.value) >= 10)
+            ):
                 cid = _card_id52(card)
-                beta = float(belief_beta)
                 weights = [
                     rem[seat]
-                    * (max(1e-3, float(belief_mat[cid][(seat.value - ctx.to_play.value) % 4])) ** beta)
+                    * (max(0.05, float(belief_mat[cid][(seat.value - ctx.to_play.value) % 4])) ** draw_beta)
                     for seat in eligible
                 ]
                 if sum(weights) <= 0.0:
@@ -1273,7 +1303,7 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
             continue
         seen.add(key)
         w = _build_world(assigned)
-        worlds.append((w, _score_world(w)))
+        worlds.append((w, _score_world(w, nn_beta=score_beta)))
 
     # Fallback if constrained void sampling could not fill even 1 world.
     if not worlds:

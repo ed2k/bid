@@ -243,9 +243,14 @@ To audit a student directly against Remote Brill without writing a dataset, run:
 
 | File | Size | Examples (`bid` / `play`) | Boards | Seed / Teacher / Source |
 | :--- | :---: | :---: | :---: | :--- |
+| [bridge_llm_stage1_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_stage1_50k.pt) | 1.1 GB | `2,434,552` (`442,002` / `1,992,550`) | 50,000 (843 passed out) | `seed=2000`, synced `9,760`-line `brill_jps_diff.tdsl`, DD soft multi-optimal targets, `auto_alerts=True`, `uint8` `belief_targets` |
+| [stage1_replay_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/stage1_replay_50k.pt) | 22.68 MB | `50,027` | 1,029 | Whole-board slice of `bridge_llm_stage1_50k.pt` (`seed=42`, `auto_alerts=True`, `has_opt=True`) |
+| [brill_train_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_train_alerts.pt) | 7.82 MB | `26,709` (`25,233` + `1,476`) | 2,500 + 128 DAgger | Merged `brill_2500_alerts.pt` + `brill_dagger_128_alerts.pt` (`auto_alerts=True`) |
+| [brill_2500_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_2500_alerts.pt) | 7.39 MB | `25,233` (`25,233` / `0`) | 2,500 (15 passed out) | Cached Remote Brill autobid re-packed with `auto_alerts=True` (`22,243` `ALERT:*` tokens, `0` overlap with `--seed 90210`) |
+| [brill_dagger_128_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_dagger_128_alerts.pt) | 446 KB | `1,476` | 128 | `--seed 77700`, `--tdsl-fallback-only --auto-alerts` (`84.8%` agree, `83/546` diff × 3) |
 | [bridge_llm_stage1_10k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_stage1_10k.pt) | 348 MB | `487,967` (`89,701` / `398,266`) | 10,000 (164 passed out) | `seed=1000`, `BeliefStateBidder` (`brill_jps_diff.tdsl`) + DD play |
 | [bridge_llm_stage1.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_stage1.pt) | 69 MB | `97,427` (`17,927` / `79,500`) | 2,000 (35 passed out) | `seed=42`, `BeliefStateBidder` (`brill_jps_diff.tdsl`) + DD play |
-| [brill_2500.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_2500.pt) | 17 MB | `26,199` (`20,190` + `6,009` replay) | 2,000 + combined | Remote Brill autobid (`brill_2000.pt` + `brill_combined.pt`) |
+| [brill_2500.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_2500.pt) | 17 MB | `26,199` (`20,190` + `6,009` replay) | 2,000 + combined | Remote Brill autobid (`brill_2000.pt` + `brill_combined.pt`, `auto_alerts=False`) |
 | [brill_2000.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_2000.pt) | 13 MB | `20,190` (`20,190` / `0`) | 2,000 (11 passed out) | Remote Brill autobid (`errors=0`) |
 | [brill_combined.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_combined.pt) | 3.8 MB | `6,009` (`5,191` + `818` replay) | 500 + 48 DAgger | `brill_500.pt` + `brill_dagger.pt` |
 | [brill_500.pt](file:///Users/admin/Documents/GitHub/bid/data/brill_500.pt) | 3.3 MB | `5,191` (`5,191` / `0`) | 500 (4 passed out) | Remote Brill autobid (`errors=0`) |
@@ -253,7 +258,7 @@ To audit a student directly against Remote Brill without writing a dataset, run:
 
 ### 6.2 Trained Checkpoints (`data/`)
 
-All five checkpoints use the `medium` preset (`14,446,303` parameters, ~55 MB each, `max_seq_len=384`, `vocab_size=426`, `num_actions=90`).
+All checkpoints use the `medium` preset (`14,446,303` parameters, ~55 MB each, `max_seq_len=384`, `vocab_size=426`, `num_actions=90`).
 
 | Checkpoint | Size | Training Stage | Epoch | Verified Saved Validation / RL Metrics |
 | :--- | :---: | :--- | :---: | :--- |
@@ -261,7 +266,11 @@ All five checkpoints use the `medium` preset (`14,446,303` parameters, ~55 MB ea
 | [bridge_llm_medium_10k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_10k.pt) | 55 MB | Stage 1 SFT (10k boards) | 6 | `val_loss=1.6786`, `pol=0.653`, `bel=0.760`, `bid_acc=86.5%`, `play_acc=75.6%`, `bel_acc=48.0%`, `trk_mae=1.11` |
 | [bridge_llm_medium_rl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_rl.pt) | 55 MB | Stage 2 Duplicate RL | — | `best_eval_imp=+1.0625` vs frozen SFT reference |
 | [bridge_llm_brill.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill.pt) | 55 MB | Stage 3 Brill 500 + DAgger | 1 | `val_loss=1.8367`, `pol=0.672`, `bel=0.836`, `bid_acc=79.5%`, `play_acc=78.1%`, `bel_acc=43.7%`, `trk_mae=1.14` |
-| [bridge_llm_brill_2500.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_2500.pt) | 55 MB | Stage 3 Brill 2500 + 6k replay | 6 | `val_loss=2.1477`, `pol=0.721`, `bel=1.034`, `bid_acc=78.5%`, `play_acc=72.4%`, `bel_acc=38.0%`, `trk_mae=1.19` **(recommended)** |
+| [bridge_llm_brill_2500.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_2500.pt) | 55 MB | Stage 3 Brill 2500 + 6k replay | 6 | `val_loss=2.1477`, `pol=0.721`, `bel=1.034`, `bid_acc=78.5%`, `play_acc=72.4%`, `bel_acc=38.0%`, `trk_mae=1.19` |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | 55 MB | Stage 1 SFT (`50k` + `hcp` + soft DD + `auto_alerts`) | 4 | `val_loss=1.8985`, `pol=1.085`, `bel=0.680`, `bid_acc=95.60%`, `play_opt_acc=93.18%` (`play_acc=34.25%`), `bel_acc=52.23%`, `AKQJT=55.15%`, `trk_mae=0.73` |
+| [bridge_llm_brill_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k.pt) | 55 MB | Stage 3 (`brill_2500` alert-mismatched + `50k` replay + `hcp`) | 6 | `val_loss=1.9803`, `pol=0.942`, `bel=0.819`, `bid_acc=82.77%`, `play_opt_acc=93.84%`, `bel_acc=44.61%`, `AKQJT=47.91%`, `trk_mae=0.89` |
+| [bridge_llm_brill_50k_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_alerts.pt) | 55 MB | Stage 3 (`brill_train_alerts` + `50k` replay + `hcp`) | 4 | `val_loss=1.9110`, `pol=0.928`, `bel=0.806`, `bid_acc=84.69%`, `play_opt_acc=93.74%`, `bel_acc=45.50%`, `AKQJT=48.90%`, `trk_mae=0.82` |
+| [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) | 55 MB | Stage 3 (`brill_train_alerts` + `16k` replay (`62.5%/37.5%`) + `hcp`) | 6 | `val_loss=1.9859`, `pol=0.790`, `bel=0.914`, `bid_acc=83.41%`, `play_opt_acc=94.54%`, `bel_acc=42.02%`, `AKQJT=44.91%`, `trk_mae=1.02` **(recommended for Remote Brill fallback)** |
 
 ---
 
@@ -324,6 +333,53 @@ Verified match results:
 | `bridge_llm_brill_2500.pt` (`n=47`) | `llm-hybrid` | `0.5` | `+2.75` (`+44`, `12/3/1`) | `-0.12` | `+0.33` | `+1.43` | `242.0s` |
 
   **Takeaway:** Pure auction-conditioned PIMC (`--play-agent hybrid`) remains both stronger and ~2.5× faster than `llm-hybrid`, even after `BridgeLLMHybridAgent.choose_card` was updated to preserve `composite_utility` ranking. In addition, `bridge_llm_medium_10k.pt` (`dd_bid_imp=+0.88`, `bel_acc=48.0%`) outperformed `bridge_llm_brill_2500.pt` (`dd_bid_imp=-0.12`, `bel_acc=38.0%`) on these 16 boards, motivating the increased `--replay-examples 25000` recommendation.
+
+### 7.3 50k HCP-Graduated Belief, Soft DD, Auto-Alerts & `belief_beta` Conclusions
+
+Training and inference upgrades added for the `50k` generation:
+- **HCP-graduated belief weighting (`--belief-weighting hcp`, default):** `2–9=0.5, T=1.5, J=2.0, Q=2.5, K=3.5, A=4.0` in [bridge_llm.py](file:///Users/admin/Documents/GitHub/bid/src/bid/bridge_llm.py), with `honor_belief_acc` (`AKQJT`), `honor_belief_loss`, and `hcp_belief_acc` tracked in [train_bridge_llm.py](file:///Users/admin/Documents/GitHub/bid/research/train_bridge_llm.py).
+- **Soft multi-optimal DD play targets (`policy_cross_entropy`):** distributes target mass across all DD-tied optimal cards (`optimal_action_masks`) in [bridge_dataset.py](file:///Users/admin/Documents/GitHub/bid/src/bid/bridge_dataset.py) and reports `play_opt_acc`.
+- **Auto-alerts (`--auto-alerts`):** injects `ALERT:*` tokens across Stage-1 (`bridge_llm_stage1_50k.pt`) and Stage-3 (`brill_train_alerts.pt`).
+- **`sample_worlds` fixes (`src/bid/play_hybrid.py`):** split effective `belief_beta` half into `AKQJT` honor proposal biasing (`pool_goal >= 240`) and half into `_score_world` (no double-counting), added `0.20` spot-card floor and `0.05` probability floor, and scaled defense to `0.5 * belief_beta`.
+
+#### `32`-Board `--seed 90210` Remote Brill Fallback-Only Bidding (`distill_brill_llm.py --mode eval-brill`)
+
+| Checkpoint | `mean_dd_imp` (`tot`, `W/L/T`) | `agree` (`diff / steps`) | `16bd` Full Match (`tot`, `dd_bid_imp`) |
+| :--- | :---: | :---: | :---: |
+| **[bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt)** | **`+0.09`** (`+3`, `8/7/17`) | `81.8%` (`26/143`) | `-1.00` (`-16`, `+0.75`) |
+| [bridge_llm_brill_50k_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_alerts.pt) | `-0.12` (`-4`, `6/7/19`) | **`83.2%`** (`24/143`) | `-1.31` (`-21`, `+0.44`) |
+| [bridge_llm_brill_2500.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_2500.pt) | `-0.19` (`-6`, `6/7/19`) | **`83.2%`** (`24/143`) | **`+0.12`** (`+2`, `+1.31`) |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | `-1.09` (`-35`, `3/10/19`) | `78.8%` (`29/137`) | `-1.00` (`-16`, `+0.44`) |
+
+- **Auto-alerts consistency matters:** fine-tuning `medium_50k` (`use_auto_alerts=True`) on alert-free `brill_2500.pt` dropped `16bd` Brill agreement to `77.5%` (`+0.00` `dd_bid_imp`, `val_loss=1.9803`); re-packing Brill auctions with `auto_alerts=True` + `128` DAgger boards recovered `val_loss=1.9110`, `80.0%` agreement (`+0.44` on `16bd`), and `83.2%` agreement (`-0.12` on `32bd`).
+- **Balanced replay wins on Remote Brill:** `brill_50k_bal` (`16k` replay, `62.5%` Brill) was the only positive checkpoint on `32bd` (`+0.09` IMP/bd, `+3` IMPs).
+
+#### `16`-Board `--seed 12345` `llm-hybrid` Belief-Head Play Sweep (Before vs. After `play_hybrid.py` Fixes)
+
+| Checkpoint | `belief_beta` | Scoring | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | `0.0` | no NN reweight | **`+6.31`** (`+101`, `14/0/2`) | `+0.19` | `+0.89` | **`+2.29`** |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | `0.25` | before fix | `+6.00` (`+96`, `15/0/1`) | `+0.19` | **`+1.11`** | `+1.43` |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | `0.25` | `AKQJT` + single-count | `+5.62` (`+90`, `14/0/2`) | `+0.19` | `+0.67` | `+2.00` |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | `0.5` | `AKQJT` + single-count | `+4.69` (`+75`, `13/1/2`) | `+0.19` | `+0.67` | `+2.00` |
+| [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) | `0.25` | before fix | `+5.12` (`+82`, `15/0/1`) | `+0.31` | `+0.89` | `+1.00` |
+| [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) | `0.25` | `AKQJT` + single-count | `+6.00` (`+96`, `14/0/2`) | **`+0.31`** | `+0.78` | `+2.00` |
+
+#### `32`-Board `--seed 12345` `llm-hybrid` Validation (`bridge_llm_medium_50k.pt`, Fixes `1–4`, `n=83` fallbacks)
+
+| `belief_beta` | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` | Time |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **`0.0` (no NN reweight)** | **`+5.88`** (`+188`, **`29/0/3`**) | `+0.09` | **`+0.88`** | **`+1.81`** | `929.73s` |
+| `0.25` (fixes `1–4`) | `+5.41` (`+173`, `30/1/1`) | `+0.09` | `+0.75` | `+1.50` | `811.21s` |
+
+#### Key Takeaways & Production Recommendations
+
+1. **Keep `belief_beta=0.0` as the production default.** Even after removing double-counting and applying `AKQJT`-heavy weights, proposal/scoring split (`pool_goal >= 240`), `0.20` spot floor, `0.05` prob floor, and `0.5×` defense scaling, symbolic auction/play likelihood (`beta=0.0`) still outperforms `beta=0.25` on `32` boards (`+5.88` vs `+5.41` IMP/bd, `+15` IMPs, `0` losses vs `1`).
+2. **The `AKQJT` belief head adds its main value as a multi-task training regularizer**, not via direct PIMC world reweighting — at `~55%` `AKQJT` accuracy, direct neural reweighting still injects too much noise relative to hard symbolic constraints, whereas training with it lifted `medium_50k` to `bid_acc=95.60%`, `play_opt_acc=93.18%`, `AKQJT=55.15%`, and `trk_mae=0.73`.
+3. **Recommended checkpoints by role:**
+   - **Remote Brill fallback bidding:** [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) (`+0.09` IMP/bd on `32bd` Remote Brill).
+   - **Balanced bidding + `AKQJT` belief / trick estimation:** [bridge_llm_brill_50k_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_alerts.pt) (`83.2%` Brill agree, `AKQJT=48.90%`, `trk_mae=0.82`).
+   - **Standalone TDSL / card-play / `llm-hybrid` backbone:** [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) (`+5.88` IMP/bd, `29/0/3` on `32bd`).
 
 ---
 

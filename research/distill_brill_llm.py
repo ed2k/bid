@@ -39,8 +39,9 @@ from bid.bridge_dataset import (  # noqa: E402
     pack_examples,
     save_bridge_dataset,
 )
-from bid.bridge_llm import BridgeLLMAgent, best_device  # noqa: E402
+from bid.bridge_llm import BELIEF_WEIGHTING_MODES, BridgeLLMAgent, best_device  # noqa: E402
 from bid.bridge_tokenizer import (  # noqa: E402
+    NUM_ACTIONS,
     call_to_action_id,
     card_to_action_id,
     encode_belief_targets,
@@ -123,6 +124,7 @@ def brill_calls_to_examples(
     seed: int = 42,
     max_seq_len: int = 320,
     only_seats: Optional[Sequence[Seat]] = None,
+    auto_alerts: bool = False,
 ) -> Tuple[List[Dict[str, Any]], bool]:
     """Convert a Remote Brill auction on ``deal`` into packed-ready BridgeLLM examples."""
     seat_filter = set(only_seats) if only_seats is not None else None
@@ -147,6 +149,7 @@ def brill_calls_to_examples(
             seat=curr,
             dealer=deal.dealer,
             vuln=deal.vuln,
+            auto_alerts=auto_alerts,
             max_seq_len=max_seq_len,
         )
         b_tgt, b_msk = encode_belief_targets(deal.hands, viewer=curr)
@@ -219,6 +222,7 @@ def brill_calls_to_examples(
                     vuln=deal.vuln,
                     dummy_cards=shown_dummy,
                     viewer=viewer,
+                    auto_alerts=auto_alerts,
                     max_seq_len=max_seq_len,
                 )
                 aid = card_to_action_id(card)
@@ -272,6 +276,7 @@ def load_dagger_jsonl_examples(
     path: str,
     start_board_id: int = 100000,
     max_seq_len: int = 320,
+    auto_alerts: bool = False,
 ) -> List[Dict[str, Any]]:
     """Load cached Brill DAgger JSONL rows into unified BridgeLLM training examples."""
     examples: List[Dict[str, Any]] = []
@@ -313,6 +318,7 @@ def load_dagger_jsonl_examples(
                 seat=seat,
                 dealer=deal.dealer,
                 vuln=deal.vuln,
+                auto_alerts=auto_alerts,
                 max_seq_len=max_seq_len,
             )
             b_tgt, b_msk = encode_belief_targets(deal.hands, viewer=seat)
@@ -364,6 +370,7 @@ def harvest_brill_autobid(
     start_board_id: int = 0,
     extra_examples: Sequence[Dict[str, Any]] = (),
     concurrency: int = 1,
+    auto_alerts: bool = False,
 ) -> Dict[str, Any]:
     """Query ``BrillClient.autobid_hands`` across ``deals`` and pack into CSR."""
     t0 = time.time()
@@ -459,6 +466,7 @@ def harvest_brill_autobid(
             hybrid_worlds=hybrid_worlds,
             seed=42 + idx * 101,
             max_seq_len=max_seq_len,
+            auto_alerts=auto_alerts,
         )
         all_examples.extend(exs)
         if is_po:
@@ -471,6 +479,7 @@ def harvest_brill_autobid(
         "num_bid_examples": sum(1 for ex in all_examples if ex["phase"] == 0),
         "num_play_examples": sum(1 for ex in all_examples if ex["phase"] == 1),
         "source": "remote_brill_autobid",
+        "auto_alerts": bool(auto_alerts),
         "max_seq_len": max_seq_len,
         "elapsed_sec": round(time.time() - t0, 2),
     }
@@ -490,6 +499,7 @@ def _evaluate_and_harvest_room(
     arena: BiddingArena,
     tdsl_fallback_only: bool = False,
     tdsl_matcher: Optional[Any] = None,
+    auto_alerts: bool = False,
 ) -> Tuple[List[Call], float, List[Dict[str, Any]], int, int]:
     calls, ns_score = arena.play_board(deal, ns_bidder, ew_bidder)
     brill_seats = (Seat.NORTH, Seat.SOUTH) if brill_is_ns else (Seat.EAST, Seat.WEST)
@@ -500,6 +510,7 @@ def _evaluate_and_harvest_room(
         include_play=False,
         max_seq_len=max_seq_len,
         only_seats=brill_seats,
+        auto_alerts=auto_alerts,
     )
 
     con = contract_of(calls, deal.dealer, deal.vuln)
@@ -554,7 +565,8 @@ def _evaluate_and_harvest_room(
         disagreements += 1
         seq = encode_bidding_state(
             hand=deal.hands[curr], history=prefix, seat=curr,
-            dealer=deal.dealer, vuln=deal.vuln, max_seq_len=max_seq_len,
+            dealer=deal.dealer, vuln=deal.vuln, auto_alerts=auto_alerts,
+            max_seq_len=max_seq_len,
         )
         b_tgt, b_msk = encode_belief_targets(deal.hands, viewer=curr)
         signed = (
@@ -588,6 +600,7 @@ def harvest_brill_dagger(
     delay: float = 0.05,
     tdsl_fallback_only: bool = False,
     tdsl_path: Optional[str] = None,
+    auto_alerts: bool = False,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Run Open & Closed matches of ``student_agent`` vs Remote Brill and harvest DAgger data."""
     t0 = time.time()
@@ -621,6 +634,7 @@ def harvest_brill_dagger(
             arena=arena,
             tdsl_fallback_only=tdsl_fallback_only,
             tdsl_matcher=tdsl_matcher,
+            auto_alerts=auto_alerts,
         )
         # Closed Room: Brill NS vs Student EW
         _, closed_ns, ex2, d2, s2 = _evaluate_and_harvest_room(
@@ -636,6 +650,7 @@ def harvest_brill_dagger(
             arena=arena,
             tdsl_fallback_only=tdsl_fallback_only,
             tdsl_matcher=tdsl_matcher,
+            auto_alerts=auto_alerts,
         )
         all_examples.extend(ex1)
         all_examples.extend(ex2)
@@ -664,6 +679,7 @@ def harvest_brill_dagger(
         "agreement_rate": 1.0 - (total_disagree / max(1, total_steps)),
         "examples": len(all_examples),
         "tdsl_fallback_only": bool(tdsl_fallback_only),
+        "auto_alerts": bool(auto_alerts),
         "elapsed_sec": round(time.time() - t0, 2),
     }
     packed = pack_examples(all_examples, metadata={**summary, "source": "remote_brill_dagger"})
@@ -707,7 +723,7 @@ def _slice_packed_by_boards(
         new_offs[k + 1] = cur
 
     idx_t = torch.tensor(keep_idx, dtype=torch.long)
-    return {
+    out_slice = {
         "flat_tokens": torch.cat(sel_tokens) if sel_tokens else torch.zeros(0, dtype=torch.int16),
         "offsets": new_offs,
         "board_ids": packed["board_ids"][idx_t],
@@ -720,6 +736,9 @@ def _slice_packed_by_boards(
         "imp_targets": packed["imp_targets"][idx_t],
         "metadata": dict(packed.get("metadata", {})),
     }
+    if "optimal_action_masks" in packed:
+        out_slice["optimal_action_masks"] = packed["optimal_action_masks"][idx_t]
+    return out_slice
 
 
 def mix_packed_datasets(
@@ -753,24 +772,41 @@ def mix_packed_datasets(
     ])
     meta = dict(primary.get("metadata", {}))
     meta["replay_examples"] = n_r
+    meta["auto_alerts"] = bool(
+        meta.get("auto_alerts", False)
+        or sub_r.get("metadata", {}).get("auto_alerts", False)
+    )
     meta["max_seq_len"] = max(
         int(primary.get("metadata", {}).get("max_seq_len", 320)),
         int(sub_r.get("metadata", {}).get("max_seq_len", 320)),
     )
 
-    return {
+    out_mix = {
         "flat_tokens": torch.cat([primary["flat_tokens"], sub_r["flat_tokens"]]),
         "offsets": new_offs,
         "board_ids": torch.cat([primary["board_ids"], sub_r["board_ids"] + shift]),
         "phases": torch.cat([primary["phases"], sub_r["phases"]]),
         "legal_masks": torch.cat([primary["legal_masks"], sub_r["legal_masks"]]),
         "action_targets": torch.cat([primary["action_targets"], sub_r["action_targets"]]),
-        "belief_targets": torch.cat([primary["belief_targets"], sub_r["belief_targets"]]),
+        "belief_targets": torch.cat([
+            primary["belief_targets"].to(torch.uint8),
+            sub_r["belief_targets"].to(torch.uint8),
+        ]),
         "belief_masks": torch.cat([primary["belief_masks"], sub_r["belief_masks"]]),
         "trick_targets": torch.cat([primary["trick_targets"], sub_r["trick_targets"]]),
         "imp_targets": torch.cat([primary["imp_targets"], sub_r["imp_targets"]]),
         "metadata": meta,
     }
+    if "optimal_action_masks" in primary or "optimal_action_masks" in sub_r:
+        def _opt_or_onehot(d: Dict[str, Any]) -> torch.Tensor:
+            if "optimal_action_masks" in d:
+                return d["optimal_action_masks"]
+            m = torch.zeros((int(d["action_targets"].numel()), NUM_ACTIONS), dtype=torch.bool)
+            if m.size(0) > 0:
+                m.scatter_(1, d["action_targets"].unsqueeze(1), True)
+            return m
+        out_mix["optimal_action_masks"] = torch.cat([_opt_or_onehot(primary), _opt_or_onehot(sub_r)])
+    return out_mix
 
 
 def main() -> int:
@@ -783,6 +819,8 @@ def main() -> int:
     ap.add_argument("--concurrency", type=int, default=1,
                     help="Concurrent HTTP worker threads for --mode harvest")
     ap.add_argument("--include-play", action="store_true")
+    ap.add_argument("--auto-alerts", action="store_true",
+                    help="Inject AuctionBeliefState-inferred ALERT:* tokens after calls")
     ap.add_argument("--play-teacher", choices=("hybrid", "dd", "heuristic"), default="hybrid")
     ap.add_argument("--hybrid-worlds", type=int, default=6)
     ap.add_argument("--jsonl", default=None, help="Optional cached DAgger JSONL to include")
@@ -800,6 +838,7 @@ def main() -> int:
     ap.add_argument("--epochs", type=int, default=5)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--belief-weighting", choices=BELIEF_WEIGHTING_MODES, default="hcp")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "data", "bridge_llm_brill.pt"))
     args = ap.parse_args()
@@ -807,7 +846,7 @@ def main() -> int:
     if args.mode == "harvest":
         deals = build_deals(args.boards, seed=args.seed, include_stratified=False)
         extra = (
-            load_dagger_jsonl_examples(args.jsonl)
+            load_dagger_jsonl_examples(args.jsonl, auto_alerts=args.auto_alerts)
             if args.jsonl and os.path.exists(args.jsonl)
             else []
         )
@@ -822,6 +861,7 @@ def main() -> int:
                 delay=args.delay,
                 extra_examples=extra,
                 concurrency=args.concurrency,
+                auto_alerts=args.auto_alerts,
             )
         finally:
             client.flush_cache()
@@ -849,6 +889,7 @@ def main() -> int:
                 delay=args.delay,
                 tdsl_fallback_only=args.tdsl_fallback_only,
                 tdsl_path=args.tdsl,
+                auto_alerts=args.auto_alerts,
             )
         finally:
             client.flush_cache()
@@ -893,6 +934,7 @@ def main() -> int:
         device=args.device,
         out_path=args.out,
         resume_path=args.resume,
+        belief_weighting=args.belief_weighting,
         verbose=True,
     )
     print(f"Done on {res['device']}: best_val_loss={res['best_val_loss']:.4f}, saved={args.out}")

@@ -28,6 +28,83 @@ import torch.nn.functional as F
 from bid.bridge_tokenizer import NUM_ACTIONS, PAD_ID, VOCAB_SIZE
 
 
+HONOR_RANK_START = 8  # card_to_id52 % 13 in 8..12 corresponds to T, J, Q, K, A
+BELIEF_WEIGHTING_MODES = ("uniform", "honor", "hcp")
+
+
+def honor_card_mask(device: Optional[torch.device | str] = None) -> torch.Tensor:
+    """Boolean mask ``[52]`` that is True for ``AKQJT`` honor cards."""
+    return (torch.arange(52, device=device) % 13) >= HONOR_RANK_START
+
+
+def belief_card_weights(
+    mode: str = "hcp",
+    device: Optional[torch.device | str] = None,
+    dtype: torch.dtype = torch.float32,
+) -> torch.Tensor:
+    """Return ``[52]`` per-card loss/metric weights aligned with ``card_to_id52``.
+
+    Modes:
+      - ``"uniform"``: equal ``1.0`` across all 52 cards
+      - ``"honor"``:   ``1.0`` for ``2..9``, ``3.0`` for ``AKQJT``
+      - ``"hcp"``:     ``0.5`` for ``2..9``, ``1.5/2.0/2.5/3.5/4.0`` for ``T/J/Q/K/A``
+    """
+    key = mode.lower().strip()
+    if key == "uniform":
+        per_rank = [1.0] * 13
+    elif key == "honor":
+        per_rank = [1.0] * 8 + [3.0] * 5
+    elif key == "hcp":
+        per_rank = [0.5] * 8 + [1.5, 2.0, 2.5, 3.5, 4.0]
+    else:
+        raise ValueError(
+            f"Unknown belief weighting mode {mode!r}; choose from {BELIEF_WEIGHTING_MODES}"
+        )
+    return torch.tensor(per_rank, device=device, dtype=dtype).repeat(4)
+
+
+def belief_cross_entropy(
+    belief_logits: torch.Tensor,
+    belief_targets: torch.Tensor,
+    belief_mask: Optional[torch.Tensor] = None,
+    card_weights: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Weighted cross-entropy over ``[B, 52, 4]`` card-location belief logits."""
+    per_card = F.cross_entropy(
+        belief_logits.view(-1, 4),
+        belief_targets.to(belief_logits.device).view(-1),
+        reduction="none",
+    ).view(-1, 52)
+    if card_weights is None:
+        w = torch.ones_like(per_card)
+    else:
+        w = card_weights.to(device=per_card.device, dtype=per_card.dtype).unsqueeze(0).expand_as(per_card)
+    if belief_mask is not None:
+        w = w * belief_mask.to(device=per_card.device, dtype=per_card.dtype)
+    return (per_card * w).sum() / w.sum().clamp_min(1.0)
+
+
+def policy_cross_entropy(
+    masked_logits: torch.Tensor,
+    action_targets: torch.Tensor,
+    legal_mask: torch.Tensor,
+    optimal_action_mask: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Cross-entropy over legal action logits, supporting soft multi-optimal targets."""
+    tgt = action_targets.to(masked_logits.device)
+    if optimal_action_mask is None:
+        return F.cross_entropy(masked_logits, tgt)
+    opt = (optimal_action_mask.to(masked_logits.device) & legal_mask.to(masked_logits.device)).float()
+    empty = opt.sum(dim=-1, keepdim=True) <= 0.0
+    if empty.any():
+        one_hot = F.one_hot(tgt, num_classes=masked_logits.size(-1)).float()
+        opt = torch.where(empty, one_hot, opt)
+    target_dist = opt / opt.sum(dim=-1, keepdim=True)
+    log_probs = F.log_softmax(masked_logits, dim=-1)
+    terms = torch.where(target_dist > 0.0, target_dist * log_probs, torch.zeros_like(log_probs))
+    return -terms.sum(dim=-1).mean()
+
+
 @dataclass
 class BridgeLLMConfig:
     vocab_size: int = VOCAB_SIZE
@@ -299,27 +376,30 @@ class BridgeLLM(nn.Module):
         w_trick: float = 0.25,
         w_imp: float = 0.1,
         w_lm: float = 0.25,
+        belief_weights: Optional[torch.Tensor] = None,
+        optimal_action_mask: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, Dict[str, float]]:
         """Compute multi-task supervised loss over policy, belief, value, and optional LM."""
         out = self.forward(input_ids, seq_lens=seq_lens, return_lm=(lm_targets is not None))
         device = input_ids.device
 
         masked_logits = self.mask_policy_logits(out["policy_logits"], legal_mask)
-        loss_policy = F.cross_entropy(masked_logits, action_targets.to(device))
+        loss_policy = policy_cross_entropy(
+            masked_logits,
+            action_targets,
+            legal_mask,
+            optimal_action_mask=optimal_action_mask,
+        )
         total_loss = w_policy * loss_policy
         metrics: Dict[str, float] = {"policy_loss": float(loss_policy.item())}
 
         if belief_targets is not None:
-            b_logits = out["belief_logits"].view(-1, 4)
-            b_tgt = belief_targets.to(device).view(-1)
-            if belief_mask is not None:
-                m = belief_mask.to(device).view(-1)
-                if m.any():
-                    loss_belief = F.cross_entropy(b_logits[m], b_tgt[m])
-                else:
-                    loss_belief = b_logits.sum() * 0.0
-            else:
-                loss_belief = F.cross_entropy(b_logits, b_tgt)
+            loss_belief = belief_cross_entropy(
+                out["belief_logits"],
+                belief_targets,
+                belief_mask=belief_mask,
+                card_weights=belief_weights,
+            )
             total_loss = total_loss + w_belief * loss_belief
             metrics["belief_loss"] = float(loss_belief.item())
 

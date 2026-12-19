@@ -14,6 +14,7 @@ from bid.bridge_dataset import (
     generate_board_examples,
     generate_dataset,
     load_bridge_dataset,
+    merge_packed_datasets,
     save_bridge_dataset,
     split_dataset_by_board,
 )
@@ -86,6 +87,44 @@ class TestBridgeDatasetAndTraining(unittest.TestCase):
         batch = collate_bridge_batch([ds[i] for i in range(min(4, len(ds)))])
         self.assertEqual(batch["legal_mask"].shape[1], 90)
         self.assertEqual(batch["belief_targets"].shape[1:], (52,))
+        self.assertEqual(loaded["belief_targets"].dtype, torch.uint8)
+        self.assertEqual(ds[0]["belief_target"].dtype, torch.long)
+
+        # Test DD multi-optimal mask & shard merging
+        if DDSolver._find_and_load_lib() is not None:
+            sh0 = generate_dataset(
+                num_boards=3,
+                seed=31,
+                bidder_path=self.tdsl_path,
+                use_belief_bidder=True,
+                bidder=self.bidder,
+                play_teacher="dd",
+                auto_alerts=True,
+                workers=1,
+            )
+            sh1 = generate_dataset(
+                num_boards=3,
+                seed=32,
+                bidder_path=self.tdsl_path,
+                use_belief_bidder=True,
+                bidder=self.bidder,
+                play_teacher="dd",
+                auto_alerts=True,
+                workers=1,
+            )
+            self.assertIn("optimal_action_masks", sh0)
+            self.assertEqual(sh0["optimal_action_masks"].shape[0], sh0["action_targets"].numel())
+            merged = merge_packed_datasets([sh0, sh1])
+            self.assertEqual(
+                int(merged["action_targets"].numel()),
+                int(sh0["action_targets"].numel() + sh1["action_targets"].numel()),
+            )
+            self.assertEqual(int(merged["metadata"]["num_boards"]), 6)
+            self.assertEqual(int(merged["metadata"]["num_shards"]), 2)
+            self.assertIn("optimal_action_masks", merged)
+            # Disjoint shifted board_ids (0..5)
+            n_b0 = int(sh0["board_ids"].max().item()) + 1
+            self.assertGreaterEqual(int(merged["board_ids"][sh0["action_targets"].numel():].min().item()), n_b0)
 
     def test_stage1_training_and_agent_full_board_rollout(self):
         packed = generate_dataset(
@@ -114,6 +153,14 @@ class TestBridgeDatasetAndTraining(unittest.TestCase):
             hist = res["history"]
             self.assertEqual(len(hist), 3)
             self.assertLess(hist[-1]["train_loss"], hist[0]["train_loss"])
+            last = hist[-1]
+            for acc_k in ("val_belief_acc", "val_honor_belief_acc", "val_hcp_belief_acc", "val_play_opt_acc"):
+                self.assertIn(acc_k, last)
+                self.assertGreaterEqual(last[acc_k], 0.0)
+                self.assertLessEqual(last[acc_k], 1.0)
+            self.assertGreaterEqual(last["val_play_opt_acc"], last["val_play_acc"])
+            self.assertIn("val_honor_belief_loss", last)
+            self.assertGreaterEqual(last["val_honor_belief_loss"], 0.0)
 
             # Load checkpoint into BridgeLLMAgent and play an entire auction + 52 cards legally
             agent = BridgeLLMAgent.from_checkpoint(ckpt)

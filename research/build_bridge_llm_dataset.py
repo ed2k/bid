@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import os
 import sys
+import time
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from bid.bridge_dataset import generate_dataset, save_bridge_dataset  # noqa: E402
+from bid.bridge_dataset import (  # noqa: E402
+    generate_dataset,
+    load_bridge_dataset,
+    merge_packed_datasets,
+    save_bridge_dataset,
+)
 
 
 def main() -> int:
@@ -32,23 +39,82 @@ def main() -> int:
                     help="Inject AuctionBeliefState-inferred ALERT:* tokens after calls")
     ap.add_argument("--max-seq-len", type=int, default=320)
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--shard-boards", type=int, default=0,
+                    help="Generate in resumable shards of N boards and merge (0 = single pass)")
+    ap.add_argument("--keep-shards", action="store_true",
+                    help="Keep intermediate .shardK.pt files after merging")
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "data", "bridge_llm_stage1.pt"))
     args = ap.parse_args()
 
-    packed = generate_dataset(
-        num_boards=args.boards,
-        seed=args.seed,
-        bidder_path=args.tdsl,
-        use_belief_bidder=not args.no_belief_bidder,
-        play_teacher=args.play_teacher,
-        hybrid_worlds=args.hybrid_worlds,
-        include_play=not args.no_play,
-        skip_forced_plays=not args.keep_forced,
-        auto_alerts=args.auto_alerts,
-        max_seq_len=args.max_seq_len,
-        workers=args.workers,
-    )
-    save_bridge_dataset(args.out, packed)
+    if args.shard_boards > 0 and args.boards > args.shard_boards:
+        shard_paths = []
+        remaining = args.boards
+        k = 0
+        total_shards = (args.boards + args.shard_boards - 1) // args.shard_boards
+        while remaining > 0:
+            chunk_n = min(args.shard_boards, remaining)
+            shard_path = f"{args.out}.shard{k}.pt"
+            shard_paths.append(shard_path)
+            if os.path.exists(shard_path):
+                print(
+                    f"[shard {k + 1}/{total_shards}] Found existing {shard_path}; skipping",
+                    flush=True,
+                )
+            else:
+                t0 = time.time()
+                shard_packed = generate_dataset(
+                    num_boards=chunk_n,
+                    seed=args.seed + k * 100000,
+                    bidder_path=args.tdsl,
+                    use_belief_bidder=not args.no_belief_bidder,
+                    play_teacher=args.play_teacher,
+                    hybrid_worlds=args.hybrid_worlds,
+                    include_play=not args.no_play,
+                    skip_forced_plays=not args.keep_forced,
+                    auto_alerts=args.auto_alerts,
+                    max_seq_len=args.max_seq_len,
+                    workers=args.workers,
+                )
+                save_bridge_dataset(shard_path, shard_packed)
+                sm = shard_packed["metadata"]
+                print(
+                    f"[shard {k + 1}/{total_shards}] Saved {shard_path} | "
+                    f"boards={sm['num_boards']} bid={sm['num_bid_examples']} "
+                    f"play={sm['num_play_examples']} | {time.time() - t0:.1f}s",
+                    flush=True,
+                )
+                del shard_packed
+                gc.collect()
+            remaining -= chunk_n
+            k += 1
+
+        print(f"Merging {len(shard_paths)} shards into {args.out}...", flush=True)
+        shards = [load_bridge_dataset(sp) for sp in shard_paths]
+        packed = merge_packed_datasets(shards)
+        del shards
+        gc.collect()
+        save_bridge_dataset(args.out, packed)
+        if not args.keep_shards:
+            for sp in shard_paths:
+                try:
+                    os.remove(sp)
+                except OSError:
+                    pass
+    else:
+        packed = generate_dataset(
+            num_boards=args.boards,
+            seed=args.seed,
+            bidder_path=args.tdsl,
+            use_belief_bidder=not args.no_belief_bidder,
+            play_teacher=args.play_teacher,
+            hybrid_worlds=args.hybrid_worlds,
+            include_play=not args.no_play,
+            skip_forced_plays=not args.keep_forced,
+            auto_alerts=args.auto_alerts,
+            max_seq_len=args.max_seq_len,
+            workers=args.workers,
+        )
+        save_bridge_dataset(args.out, packed)
     m = packed["metadata"]
     size_mb = os.path.getsize(args.out) / (1024 * 1024)
     print(

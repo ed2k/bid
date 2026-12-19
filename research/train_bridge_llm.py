@@ -25,7 +25,16 @@ from bid.bridge_dataset import (  # noqa: E402
     load_bridge_dataset,
     split_dataset_by_board,
 )
-from bid.bridge_llm import BridgeLLM, BridgeLLMConfig, best_device  # noqa: E402
+from bid.bridge_llm import (  # noqa: E402
+    BELIEF_WEIGHTING_MODES,
+    BridgeLLM,
+    BridgeLLMConfig,
+    belief_card_weights,
+    belief_cross_entropy,
+    best_device,
+    honor_card_mask,
+    policy_cross_entropy,
+)
 
 
 @torch.no_grad()
@@ -37,8 +46,9 @@ def evaluate_loader(
     w_belief: float = 0.5,
     w_trick: float = 0.25,
     w_imp: float = 0.1,
+    belief_weights: Optional[torch.Tensor] = None,
 ) -> Dict[str, float]:
-    """Evaluate policy accuracy, hidden-card belief accuracy, trick MAE, and losses."""
+    """Evaluate policy accuracy, hidden-card belief accuracy (all, AKQJT, HCP-weighted), trick MAE, and losses."""
     was_training = model.training
     model.eval()
 
@@ -49,12 +59,20 @@ def evaluate_loader(
     bid_correct = 0
     bid_total = 0
     play_correct = 0
+    play_opt_correct = 0
     play_total = 0
     belief_correct = 0
     belief_total = 0
+    honor_correct = 0
+    honor_total = 0
+    honor_loss_sum = 0.0
+    hcp_correct_w = 0.0
+    hcp_total_w = 0.0
     trick_abs_err = 0.0
 
     trick_bins = torch.arange(14, dtype=torch.float32, device=device)
+    h_mask_52 = honor_card_mask(device=device)
+    hcp_w_52 = belief_card_weights("hcp", device=device)
 
     for batch in loader:
         input_ids = batch["input_ids"].to(device)
@@ -66,16 +84,29 @@ def evaluate_loader(
         trick_targets = batch["trick_targets"].to(device)
         imp_targets = batch["imp_targets"].to(device)
         phases = batch["phases"].to(device)
+        opt_mask = batch.get("optimal_action_masks")
+        if opt_mask is not None:
+            opt_mask = opt_mask.to(device)
 
         bsz = input_ids.size(0)
         out = model(input_ids, seq_lens=seq_lens, return_lm=False)
         masked = model.mask_policy_logits(out["policy_logits"], legal_mask)
-        l_pol = F.cross_entropy(masked, action_targets)
+        l_pol = policy_cross_entropy(
+            masked,
+            action_targets,
+            legal_mask,
+            optimal_action_mask=opt_mask,
+        )
 
         b_logits = out["belief_logits"].view(-1, 4)
         b_tgt = belief_targets.view(-1)
         b_msk = belief_masks.view(-1)
-        l_bel = F.cross_entropy(b_logits[b_msk], b_tgt[b_msk]) if b_msk.any() else (b_logits.sum() * 0.0)
+        l_bel = belief_cross_entropy(
+            out["belief_logits"],
+            belief_targets,
+            belief_mask=belief_masks,
+            card_weights=belief_weights,
+        )
         l_trk = F.cross_entropy(out["value_trick_logits"], trick_targets)
         l_imp = F.smooth_l1_loss(out["value_imp"], imp_targets)
         l_tot = w_policy * l_pol + w_belief * l_bel + w_trick * l_trk + w_imp * l_imp
@@ -93,12 +124,33 @@ def evaluate_loader(
             bid_total += int(is_bid.sum().item())
         if is_play.any():
             play_correct += int((preds[is_play] == action_targets[is_play]).sum().item())
+            if opt_mask is not None:
+                p_preds = preds[is_play]
+                p_opt = opt_mask[is_play]
+                opt_hits = p_opt.gather(1, p_preds.unsqueeze(1)).squeeze(1)
+                play_opt_correct += int(opt_hits.sum().item())
+            else:
+                play_opt_correct += int((preds[is_play] == action_targets[is_play]).sum().item())
             play_total += int(is_play.sum().item())
 
+        b_pred_52 = out["belief_logits"].argmax(dim=-1)
         if b_msk.any():
             b_preds = b_logits[b_msk].argmax(dim=-1)
             belief_correct += int((b_preds == b_tgt[b_msk]).sum().item())
             belief_total += int(b_msk.sum().item())
+
+        h_msk = (belief_masks & h_mask_52.unsqueeze(0)).view(-1)
+        if h_msk.any():
+            h_preds = b_logits[h_msk].argmax(dim=-1)
+            honor_correct += int((h_preds == b_tgt[h_msk]).sum().item())
+            honor_total += int(h_msk.sum().item())
+            honor_loss_sum += float(
+                F.cross_entropy(b_logits[h_msk], b_tgt[h_msk], reduction="sum").item()
+            )
+
+        w_hcp = hcp_w_52.unsqueeze(0) * belief_masks.float()
+        hcp_correct_w += float(((b_pred_52 == belief_targets).float() * w_hcp).sum().item())
+        hcp_total_w += float(w_hcp.sum().item())
 
         t_probs = F.softmax(out["value_trick_logits"], dim=-1)
         exp_tricks = (t_probs * trick_bins).sum(dim=-1)
@@ -114,7 +166,11 @@ def evaluate_loader(
         "belief_loss": sum_belief / denom,
         "bid_acc": bid_correct / max(1, bid_total),
         "play_acc": play_correct / max(1, play_total),
+        "play_opt_acc": play_opt_correct / max(1, play_total),
         "belief_acc": belief_correct / max(1, belief_total),
+        "honor_belief_acc": honor_correct / max(1, honor_total),
+        "honor_belief_loss": honor_loss_sum / max(1, honor_total),
+        "hcp_belief_acc": hcp_correct_w / max(1e-8, hcp_total_w),
         "trick_mae": trick_abs_err / denom,
     }
 
@@ -138,6 +194,7 @@ def train_stage1(
     w_belief: float = 0.5,
     w_trick: float = 0.25,
     w_imp: float = 0.1,
+    belief_weighting: str = "hcp",
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """Train a `BridgeLLM` multi-head checkpoint with zero-leakage board split."""
@@ -191,6 +248,7 @@ def train_stage1(
 
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     total_steps = max(1, epochs * max(1, len(train_loader)))
+    b_weights = belief_card_weights(belief_weighting, device=dev)
 
     def _lr_for_step(step: int) -> float:
         if warmup_steps > 0 and step < warmup_steps:
@@ -230,6 +288,12 @@ def train_stage1(
                     w_belief=w_belief,
                     w_trick=w_trick,
                     w_imp=w_imp,
+                    belief_weights=b_weights,
+                    optimal_action_mask=(
+                        batch["optimal_action_masks"].to(dev, non_blocking=pin_mem)
+                        if "optimal_action_masks" in batch
+                        else None
+                    ),
                 )
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
@@ -244,6 +308,7 @@ def train_stage1(
         val_metrics = evaluate_loader(
             model, val_loader, dev,
             w_policy=w_policy, w_belief=w_belief, w_trick=w_trick, w_imp=w_imp,
+            belief_weights=b_weights,
         )
         ep_rec = {
             "epoch": ep,
@@ -258,7 +323,10 @@ def train_stage1(
             best_val_loss = val_metrics["total_loss"]
             if out_path:
                 os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-                model.save_checkpoint(out_path, extra={"epoch": ep, "metrics": val_metrics})
+                model.save_checkpoint(
+                    out_path,
+                    extra={"epoch": ep, "belief_weighting": belief_weighting, "metrics": val_metrics},
+                )
 
         if verbose:
             mark = "*" if improved else " "
@@ -268,7 +336,9 @@ def train_stage1(
                 f"(pol={val_metrics['policy_loss']:.3f}, bel={val_metrics['belief_loss']:.3f}) "
                 f"| bid_acc={100*val_metrics['bid_acc']:.1f}% "
                 f"play_acc={100*val_metrics['play_acc']:.1f}% "
+                f"(opt={100*val_metrics['play_opt_acc']:.1f}%) "
                 f"bel_acc={100*val_metrics['belief_acc']:.1f}% "
+                f"(AKQJT={100*val_metrics['honor_belief_acc']:.1f}%) "
                 f"trk_mae={val_metrics['trick_mae']:.2f} ({ep_rec['elapsed_sec']}s)",
                 flush=True,
             )
@@ -303,6 +373,8 @@ def main() -> int:
     ap.add_argument("--w-belief", type=float, default=0.5)
     ap.add_argument("--w-trick", type=float, default=0.25)
     ap.add_argument("--w-imp", type=float, default=0.1)
+    ap.add_argument("--belief-weighting", choices=BELIEF_WEIGHTING_MODES, default="hcp",
+                    help="Per-rank belief loss weighting (default: hcp)")
     args = ap.parse_args()
 
     packed = load_bridge_dataset(args.data)
@@ -325,6 +397,7 @@ def main() -> int:
         w_belief=args.w_belief,
         w_trick=args.w_trick,
         w_imp=args.w_imp,
+        belief_weighting=args.belief_weighting,
         verbose=True,
     )
     print(f"Done on {res['device']}: best_val_loss={res['best_val_loss']:.4f}, saved={args.out}")

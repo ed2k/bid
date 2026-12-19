@@ -57,7 +57,7 @@ from bid.seat_api import (
 )
 
 
-def _pick_play_card(
+def _pick_play_card_with_optimal(
     teacher: str,
     hands_rem: Dict[Seat, List[Card]],
     full_hands: Dict[Seat, List[Card]],
@@ -74,11 +74,11 @@ def _pick_play_card(
     dummy_cards: List[Card],
     hybrid_worlds: int,
     seed: int,
-) -> Card:
+) -> Tuple[Card, Optional[List[Card]]]:
     avail = hands_rem[to_play]
     legal = legal_cards(avail, trick)
     if len(legal) == 1:
-        return legal[0]
+        return legal[0], None
 
     if teacher == "dd":
         trump = DDSolver.strain_to_dds_index(strain)
@@ -94,7 +94,9 @@ def _pick_play_card(
             if cand_scores:
                 # Maximize actor-side DD tricks; break ties by conserving high honors
                 cand_scores.sort(key=lambda item: (item[0], item[1]), reverse=True)
-                return cand_scores[0][2]
+                best_sc = cand_scores[0][0]
+                optimal = [c for sc, _, c in cand_scores if sc == best_sc]
+                return cand_scores[0][2], optimal
 
     elif teacher == "hybrid":
         dummy_seat = declarer.partner
@@ -118,12 +120,51 @@ def _pick_play_card(
         )
         res = hybrid_choose_card(ctx, num_worlds=hybrid_worlds, seed=seed)
         if res is not None and res.card in legal:
-            return res.card
+            return res.card, None
 
     # Heuristic fallback (also used when teacher == "heuristic" or DDS unavailable)
     if not played:
-        return heuristic_choose_lead(avail, declarer, strain)
-    return heuristic_choose_card(avail, list(trick), to_play, strain, declarer)
+        return heuristic_choose_lead(avail, declarer, strain), None
+    return heuristic_choose_card(avail, list(trick), to_play, strain, declarer), None
+
+
+def _pick_play_card(
+    teacher: str,
+    hands_rem: Dict[Seat, List[Card]],
+    full_hands: Dict[Seat, List[Card]],
+    played: List[Tuple[Seat, Card]],
+    calls: List[Call],
+    to_play: Seat,
+    dealer: Seat,
+    declarer: Seat,
+    level: int,
+    strain: Strain,
+    doubled: int,
+    vuln: int,
+    trick: List[Tuple[Seat, Card]],
+    dummy_cards: List[Card],
+    hybrid_worlds: int,
+    seed: int,
+) -> Card:
+    card, _ = _pick_play_card_with_optimal(
+        teacher=teacher,
+        hands_rem=hands_rem,
+        full_hands=full_hands,
+        played=played,
+        calls=calls,
+        to_play=to_play,
+        dealer=dealer,
+        declarer=declarer,
+        level=level,
+        strain=strain,
+        doubled=doubled,
+        vuln=vuln,
+        trick=trick,
+        dummy_cards=dummy_cards,
+        hybrid_worlds=hybrid_worlds,
+        seed=seed,
+    )
+    return card
 
 
 def generate_board_examples(
@@ -197,7 +238,7 @@ def generate_board_examples(
             avail = hands_rem[to_play]
             legal = legal_cards(avail, trick)
 
-            card = _pick_play_card(
+            card, optimal_cards = _pick_play_card_with_optimal(
                 teacher=play_teacher,
                 hands_rem=hands_rem,
                 full_hands=full_hands,
@@ -253,7 +294,7 @@ def generate_board_examples(
                     for c_dec in full_hands[declarer]:
                         b_mask[card_to_action_id(c_dec) - 38] = False
 
-                raw_examples.append({
+                ex_play = {
                     "board_id": board_id,
                     "phase": 1,
                     "seat": to_play,
@@ -262,7 +303,13 @@ def generate_board_examples(
                     "action_target": aid,
                     "belief_targets": b_tgt,
                     "belief_mask": b_mask,
-                })
+                }
+                if optimal_cards is not None:
+                    opt_mask = torch.zeros(NUM_ACTIONS, dtype=torch.bool)
+                    for oc in optimal_cards:
+                        opt_mask[card_to_action_id(oc)] = True
+                    ex_play["optimal_action_mask"] = opt_mask
+                raw_examples.append(ex_play)
 
             hands_rem[to_play].remove(card)
             played.append((to_play, card))
@@ -324,10 +371,11 @@ def _run_worker_board(task: Tuple[int, Any]) -> Tuple[List[Dict[str, Any]], bool
     )
     # Strip torch.Tensors before IPC so macOS workers never touch torch_shm_manager/fds.
     for ex in examples:
-        for k in ("legal_mask", "belief_targets", "belief_mask"):
-            v = ex[k]
-            if isinstance(v, torch.Tensor):
-                ex[k] = v.tolist()
+        for k in ("legal_mask", "belief_targets", "belief_mask", "optimal_action_mask"):
+            if k in ex:
+                v = ex[k]
+                if isinstance(v, torch.Tensor):
+                    ex[k] = v.tolist()
     return examples, is_po
 
 
@@ -343,10 +391,12 @@ def pack_examples(
     phases = torch.zeros(n, dtype=torch.uint8)
     legal_masks = torch.zeros((n, NUM_ACTIONS), dtype=torch.bool)
     action_targets = torch.zeros(n, dtype=torch.int64)
-    belief_targets = torch.zeros((n, 52), dtype=torch.int64)
+    belief_targets = torch.zeros((n, 52), dtype=torch.uint8)
     belief_masks = torch.zeros((n, 52), dtype=torch.bool)
     trick_targets = torch.zeros(n, dtype=torch.int64)
     imp_targets = torch.zeros(n, dtype=torch.float32)
+    has_optimal = any("optimal_action_mask" in ex for ex in examples)
+    optimal_action_masks = torch.zeros((n, NUM_ACTIONS), dtype=torch.bool) if has_optimal else None
 
     cur = 0
     for i, ex in enumerate(examples):
@@ -357,13 +407,19 @@ def pack_examples(
         board_ids[i] = int(ex["board_id"])
         phases[i] = int(ex["phase"])
         legal_masks[i] = torch.as_tensor(ex["legal_mask"], dtype=torch.bool)
-        action_targets[i] = int(ex["action_target"])
-        belief_targets[i] = torch.as_tensor(ex["belief_targets"], dtype=torch.int64)
+        aid = int(ex["action_target"])
+        action_targets[i] = aid
+        belief_targets[i] = torch.as_tensor(ex["belief_targets"], dtype=torch.uint8)
         belief_masks[i] = torch.as_tensor(ex["belief_mask"], dtype=torch.bool)
         trick_targets[i] = int(ex["trick_target"])
         imp_targets[i] = float(ex["imp_target"])
+        if optimal_action_masks is not None:
+            if "optimal_action_mask" in ex:
+                optimal_action_masks[i] = torch.as_tensor(ex["optimal_action_mask"], dtype=torch.bool)
+            else:
+                optimal_action_masks[i, aid] = True
 
-    return {
+    out: Dict[str, Any] = {
         "flat_tokens": torch.tensor(flat_tokens, dtype=torch.int16),
         "offsets": offsets,
         "board_ids": board_ids,
@@ -376,6 +432,89 @@ def pack_examples(
         "imp_targets": imp_targets,
         "metadata": metadata or {},
     }
+    if optimal_action_masks is not None:
+        out["optimal_action_masks"] = optimal_action_masks
+    return out
+
+
+def merge_packed_datasets(shards: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Merge multiple CSR packed dataset shards with disjoint shifted ``board_ids``."""
+    if not shards:
+        raise ValueError("merge_packed_datasets requires at least one shard")
+    if len(shards) == 1:
+        single = dict(shards[0])
+        meta = dict(single.get("metadata", {}))
+        meta.setdefault("num_shards", 1)
+        single["metadata"] = meta
+        return single
+
+    flat_parts: List[torch.Tensor] = []
+    offs_parts: List[torch.Tensor] = [torch.zeros(1, dtype=torch.int64)]
+    board_parts: List[torch.Tensor] = []
+    has_opt = any("optimal_action_masks" in s for s in shards)
+    opt_parts: List[torch.Tensor] = []
+
+    tok_offset = 0
+    board_offset = 0
+    first_meta = dict(shards[0].get("metadata", {}))
+    sum_keys = ("num_boards", "passed_out_boards", "num_bid_examples", "num_play_examples")
+    totals = {k: 0 for k in sum_keys}
+    elapsed_sum = 0.0
+    max_seq = int(first_meta.get("max_seq_len", 320))
+
+    for sh in shards:
+        flat_parts.append(sh["flat_tokens"])
+        offs = sh["offsets"]
+        offs_parts.append(offs[1:] + tok_offset)
+        tok_offset += int(sh["flat_tokens"].numel())
+
+        bids = sh["board_ids"]
+        if bids.numel() > 0:
+            min_b = int(bids.min().item())
+            max_b = int(bids.max().item())
+            board_parts.append(bids + (board_offset - min_b))
+            board_offset += (max_b - min_b) + 1
+        else:
+            board_parts.append(bids)
+
+        if has_opt:
+            if "optimal_action_masks" in sh:
+                opt_parts.append(sh["optimal_action_masks"])
+            else:
+                n_s = int(sh["action_targets"].numel())
+                one_hot = torch.zeros((n_s, NUM_ACTIONS), dtype=torch.bool)
+                if n_s > 0:
+                    one_hot.scatter_(1, sh["action_targets"].unsqueeze(1), True)
+                opt_parts.append(one_hot)
+
+        sm = sh.get("metadata", {})
+        for k in sum_keys:
+            totals[k] += int(sm.get(k, 0))
+        elapsed_sum += float(sm.get("elapsed_sec", 0.0))
+        max_seq = max(max_seq, int(sm.get("max_seq_len", max_seq)))
+
+    meta = dict(first_meta)
+    meta.update(totals)
+    meta["elapsed_sec"] = round(elapsed_sum, 2)
+    meta["max_seq_len"] = max_seq
+    meta["num_shards"] = len(shards)
+
+    out: Dict[str, Any] = {
+        "flat_tokens": torch.cat(flat_parts),
+        "offsets": torch.cat(offs_parts),
+        "board_ids": torch.cat(board_parts),
+        "phases": torch.cat([s["phases"] for s in shards]),
+        "legal_masks": torch.cat([s["legal_masks"] for s in shards]),
+        "action_targets": torch.cat([s["action_targets"] for s in shards]),
+        "belief_targets": torch.cat([s["belief_targets"].to(torch.uint8) for s in shards]),
+        "belief_masks": torch.cat([s["belief_masks"] for s in shards]),
+        "trick_targets": torch.cat([s["trick_targets"] for s in shards]),
+        "imp_targets": torch.cat([s["imp_targets"] for s in shards]),
+        "metadata": meta,
+    }
+    if has_opt:
+        out["optimal_action_masks"] = torch.cat(opt_parts)
+    return out
 
 
 def generate_dataset(
@@ -413,7 +552,7 @@ def generate_dataset(
 
     if workers > 1 and num_boards >= 4:
         ctx = mp.get_context("spawn")
-        chunk = max(1, num_boards // (workers * 4))
+        chunk = max(1, min(64, num_boards // (workers * 4)))
         with ProcessPoolExecutor(
             max_workers=workers,
             mp_context=ctx,
@@ -475,6 +614,7 @@ class BridgeBoardDataset(Dataset):
         self.packed = packed
         n_total = int(packed["offsets"].numel() - 1)
         self.indices = list(range(n_total)) if indices is None else list(indices)
+        self.has_optimal = "optimal_action_masks" in packed
 
     def __len__(self) -> int:
         return len(self.indices)
@@ -488,16 +628,19 @@ class BridgeBoardDataset(Dataset):
         raw_i = self.indices[idx]
         s = int(self.packed["offsets"][raw_i].item())
         e = int(self.packed["offsets"][raw_i + 1].item())
-        return {
+        item = {
             "tokens": self.packed["flat_tokens"][s:e].to(torch.long),
             "legal_mask": self.packed["legal_masks"][raw_i],
             "action_target": self.packed["action_targets"][raw_i],
-            "belief_target": self.packed["belief_targets"][raw_i],
+            "belief_target": self.packed["belief_targets"][raw_i].to(torch.long),
             "belief_mask": self.packed["belief_masks"][raw_i],
             "trick_target": self.packed["trick_targets"][raw_i],
             "imp_target": self.packed["imp_targets"][raw_i],
             "phase": self.packed["phases"][raw_i],
         }
+        if self.has_optimal:
+            item["optimal_action_mask"] = self.packed["optimal_action_masks"][raw_i]
+        return item
 
 
 def split_dataset_by_board(
@@ -543,7 +686,7 @@ def collate_bridge_batch(
         n = int(t.numel())
         input_ids[i, :n] = t
         seq_lens[i] = max(1, n)
-    return {
+    out = {
         "input_ids": input_ids,
         "seq_lens": seq_lens,
         "legal_mask": torch.stack([b["legal_mask"] for b in batch]),
@@ -554,6 +697,9 @@ def collate_bridge_batch(
         "imp_targets": torch.stack([b["imp_target"] for b in batch]),
         "phases": torch.stack([b["phase"] for b in batch]),
     }
+    if all("optimal_action_mask" in b for b in batch):
+        out["optimal_action_masks"] = torch.stack([b["optimal_action_mask"] for b in batch])
+    return out
 
 
 class LengthBucketBatchSampler(Sampler[List[int]]):

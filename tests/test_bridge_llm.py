@@ -4,8 +4,17 @@ import tempfile
 import unittest
 
 import torch
+import torch.nn.functional as F
 
-from bid.bridge_llm import BridgeLLM, BridgeLLMConfig, best_device
+from bid.bridge_llm import (
+    BridgeLLM,
+    BridgeLLMConfig,
+    belief_card_weights,
+    belief_cross_entropy,
+    best_device,
+    honor_card_mask,
+    policy_cross_entropy,
+)
 from bid.bridge_tokenizer import (
     NUM_ACTIONS,
     NUM_CALL_ACTIONS,
@@ -330,6 +339,131 @@ class TestBridgeLLM(unittest.TestCase):
             auto_alerts=True,
         )
         self.assertIn(TOKEN_TO_ID["ALERT:STAYMAN"], play_yes)
+
+    def test_honor_mask_and_hcp_belief_weighting(self):
+        h_mask = honor_card_mask()
+        self.assertEqual(h_mask.shape, (52,))
+        self.assertEqual(h_mask.dtype, torch.bool)
+        self.assertEqual(int(h_mask.sum().item()), 20)
+
+        honor_ranks = {Rank.TEN, Rank.JACK, Rank.QUEEN, Rank.KING, Rank.ACE}
+        for s in Suit:
+            for r in Rank:
+                cid = card_to_id52(Card(s, r))
+                self.assertEqual(bool(h_mask[cid].item()), r in honor_ranks)
+
+        w_hcp = belief_card_weights("hcp")
+        self.assertEqual(w_hcp.shape, (52,))
+        expected_by_rank = {
+            Rank.TEN: 1.5,
+            Rank.JACK: 2.0,
+            Rank.QUEEN: 2.5,
+            Rank.KING: 3.5,
+            Rank.ACE: 4.0,
+        }
+        for s in Suit:
+            for r in Rank:
+                cid = card_to_id52(Card(s, r))
+                exp_w = expected_by_rank.get(r, 0.5)
+                self.assertAlmostEqual(float(w_hcp[cid].item()), exp_w, places=6)
+
+        with self.assertRaises(ValueError):
+            belief_card_weights("invalid_mode")
+
+        # Uniform belief_cross_entropy must match flat F.cross_entropy
+        torch.manual_seed(0)
+        logits = torch.randn(3, 52, 4)
+        targets = torch.randint(0, 4, (3, 52))
+        mask = torch.rand(3, 52) > 0.3
+        ce_ref = F.cross_entropy(logits.view(-1, 4)[mask.view(-1)], targets.view(-1)[mask.view(-1)])
+        ce_none = belief_cross_entropy(logits, targets, belief_mask=mask, card_weights=None)
+        ce_uni = belief_cross_entropy(
+            logits, targets, belief_mask=mask, card_weights=belief_card_weights("uniform")
+        )
+        self.assertAlmostEqual(float(ce_none.item()), float(ce_ref.item()), places=5)
+        self.assertAlmostEqual(float(ce_uni.item()), float(ce_ref.item()), places=5)
+
+        # Empty mask returns finite 0.0 without NaN
+        empty_loss = belief_cross_entropy(
+            logits, targets, belief_mask=torch.zeros_like(mask), card_weights=w_hcp
+        )
+        self.assertTrue(torch.isfinite(empty_loss).item())
+        self.assertEqual(float(empty_loss.item()), 0.0)
+
+        # Mispredicting an Ace costs more than mispredicting a Two under "hcp"
+        flat_logits = torch.zeros(1, 52, 4)
+        flat_targets = torch.zeros(1, 52, dtype=torch.long)
+        ace_cid = card_to_id52(Card(Suit.SPADES, Rank.ACE))
+        two_cid = card_to_id52(Card(Suit.SPADES, Rank.TWO))
+
+        # Both cards visible except one unmasked at a time; both have same per-card CE
+        bad_logits = flat_logits.clone()
+        bad_logits[0, ace_cid, 1] = 3.0
+        bad_logits[0, two_cid, 1] = 3.0
+
+        # Mix one correctly predicted card and one mispredicted card so weighted average reflects relative weight
+        other_cid = card_to_id52(Card(Suit.CLUBS, Rank.FIVE))
+        bad_logits[0, other_cid, 0] = 6.0  # near-zero loss on other_cid
+
+        m_ace = torch.zeros(1, 52, dtype=torch.bool)
+        m_ace[0, ace_cid] = True
+        m_ace[0, other_cid] = True
+        m_two = torch.zeros(1, 52, dtype=torch.bool)
+        m_two[0, two_cid] = True
+        m_two[0, other_cid] = True
+
+        loss_ace = belief_cross_entropy(bad_logits, flat_targets, belief_mask=m_ace, card_weights=w_hcp)
+        loss_two = belief_cross_entropy(bad_logits, flat_targets, belief_mask=m_two, card_weights=w_hcp)
+        self.assertGreater(float(loss_ace.item()), float(loss_two.item()))
+
+    def test_soft_policy_cross_entropy(self):
+        torch.manual_seed(11)
+        logits = torch.randn(4, 90)
+        legal = torch.zeros(4, 90, dtype=torch.bool)
+        legal[:, :10] = True
+        masked = torch.where(legal, logits, torch.full_like(logits, -1e9))
+        targets = torch.tensor([0, 2, 4, 6], dtype=torch.long)
+
+        # Matches F.cross_entropy when one-hot or None
+        ce_none = policy_cross_entropy(masked, targets, legal, optimal_action_mask=None)
+        ce_ref = F.cross_entropy(masked, targets)
+        self.assertAlmostEqual(float(ce_none.item()), float(ce_ref.item()), places=5)
+
+        one_hot = F.one_hot(targets, num_classes=90).bool()
+        ce_one = policy_cross_entropy(masked, targets, legal, optimal_action_mask=one_hot)
+        self.assertAlmostEqual(float(ce_one.item()), float(ce_ref.item()), places=5)
+
+        # No NaN on -inf illegal logits
+        masked_inf = torch.where(legal, logits, torch.full_like(logits, float("-inf")))
+        ce_inf = policy_cross_entropy(masked_inf, targets, legal, optimal_action_mask=one_hot)
+        self.assertTrue(torch.isfinite(ce_inf).item())
+
+        # Splitting probability across two tied optimal cards yields lower loss than predicting wrong card
+        tied = torch.zeros(1, 90, dtype=torch.bool)
+        tied[0, 38] = True
+        tied[0, 39] = True
+        l1 = torch.zeros(1, 90, dtype=torch.bool)
+        l1[0, 38:42] = True
+        good_logits = torch.full((1, 90), float("-inf"))
+        good_logits[0, 38] = 2.0
+        good_logits[0, 39] = 2.0
+        good_logits[0, 40] = -4.0
+        good_logits[0, 41] = -4.0
+        bad_logits = torch.full((1, 90), float("-inf"))
+        bad_logits[0, 38] = -4.0
+        bad_logits[0, 39] = -4.0
+        bad_logits[0, 40] = 4.0
+        bad_logits[0, 41] = -4.0
+        tgt1 = torch.tensor([38], dtype=torch.long)
+        self.assertLess(
+            float(policy_cross_entropy(good_logits, tgt1, l1, optimal_action_mask=tied).item()),
+            float(policy_cross_entropy(bad_logits, tgt1, l1, optimal_action_mask=tied).item()),
+        )
+
+        # Empty optimal mask falls back to action_targets without NaN
+        empty_opt = torch.zeros_like(one_hot)
+        ce_fallback = policy_cross_entropy(masked_inf, targets, legal, optimal_action_mask=empty_opt)
+        self.assertAlmostEqual(float(ce_fallback.item()), float(F.cross_entropy(masked_inf, targets).item()), places=5)
 
 
 if __name__ == "__main__":

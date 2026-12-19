@@ -683,6 +683,47 @@ class TestDdsBackedPlay(unittest.TestCase):
         in_west = sum(1 for w, _ in worlds if unseen_sa in w[Seat.WEST])
         self.assertGreaterEqual(in_west, 15)
 
+    def test_sample_worlds_oversample_belief_prioritizes_honors_over_spots(self):
+        # Construct hands where Ace of Spades and Two of Spades are both unseen
+        south_hand = make_hand(["SK", "SQ", "SJ", "HK", "HQ", "HJ", "DK", "DQ", "DJ", "CK", "CQ", "CJ", "C2"])
+        sa = Card(Suit.SPADES, Rank.ACE)
+        s2 = Card(Suit.SPADES, Rank.TWO)
+        cid_sa = int(sa.suit.value) * 13 + (int(sa.rank.value) - 2)
+        cid_s2 = int(s2.suit.value) * 13 + (int(s2.rank.value) - 2)
+
+        # Give West (rel=1 relative to South) 0.99 on SA, and East (rel=3) 0.99 on S2;
+        # SA (weight 1.6 + honor proposal bias) should dominate S2 (weight 0.20, no proposal bias).
+        probs_both = [[0.25, 0.25, 0.25, 0.25] for _ in range(52)]
+        probs_both[cid_sa] = [0.0, 0.99, 0.005, 0.005]
+        probs_both[cid_s2] = [0.0, 0.005, 0.005, 0.99]
+
+        probs_spot_only = [[0.25, 0.25, 0.25, 0.25] for _ in range(52)]
+        probs_spot_only[cid_s2] = [0.0, 0.005, 0.005, 0.99]
+
+        # Declarer perspective (South = partner of North declarer)
+        ctx_s = PlayContext(
+            known_hands={Seat.SOUTH: south_hand},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.NORTH,
+            calls=[],
+            dealer=Seat.NORTH,
+        )
+        w_both = sample_worlds(
+            ctx_s, num_worlds=20, seed=13, oversample_mult=4, belief_probs=probs_both, belief_beta=2.0
+        )
+        w_spot = sample_worlds(
+            ctx_s, num_worlds=20, seed=13, oversample_mult=4, belief_probs=probs_spot_only, belief_beta=2.0
+        )
+        sa_in_west = sum(1 for w, _ in w_both if sa in w[Seat.WEST])
+        self.assertGreaterEqual(sa_in_west, 18)
+        # Spot-only signal produces weaker concentration than honor signal
+        s2_in_east_spot_only = sum(1 for w, _ in w_spot if s2 in w[Seat.EAST])
+        self.assertGreaterEqual(sa_in_west, s2_in_east_spot_only)
+        # Verify worlds where SA is in West and S2 is in East remain strongly favored (non-zero spot floor works too)
+        self.assertGreaterEqual(sum(1 for w, _ in w_both if sa in w[Seat.WEST] and s2 in w[Seat.EAST]), 10)
+
     def test_classic_simple_squeeze_endgame(self):
         # 4-card automatic simple squeeze on West at 7NT (9 tricks won, need 4/4):
         #   North (dummy): S2, HA, HK, H2

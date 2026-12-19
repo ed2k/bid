@@ -19,7 +19,14 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from bid.belief_bidder import BeliefStateBidder  # noqa: E402
-from bid.bridge_llm import BridgeLLM, BridgeLLMAgent, best_device  # noqa: E402
+from bid.bridge_llm import (  # noqa: E402
+    BELIEF_WEIGHTING_MODES,
+    BridgeLLM,
+    BridgeLLMAgent,
+    belief_card_weights,
+    belief_cross_entropy,
+    best_device,
+)
 from bid.bridge_tokenizer import (  # noqa: E402
     PAD_ID,
     card_to_action_id,
@@ -357,6 +364,7 @@ def ppo_update_step(
     scaler: Optional[torch.cuda.amp.GradScaler] = None,
     amp_enabled: bool = False,
     amp_dtype: torch.dtype = torch.float16,
+    belief_weights: Optional[torch.Tensor] = None,
 ) -> Dict[str, float]:
     """One PPO-clip + KL-anchored gradient step over a rollout minibatch."""
     model.train()
@@ -407,13 +415,11 @@ def ppo_update_step(
 
         loss_val = F.smooth_l1_loss(out["value_imp"], imp_targets)
         loss_trk = F.cross_entropy(out["value_trick_logits"], trick_targets)
-        b_logits = out["belief_logits"].view(-1, 4)
-        b_tgt = belief_targets.view(-1)
-        b_msk = belief_masks.view(-1)
-        loss_bel = (
-            F.cross_entropy(b_logits[b_msk], b_tgt[b_msk])
-            if b_msk.any()
-            else (b_logits.sum() * 0.0)
+        loss_bel = belief_cross_entropy(
+            out["belief_logits"],
+            belief_targets,
+            belief_mask=belief_masks,
+            card_weights=belief_weights,
         )
 
         total_loss = (
@@ -463,6 +469,7 @@ def train_rl_selfplay(
     out_path: Optional[str] = None,
     tdsl_path: Optional[str] = None,
     hybrid_fallback: bool = False,
+    belief_weighting: str = "hcp",
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """Run two-table duplicate self-play PPO starting from an SFT checkpoint."""
@@ -500,6 +507,7 @@ def train_rl_selfplay(
     ref_greedy = BridgeLLMAgent(model=ref_model, device=dev, temperature=0.0)
     best_eval_imp = float("-inf")
     saved_best = False
+    b_weights = belief_card_weights(belief_weighting, device=dev)
 
     for it in range(1, iters + 1):
         t0 = time.time()
@@ -537,6 +545,7 @@ def train_rl_selfplay(
                         scaler=scaler,
                         amp_enabled=amp_enabled,
                         amp_dtype=amp_dtype,
+                        belief_weights=b_weights,
                     )
                     for k, v in step_m.items():
                         metrics_accum[k] = metrics_accum.get(k, 0.0) + v
@@ -620,6 +629,7 @@ def main() -> int:
                     help="TreeDSL file for --hybrid-fallback rollouts")
     ap.add_argument("--hybrid-fallback", action="store_true",
                     help="Run auctions through BeliefStateBidder(tdsl, fallback=policy) and optimize only fallback steps")
+    ap.add_argument("--belief-weighting", choices=BELIEF_WEIGHTING_MODES, default="hcp")
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "data", "bridge_llm_rl.pt"))
     args = ap.parse_args()
 
@@ -640,6 +650,7 @@ def main() -> int:
         out_path=args.out,
         tdsl_path=args.tdsl,
         hybrid_fallback=args.hybrid_fallback,
+        belief_weighting=args.belief_weighting,
         verbose=True,
     )
     print(f"Done on {res['device']}: iters={len(res['history'])}, saved={args.out}")
