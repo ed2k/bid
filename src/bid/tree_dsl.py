@@ -603,25 +603,12 @@ class TreeDSL:
         ]
         requires = format_brill_requires(cond_strs)
         exp_conds = format_brill_explanation_conds(cond_strs)
-        means = top_rule.description or top_rule.rule_id
-        explanation = f"{means} :: {exp_conds}" if exp_conds else means
-        rid_upper = top_rule.rule_id.upper()
-        alert = any(
-            k in rid_upper
-            for k in (
-                "STAY",
-                "XFER",
-                "TRF",
-                "JACOBY",
-                "RKCB",
-                "MICH",
-                "U2NT",
-                "NEGX",
-                "SPLINT",
-                "C2_WAIT",
-                "OPEN_2C",
-            )
+        conv_means, conv_alert = _infer_tdsl_conventional_meta(
+            node_name, top_rule.rule_id, call_tok
         )
+        means = top_rule.description or conv_means or top_rule.rule_id
+        explanation = f"{means} :: {exp_conds}" if exp_conds else means
+        alert = conv_alert
         return BidResultWithExplanation(
             bid=call_tok,
             alert=alert,
@@ -976,6 +963,85 @@ def save_tree_dsl(tree: TreeDSL, path: str) -> None:
         os.makedirs(parent, exist_ok=True)
     with open(path, "w") as fh:
         fh.write(tree.to_tdsl_str())
+
+
+_RKCB_RESP_RE = re.compile(r"^rkcb_[cdhs]_5[cdhs]_")
+
+
+def _infer_tdsl_conventional_meta(
+    node_name: str,
+    rule_id: str,
+    call_tok: str,
+) -> Tuple[Optional[str], bool]:
+    """Infer Brill-style conventional ``(means, alert)`` matching ``../bridge/web/tdsl.js``."""
+    rid = str(rule_id or "").lower()
+    node = str(node_name or "").lower()
+    call = str(call_tok or "").upper()
+
+    # Texas Transfers over 1NT / 2NT
+    if "_tex_" in rid:
+        if call == "4D":
+            return "Texas Transfer to Hearts (6+ Hearts)", True
+        if call == "4H" and "tex_4h" not in rid:
+            return "Texas Transfer to Spades (6+ Spades)", True
+
+    # Unusual vs Unusual cuebids
+    if rid in ("c1_u2n_3h_s", "d1_u2n_3h_s") and call == "3H":
+        return "Unusual vs Unusual cuebid (5+ Spades, invitational+)", True
+    if rid == "c1_u2n_3d_c" and call == "3D":
+        return "Unusual vs Unusual cuebid (4+ Clubs, limit+ raise)", True
+    if rid == "d1_u2n_3c_d" and call == "3C":
+        return "Unusual vs Unusual cuebid (4+ Diamonds, limit+ raise)", True
+
+    # Narrowed Michaels Cuebid (only the cuebid itself, not natural follow-ups)
+    if "_mich" in rid and "mich" not in node:
+        return "Michaels Cuebid (5-5 two-suiter)", True
+
+    # Unusual 2NT
+    if ("unusual" in rid or "u2nt" in rid or "unt" in rid) and call == "2NT":
+        return "Unusual 2NT (5-5 two lowest unbid suits)", True
+
+    # Scoped RKCB 1430 / Queen Ask / King Ask disclosures (never alert natural signoffs or PASS)
+    if "rkcb" in rid:
+        if "5nt_" in rid and call != "PASS":
+            return "Specific King response to 5NT", True
+        if "qask" in rid and call != "PASS":
+            return "RKCB Queen Ask", True
+        if "_qa_" in rid and call != "PASS":
+            return "RKCB Queen Ask response", True
+        if _RKCB_RESP_RE.match(rid):
+            if call == "5C":
+                return "RKCB 1430 response (1 or 4 keycards)", True
+            if call == "5D":
+                return "RKCB 1430 response (0 or 3 keycards)", True
+            if call == "5H":
+                return "RKCB 1430 response (2 keycards without trump Queen)", True
+            if call == "5S":
+                return "RKCB 1430 response (2 keycards with trump Queen)", True
+        if call == "4NT":
+            return "RKCB 1430 keycard ask", True
+        if call == "5NT":
+            return "RKCB 5NT specific King ask", True
+        return None, False
+
+    if call == "4NT" and "bw" in rid:
+        return "RKCB 1430 keycard ask", True
+
+    rid_upper = rid.upper()
+    alert = any(
+        k in rid_upper
+        for k in (
+            "STAY",
+            "XFER",
+            "TRF",
+            "JACOBY",
+            "NEGX",
+            "SPLINT",
+            "C2_WAIT",
+            "OPEN_2C",
+        )
+    )
+    return None, alert
 
 
 def describe_tdsl_call_at_history(

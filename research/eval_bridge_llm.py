@@ -63,12 +63,24 @@ class HybridPlayPlayer:
         use_suitc: bool = True,
         use_quirk: bool = False,
         adaptive_worlds: bool = False,
+        sd_evaluator: Optional[Any] = None,
+        sd_lead_weight: float = 0.0,
+        ben_split_engine: Optional[Any] = None,
+        ben_bayes_beta: float = 0.0,
+        ben_play_prior: float = 0.0,
+        ben_sd_blend: float = 0.0,
     ):
         self.num_worlds = int(num_worlds)
         self.seed = int(seed)
         self.use_suitc = bool(use_suitc)
         self.use_quirk = bool(use_quirk)
         self.adaptive_worlds = bool(adaptive_worlds)
+        self.sd_evaluator = sd_evaluator
+        self.sd_lead_weight = float(sd_lead_weight)
+        self.ben_split_engine = ben_split_engine
+        self.ben_bayes_beta = float(ben_bayes_beta)
+        self.ben_play_prior = float(ben_play_prior)
+        self.ben_sd_blend = float(ben_sd_blend)
 
     def choose_card(
         self,
@@ -139,6 +151,12 @@ class HybridPlayPlayer:
                 use_suitc=self.use_suitc,
                 use_quirk=self.use_quirk,
                 adaptive_worlds=self.adaptive_worlds,
+                sd_evaluator=self.sd_evaluator,
+                sd_lead_weight=self.sd_lead_weight,
+                ben_split_engine=self.ben_split_engine,
+                ben_bayes_beta=self.ben_bayes_beta,
+                ben_play_prior=self.ben_play_prior,
+                ben_sd_blend=self.ben_sd_blend,
             )
             if res is not None and res.card in legal:
                 return res.card, {"source": "hybrid_pimc"}
@@ -555,6 +573,8 @@ def main() -> int:
                     help="Generative Bayes' rule bid log-likelihood weight for world reweighting (0 disables)")
     ap.add_argument("--bayes-max-ply", type=int, default=8,
                     help="Max played-card ply at which Bayes reweighting runs during play (<0 = all plies)")
+    ap.add_argument("--jepa-beta", type=float, default=0.0,
+                    help="Joint 4-hand JEPA deal-embedding similarity weight for PIMC world reweighting (0 disables)")
     default_sd_ckpt = os.path.join(REPO_ROOT, "data", "ben_sd_lead.pt")
     default_sd_ckpt = default_sd_ckpt if os.path.exists(default_sd_ckpt) else None
     ap.add_argument("--sd-ckpt", default=default_sd_ckpt,
@@ -563,6 +583,14 @@ def main() -> int:
                     help="Blend weight of SD vs DD EV in bid rollouts (1.0 = pure SD, 0.0 = pure DD)")
     ap.add_argument("--sd-lead-weight", type=float, default=0.5,
                     help="Weight for SD opening-lead bonus at ply 0 (default: 0.5; 0 disables)")
+    ap.add_argument("--ben-split-ckpt", default=None,
+                    help="Optional path to BEN-style split models bundle (data/ben_split_v1.pt)")
+    ap.add_argument("--ben-bayes-beta", type=float, default=0.0,
+                    help="Fast BENBidderLSTM Bayes auction-likelihood world reweighting beta (0 disables)")
+    ap.add_argument("--ben-play-prior", type=float, default=0.0,
+                    help="Split BENPlayMLP utility tie-break weight inside HybridPlayPlayer (0 disables)")
+    ap.add_argument("--ben-sd-blend", type=float, default=0.0,
+                    help="Blend weight for 2-ply Single-Dummy lookahead (BENPlayMLP + BENMidSDMLP) on ply<36 (0 disables)")
     ap.add_argument("--prior-weight", type=float, default=0.0)
     ap.add_argument("--entropy-threshold", type=float, default=0.0)
     ap.add_argument("--bid-worlds", type=int, default=0,
@@ -585,6 +613,10 @@ def main() -> int:
     if args.sd_ckpt and str(args.sd_ckpt).strip().lower() != "none":
         from bid.single_dummy_nn import SingleDummyContractEvaluator
         sd_evaluator = SingleDummyContractEvaluator.from_checkpoint(args.sd_ckpt, device=dev)
+    ben_split_engine: Optional[Any] = None
+    if args.ben_split_ckpt and str(args.ben_split_ckpt).strip().lower() != "none":
+        from bid.ben_split_models import BENSplitEngine
+        ben_split_engine = BENSplitEngine.from_checkpoint(args.ben_split_ckpt, device=dev)
 
     brill_client: Optional[BrillClient] = None
     if args.baseline == "remote-brill":
@@ -629,6 +661,7 @@ def main() -> int:
                         belief_beta=args.belief_beta,
                         bayes_bid_beta=args.bayes_bid_beta,
                         bayes_max_ply=args.bayes_max_ply,
+                        jepa_beta=args.jepa_beta,
                         prior_weight=args.prior_weight,
                         entropy_threshold=args.entropy_threshold,
                         bid_worlds=args.bid_worlds,
@@ -638,6 +671,9 @@ def main() -> int:
                         sd_evaluator=sd_evaluator,
                         sd_blend=args.sd_blend,
                         sd_lead_weight=args.sd_lead_weight,
+                        use_suitc=args.use_suitc,
+                        use_quirk=args.use_quirk,
+                        adaptive_worlds=args.adaptive_worlds,
                     )
                 return llm_hybrid_shared
 
@@ -665,6 +701,12 @@ def main() -> int:
                     use_suitc=args.use_suitc,
                     use_quirk=args.use_quirk,
                     adaptive_worlds=args.adaptive_worlds,
+                    sd_evaluator=sd_evaluator,
+                    sd_lead_weight=args.sd_lead_weight,
+                    ben_split_engine=ben_split_engine,
+                    ben_bayes_beta=args.ben_bayes_beta,
+                    ben_play_prior=args.ben_play_prior,
+                    ben_sd_blend=args.ben_sd_blend,
                 )
                 tags = ["hybrid"]
                 if args.use_quirk:
@@ -673,6 +715,14 @@ def main() -> int:
                     tags.append("adapt")
                 if args.use_suitc:
                     tags.append("suitc")
+                if sd_evaluator is not None and args.sd_lead_weight > 0.0:
+                    tags.append(f"sd{args.sd_lead_weight:g}")
+                if ben_split_engine is not None and args.ben_bayes_beta > 0.0:
+                    tags.append(f"benb{args.ben_bayes_beta:g}")
+                if ben_split_engine is not None and args.ben_play_prior > 0.0:
+                    tags.append(f"benp{args.ben_play_prior:g}")
+                if ben_split_engine is not None and args.ben_sd_blend > 0.0:
+                    tags.append(f"bensd{args.ben_sd_blend:g}")
                 p_tag = "+".join(tags)
             else:
                 cand_player = HeuristicPlayPlayer()
@@ -712,6 +762,7 @@ def main() -> int:
                     belief_beta=args.belief_beta,
                     bayes_bid_beta=args.bayes_bid_beta,
                     bayes_max_ply=args.bayes_max_ply,
+                    jepa_beta=args.jepa_beta,
                     prior_weight=args.prior_weight,
                     entropy_threshold=args.entropy_threshold,
                     bid_worlds=args.bid_worlds,

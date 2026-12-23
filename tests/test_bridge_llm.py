@@ -465,6 +465,67 @@ class TestBridgeLLM(unittest.TestCase):
         ce_fallback = policy_cross_entropy(masked_inf, targets, legal, optimal_action_mask=empty_opt)
         self.assertAlmostEqual(float(ce_fallback.item()), float(F.cross_entropy(masked_inf, targets).item()), places=5)
 
+    def test_jepa_sadl_loss_and_checkpoint_upgrade(self):
+        import os
+        from bid.bridge_llm import sadl_loss, vicreg_demand_loss
+
+        torch.manual_seed(17)
+        # 1. SADL is strictly one-sided: near-collapsed H triggers positive penalty, full-rank H does not
+        z_rich = torch.randn(32, 64)
+        d_loss = vicreg_demand_loss(z_rich)
+        h_collapsed = torch.ones(32, 128) * 5.0 + 1e-3 * torch.randn(32, 128)
+        h_collapsed.requires_grad_(True)
+        pen_bad, st_bad = sadl_loss(h_collapsed, z_rich, d_loss)
+        self.assertGreater(float(pen_bad.item()), 0.0)
+        self.assertLess(st_bad["sadl_k"], st_bad["sadl_q"])
+        pen_bad.backward()
+        self.assertIsNotNone(h_collapsed.grad)
+        self.assertGreater(float(h_collapsed.grad.abs().sum().item()), 0.0)
+
+        h_good = torch.randn(32, 64)
+        z_from_h = h_good.detach()
+        pen_good, st_good = sadl_loss(h_good, z_from_h, vicreg_demand_loss(z_from_h))
+        self.assertAlmostEqual(float(pen_good.item()), 0.0, places=5)
+        self.assertGreaterEqual(st_good["sadl_k"], st_good["sadl_q"] - 1e-3)
+
+        # 2. Non-JEPA checkpoint upgrades cleanly with enable_jepa=True and runs compute_loss with finite grads
+        base_cfg = BridgeLLMConfig.from_preset("tiny", max_seq_len=64, use_jepa=False)
+        base_model = BridgeLLM(base_cfg)
+        with tempfile.TemporaryDirectory() as td:
+            ckpt_p = os.path.join(td, "base.pt")
+            base_model.save_checkpoint(ckpt_p)
+            jepa_model, _ = BridgeLLM.load_checkpoint(ckpt_p, device="cpu", enable_jepa=True, jepa_dim=64)
+            self.assertTrue(jepa_model.cfg.use_jepa)
+            self.assertEqual(jepa_model.cfg.jepa_dim, 64)
+            self.assertIsNotNone(jepa_model.jepa_predictor)
+            self.assertIsNotNone(jepa_model.deal_encoder)
+
+            inp = torch.randint(1, 50, (8, 24))
+            lmask = torch.ones(8, 90, dtype=torch.bool)
+            atgt = torch.randint(0, 38, (8,))
+            btgt = torch.randint(0, 4, (8, 52))
+            loss, metrics = jepa_model.compute_loss(
+                inp,
+                lmask,
+                atgt,
+                belief_targets=btgt,
+                w_jepa=0.25,
+                w_sadl=0.25,
+                w_demand=0.1,
+            )
+            self.assertTrue(torch.isfinite(loss).item())
+            for k in ("jepa_loss", "jepa_cos", "demand_loss", "sadl_loss", "sadl_q", "sadl_k"):
+                self.assertIn(k, metrics)
+            loss.backward()
+            self.assertGreater(float(jepa_model.jepa_predictor[0].weight.grad.abs().sum().item()), 0.0)
+            self.assertGreater(float(jepa_model.deal_encoder[0].weight.grad.abs().sum().item()), 0.0)
+
+            jepa_ckpt = os.path.join(td, "jepa.pt")
+            jepa_model.save_checkpoint(jepa_ckpt)
+            reloaded, _ = BridgeLLM.load_checkpoint(jepa_ckpt, device="cpu")
+            self.assertTrue(reloaded.cfg.use_jepa)
+            self.assertEqual(reloaded.cfg.jepa_dim, 64)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -292,6 +292,13 @@ _CLAUSE_RE = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(>=|<=|!=|==|=|>|<)\s*(-?\d+(?:\.\d+)?|True|False)\s*$",
     re.IGNORECASE,
 )
+_STOPPER_RE = re.compile(r"^(not\s+)?stopper\s*\(\s*['\"]?([CDHS])['\"]?\s*\)$", re.IGNORECASE)
+_SUIT_LONGEST_MAP = {
+    "clublongest": "club_is_longest",
+    "diamondlongest": "diamond_is_longest",
+    "heartlongest": "heart_is_longest",
+    "spadelongest": "spade_is_longest",
+}
 
 
 def _strip_outer_parens(expr: str) -> str:
@@ -416,11 +423,28 @@ def _suit_support_points(hand: Any, suit: Suit) -> int:
     return hcp + short_pts
 
 
+def _has_suit_stopper(hand: Any, suit: Suit) -> bool:
+    cards = hand.by_suit[suit]
+    if not cards:
+        return False
+    ranks = {int(c.rank.value) for c in cards}
+    n = len(cards)
+    return (
+        14 in ranks
+        or (13 in ranks and n >= 2)
+        or (12 in ranks and n >= 3)
+        or (11 in ranks and n >= 4)
+    )
+
+
 def _hand_feature_map(hand: Any) -> Dict[str, Any]:
     from bid.bridge_tokenizer import compute_ltc
 
     lens = [hand.length(s) for s in Suit]
     bal = bool(hand.is_balanced)
+    min_len = min(lens) if lens else 0
+    max_len = max(lens) if lens else 0
+    semi_bal = bool(min_len >= 2 and max_len <= 6)
     ltc = int(compute_ltc(hand))
     hcp = int(hand.hcp)
     tp = int(hand.total_points)
@@ -461,10 +485,20 @@ def _hand_feature_map(hand: Any) -> Dict[str, Any]:
         "c": c_len,
         "clubs": c_len,
         "club_len": c_len,
-        "longest_suit_len": max(lens) if lens else 0,
-        "shortest_suit_len": min(lens) if lens else 0,
+        "longest_suit_len": max_len,
+        "shortest_suit_len": min_len,
         "balanced": bal,
         "is_balanced": bal,
+        "balish": semi_bal,
+        "semibalanced": semi_bal,
+        "club_is_longest": c_len >= max_len,
+        "diamond_is_longest": d_len >= max_len,
+        "heart_is_longest": h_len >= max_len,
+        "spade_is_longest": s_len >= max_len,
+        "stopper_c": _has_suit_stopper(hand, Suit.CLUBS),
+        "stopper_d": _has_suit_stopper(hand, Suit.DIAMONDS),
+        "stopper_h": _has_suit_stopper(hand, Suit.HEARTS),
+        "stopper_s": _has_suit_stopper(hand, Suit.SPADES),
     }
 
 
@@ -477,6 +511,20 @@ def _eval_atomic_clause(clause: str, fmap: Dict[str, Any]) -> Optional[bool]:
         return bool(fmap["balanced"])
     if low in ("not balanced", "not is_balanced"):
         return not bool(fmap["balanced"])
+    if low in ("balish", "semibalanced"):
+        return bool(fmap["balish"])
+    if low in ("not balish", "not semibalanced"):
+        return not bool(fmap["balish"])
+    if low in _SUIT_LONGEST_MAP:
+        return bool(fmap[_SUIT_LONGEST_MAP[low]])
+    if low.startswith("not ") and low[4:].strip() in _SUIT_LONGEST_MAP:
+        return not bool(fmap[_SUIT_LONGEST_MAP[low[4:].strip()]])
+    sm = _STOPPER_RE.match(s)
+    if sm:
+        neg = bool(sm.group(1))
+        suit_ch = sm.group(2).lower()
+        val = bool(fmap.get(f"stopper_{suit_ch}", False))
+        return (not val) if neg else val
 
     m = _CLAUSE_RE.match(s)
     if not m:

@@ -105,6 +105,94 @@ def policy_cross_entropy(
     return -terms.sum(dim=-1).mean()
 
 
+def vicreg_demand_loss(z: torch.Tensor) -> torch.Tensor:
+    """Zero-mean + variance + off-diagonal covariance demand regularizer D(Z) in float32."""
+    zf = z.float()
+    bsz, dim = zf.shape
+    if bsz < 2:
+        return zf.new_zeros(())
+    mu = zf.mean(dim=0, keepdim=True)
+    l_mean = mu.pow(2).mean()
+    zc = zf - mu
+    std = torch.sqrt(zc.var(dim=0, unbiased=False) + 1e-4)
+    l_var = F.relu(1.0 - std).mean()
+    cov = (zc.T @ zc) / float(max(1, bsz - 1))
+    off_diag = cov - torch.diag(torch.diag(cov))
+    l_cov = off_diag.pow(2).sum() / float(max(1, dim))
+    return l_mean + l_var + 0.04 * l_cov
+
+
+def _excitation_score(x: torch.Tensor) -> torch.Tensor:
+    """Measure sample-dependent variance energy and normalized effective rank in (0, 1]."""
+    xf = x.float()
+    bsz, dim = xf.shape
+    if bsz < 2:
+        return xf.new_ones(())
+    xc = xf - xf.mean(dim=0, keepdim=True)
+    energy_ratio = xc.pow(2).sum() / (xf.pow(2).sum() + 1e-6)
+    gram = xc @ xc.T
+    tr1 = gram.diagonal().sum()
+    tr2 = gram.pow(2).sum()
+    erank = (tr1.pow(2) / (tr2 + 1e-6)) / float(max(1, min(bsz, dim)))
+    return torch.sqrt((energy_ratio * erank).clamp(max=1.0) + 1e-6)
+
+
+def _transmission_score(h: torch.Tensor, z_det: torch.Tensor, max_rows: int = 64) -> torch.Tensor:
+    """Scale-invariant dual ridge-CCA transmission score k_tr(H, sg(Z)) in (0, 1]."""
+    if h.size(0) > max_rows:
+        hf = h[:max_rows].float()
+        zf = z_det[:max_rows].detach().float()
+    else:
+        hf = h.float()
+        zf = z_det.detach().float()
+    bsz, _ = hf.shape
+    if bsz < 2:
+        return hf.new_ones(())
+    hc = hf - hf.mean(dim=0, keepdim=True)
+    zc = zf - zf.mean(dim=0, keepdim=True)
+    raw_gram = hc @ hc.T
+    scale = raw_gram.diagonal().mean() + 1e-8
+    gram = raw_gram / scale
+    eye = torch.eye(bsz, device=hf.device, dtype=torch.float32)
+    alpha = torch.linalg.solve(gram + 0.05 * eye, zc)
+    z_hat = gram @ alpha
+    # Explained variance ratio of ridge projection; always in (0, 1] with smooth gradients
+    res_ratio = (zc - z_hat).pow(2).sum() / (zc.pow(2).sum() + 1e-6)
+    return F.softplus(1.0 - res_ratio, beta=10.0).clamp(max=1.0) + 1e-6
+
+
+def sadl_loss(
+    h: torch.Tensor,
+    z: torch.Tensor,
+    demand_loss: torch.Tensor,
+    eps: float = 1e-4,
+) -> Tuple[torch.Tensor, Dict[str, float]]:
+    """One-sided Supply And Demand Loss S(H, sg(Z)) from arXiv:2611.21596.
+
+    Penalizes encoder H only when supply k = min(k_exc, k_tr) falls short of
+    detached endpoint demand q = sqrt(q_reg * q_exc).
+    """
+    if h.size(0) < 2:
+        zero = h.float().new_zeros(())
+        return zero, {"sadl_q": 1.0, "sadl_k": 1.0, "sadl_k_exc": 1.0, "sadl_k_tr": 1.0}
+    z_det = z.detach().float()
+    q_reg = torch.exp(-demand_loss.detach().float().clamp(min=0.0, max=10.0))
+    q_exc = _excitation_score(z_det).detach()
+    q = (q_reg * q_exc).clamp(min=1e-6)
+
+    k_exc = _excitation_score(h)
+    k_tr = _transmission_score(h, z_det)
+    k = torch.minimum(k_exc, k_tr)
+    penalty = F.relu(torch.log(q + eps) - torch.log(k + eps)).pow(2)
+    stats = {
+        "sadl_q": float(q.item()),
+        "sadl_k": float(k.item()),
+        "sadl_k_exc": float(k_exc.item()),
+        "sadl_k_tr": float(k_tr.item()),
+    }
+    return penalty, stats
+
+
 @dataclass
 class BridgeLLMConfig:
     vocab_size: int = VOCAB_SIZE
@@ -118,6 +206,8 @@ class BridgeLLMConfig:
     rope_theta: float = 10000.0
     preset_name: str = "medium"
     use_auto_alerts: bool = False
+    use_jepa: bool = False
+    jepa_dim: int = 128
 
     @classmethod
     def from_preset(cls, name: str = "medium", **overrides: Any) -> "BridgeLLMConfig":
@@ -253,6 +343,25 @@ class BridgeLLM(nn.Module):
         self.value_trick_head = nn.Linear(self.cfg.d_model, 14)
         self.value_imp_head = nn.Linear(self.cfg.d_model, 1)
 
+        # Optional JEPA partial->full-deal predictor + 4-hand deal target encoder
+        if self.cfg.use_jepa:
+            jdim = int(self.cfg.jepa_dim)
+            self.jepa_predictor = nn.Sequential(
+                nn.Linear(self.cfg.d_model, self.cfg.d_model),
+                nn.LayerNorm(self.cfg.d_model),
+                nn.GELU(),
+                nn.Linear(self.cfg.d_model, jdim),
+            )
+            self.deal_encoder = nn.Sequential(
+                nn.Linear(52 * 4, 256),
+                nn.LayerNorm(256),
+                nn.GELU(),
+                nn.Linear(256, jdim),
+            )
+        else:
+            self.jepa_predictor = None
+            self.deal_encoder = None
+
         # Optional CoT / alert LM head weight-tied to tok_emb
         self.lm_head = nn.Linear(self.cfg.d_model, self.cfg.vocab_size, bias=False)
         self.lm_head.weight = self.tok_emb.weight
@@ -296,11 +405,21 @@ class BridgeLLM(nn.Module):
             x = blk(x, self.rope_cos, self.rope_sin)
         return self.norm_f(x)
 
+    def encode_deal(self, belief_targets: torch.Tensor) -> torch.Tensor:
+        """Encode full 4-hand deal ``belief_targets [B, 52]`` (0=ME..3=RHO) into ``[B, jepa_dim]``."""
+        if self.deal_encoder is None:
+            raise RuntimeError("BridgeLLM was initialized with use_jepa=False")
+        dev = next(self.deal_encoder.parameters()).device
+        bt = belief_targets.to(dev).long().clamp(0, 3)
+        oh = F.one_hot(bt, num_classes=4).float().view(bt.size(0), 52 * 4)
+        return self.deal_encoder(oh)
+
     def forward(
         self,
         input_ids: torch.Tensor,
         seq_lens: Optional[torch.Tensor] = None,
         return_lm: bool = False,
+        return_pooled: bool = False,
     ) -> Dict[str, torch.Tensor]:
         """Forward pass from right-padded `input_ids [B, T]`.
 
@@ -321,6 +440,10 @@ class BridgeLLM(nn.Module):
             "value_trick_logits": self.value_trick_head(pooled),        # [B, 14]
             "value_imp": self.value_imp_head(pooled).squeeze(-1),       # [B]
         }
+        if self.jepa_predictor is not None:
+            out["jepa_pred"] = self.jepa_predictor(pooled)              # [B, jepa_dim]
+        if return_pooled:
+            out["pooled"] = pooled
         if return_lm:
             out["lm_logits"] = self.lm_head(hidden)                     # [B, T, V]
         return out
@@ -376,11 +499,24 @@ class BridgeLLM(nn.Module):
         w_trick: float = 0.25,
         w_imp: float = 0.1,
         w_lm: float = 0.25,
+        w_jepa: float = 0.0,
+        w_sadl: float = 0.0,
+        w_demand: float = 0.0,
         belief_weights: Optional[torch.Tensor] = None,
         optimal_action_mask: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, Dict[str, float]]:
-        """Compute multi-task supervised loss over policy, belief, value, and optional LM."""
-        out = self.forward(input_ids, seq_lens=seq_lens, return_lm=(lm_targets is not None))
+        """Compute multi-task supervised loss over policy, belief, value, optional LM, and JEPA+SADL."""
+        use_jepa_loss = (
+            self.cfg.use_jepa
+            and belief_targets is not None
+            and (w_jepa > 0.0 or w_sadl > 0.0 or w_demand > 0.0)
+        )
+        out = self.forward(
+            input_ids,
+            seq_lens=seq_lens,
+            return_lm=(lm_targets is not None),
+            return_pooled=use_jepa_loss,
+        )
         device = input_ids.device
 
         masked_logits = self.mask_policy_logits(out["policy_logits"], legal_mask)
@@ -423,6 +559,37 @@ class BridgeLLM(nn.Module):
             total_loss = total_loss + w_lm * loss_lm
             metrics["lm_loss"] = float(loss_lm.item())
 
+        if use_jepa_loss and "jepa_pred" in out and "pooled" in out:
+            z_pred = out["jepa_pred"].float()
+            z_tgt = self.encode_deal(belief_targets).float()
+            # Raw standardized MSE (prevents uncentered cosine bias shortcut when paired with D(Z))
+            loss_jepa = (
+                0.5 * F.mse_loss(z_pred, z_tgt.detach())
+                + 0.5 * F.mse_loss(z_pred.detach(), z_tgt)
+            )
+            loss_demand = 0.5 * (vicreg_demand_loss(z_pred) + vicreg_demand_loss(z_tgt))
+            loss_sadl, sadl_stats = sadl_loss(out["pooled"], z_pred, loss_demand)
+            zp_n = F.normalize(z_pred.detach(), dim=-1)
+            zt_n = F.normalize(z_tgt.detach(), dim=-1)
+            cos_sim = (zp_n * zt_n).sum(dim=-1).mean()
+            if z_pred.size(0) >= 2:
+                bsz_j = z_pred.size(0)
+                cross_cos = (zp_n @ zt_n.T).fill_diagonal_(0.0).sum() / float(bsz_j * (bsz_j - 1))
+            else:
+                cross_cos = cos_sim.new_zeros(())
+            total_loss = (
+                total_loss
+                + w_jepa * loss_jepa
+                + w_demand * loss_demand
+                + w_sadl * loss_sadl
+            )
+            metrics["jepa_loss"] = float(loss_jepa.item())
+            metrics["jepa_cos"] = float(cos_sim.item())
+            metrics["jepa_margin"] = float((cos_sim - cross_cos).item())
+            metrics["demand_loss"] = float(loss_demand.item())
+            metrics["sadl_loss"] = float(loss_sadl.item())
+            metrics.update(sadl_stats)
+
         metrics["total_loss"] = float(total_loss.item())
         return total_loss, metrics
 
@@ -439,11 +606,30 @@ class BridgeLLM(nn.Module):
         cls,
         path: str,
         device: Optional[torch.device | str] = None,
+        enable_jepa: bool = False,
+        jepa_dim: int = 128,
     ) -> Tuple["BridgeLLM", Dict[str, Any]]:
         ckpt = torch.load(path, map_location="cpu", weights_only=False)
-        cfg = BridgeLLMConfig(**ckpt["config"])
+        cfg_dict = dict(ckpt["config"])
+        upgrading_jepa = bool(enable_jepa and not cfg_dict.get("use_jepa", False))
+        if upgrading_jepa:
+            cfg_dict["use_jepa"] = True
+            cfg_dict["jepa_dim"] = int(jepa_dim)
+        cfg = BridgeLLMConfig(**cfg_dict)
         model = cls(cfg)
-        model.load_state_dict(ckpt["state_dict"], strict=True)
+        if upgrading_jepa:
+            missing, unexpected = model.load_state_dict(ckpt["state_dict"], strict=False)
+            bad_missing = [
+                k for k in missing
+                if not (k.startswith("jepa_predictor.") or k.startswith("deal_encoder."))
+            ]
+            if bad_missing or unexpected:
+                raise RuntimeError(
+                    f"Unexpected state_dict mismatch upgrading to JEPA: "
+                    f"missing={bad_missing}, unexpected={unexpected}"
+                )
+        else:
+            model.load_state_dict(ckpt["state_dict"], strict=True)
         if device is not None:
             model = model.to(device)
         return model, ckpt.get("extra", {})
@@ -507,6 +693,8 @@ class BridgeLLMAgent:
             "expected_imp": float(out["value_imp"][0].item()),
             "belief_probs": F.softmax(out["belief_logits"][0], dim=-1).cpu(),
         }
+        if "jepa_pred" in out:
+            info["jepa_pred"] = F.normalize(out["jepa_pred"][0].float(), dim=-1).cpu()
         return aid, info
 
     def choose_call(

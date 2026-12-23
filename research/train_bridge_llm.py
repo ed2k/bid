@@ -34,6 +34,8 @@ from bid.bridge_llm import (  # noqa: E402
     best_device,
     honor_card_mask,
     policy_cross_entropy,
+    sadl_loss,
+    vicreg_demand_loss,
 )
 
 
@@ -69,6 +71,11 @@ def evaluate_loader(
     hcp_correct_w = 0.0
     hcp_total_w = 0.0
     trick_abs_err = 0.0
+    jepa_cos_sum = 0.0
+    jepa_margin_sum = 0.0
+    sadl_k_sum = 0.0
+    sadl_q_sum = 0.0
+    jepa_batches = 0
 
     trick_bins = torch.arange(14, dtype=torch.float32, device=device)
     h_mask_52 = honor_card_mask(device=device)
@@ -89,7 +96,26 @@ def evaluate_loader(
             opt_mask = opt_mask.to(device)
 
         bsz = input_ids.size(0)
-        out = model(input_ids, seq_lens=seq_lens, return_lm=False)
+        out = model(
+            input_ids,
+            seq_lens=seq_lens,
+            return_lm=False,
+            return_pooled=bool(model.cfg.use_jepa),
+        )
+        if model.cfg.use_jepa and "jepa_pred" in out and "pooled" in out and bsz >= 2:
+            z_pred = out["jepa_pred"]
+            z_tgt = model.encode_deal(belief_targets)
+            zp_n = F.normalize(z_pred.float(), dim=-1)
+            zt_n = F.normalize(z_tgt.float(), dim=-1)
+            cos_b = (zp_n * zt_n).sum(dim=-1).mean()
+            cross_b = (zp_n @ zt_n.T).fill_diagonal_(0.0).sum() / float(bsz * (bsz - 1))
+            d_loss = 0.5 * (vicreg_demand_loss(z_pred) + vicreg_demand_loss(z_tgt))
+            _, s_stats = sadl_loss(out["pooled"], z_pred, d_loss)
+            jepa_cos_sum += float(cos_b.item())
+            jepa_margin_sum += float((cos_b - cross_b).item())
+            sadl_k_sum += float(s_stats["sadl_k"])
+            sadl_q_sum += float(s_stats["sadl_q"])
+            jepa_batches += 1
         masked = model.mask_policy_logits(out["policy_logits"], legal_mask)
         l_pol = policy_cross_entropy(
             masked,
@@ -172,6 +198,10 @@ def evaluate_loader(
         "honor_belief_loss": honor_loss_sum / max(1, honor_total),
         "hcp_belief_acc": hcp_correct_w / max(1e-8, hcp_total_w),
         "trick_mae": trick_abs_err / denom,
+        "jepa_cos": jepa_cos_sum / max(1, jepa_batches) if jepa_batches > 0 else 0.0,
+        "jepa_margin": jepa_margin_sum / max(1, jepa_batches) if jepa_batches > 0 else 0.0,
+        "sadl_k": sadl_k_sum / max(1, jepa_batches) if jepa_batches > 0 else 0.0,
+        "sadl_q": sadl_q_sum / max(1, jepa_batches) if jepa_batches > 0 else 0.0,
     }
 
 
@@ -195,6 +225,11 @@ def train_stage1(
     w_trick: float = 0.25,
     w_imp: float = 0.1,
     belief_weighting: str = "hcp",
+    use_jepa: bool = False,
+    jepa_dim: int = 128,
+    w_jepa: float = 0.0,
+    w_sadl: float = 0.0,
+    w_demand: float = 0.0,
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """Train a `BridgeLLM` multi-head checkpoint with zero-leakage board split."""
@@ -235,7 +270,9 @@ def train_stage1(
     )
 
     if resume_path:
-        model, _ = BridgeLLM.load_checkpoint(resume_path, device=dev)
+        model, _ = BridgeLLM.load_checkpoint(
+            resume_path, device=dev, enable_jepa=use_jepa, jepa_dim=jepa_dim
+        )
     else:
         max_len = int(packed.get("metadata", {}).get("max_seq_len", 320))
         use_auto_alerts = bool(packed.get("metadata", {}).get("auto_alerts", False))
@@ -243,10 +280,28 @@ def train_stage1(
             preset,
             max_seq_len=max(384, max_len + 16),
             use_auto_alerts=use_auto_alerts,
+            use_jepa=use_jepa,
+            jepa_dim=jepa_dim,
         )
         model = BridgeLLM(cfg).to(dev)
 
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+    if (
+        getattr(model, "deal_encoder", None) is not None
+        and w_jepa <= 0.0
+        and w_sadl <= 0.0
+        and w_demand <= 0.0
+    ):
+        for p in model.deal_encoder.parameters():
+            p.requires_grad = False
+        if getattr(model, "jepa_predictor", None) is not None:
+            for p in model.jepa_predictor.parameters():
+                p.requires_grad = False
+
+    opt = torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad],
+        lr=lr,
+        weight_decay=weight_decay,
+    )
     total_steps = max(1, epochs * max(1, len(train_loader)))
     b_weights = belief_card_weights(belief_weighting, device=dev)
 
@@ -288,6 +343,9 @@ def train_stage1(
                     w_belief=w_belief,
                     w_trick=w_trick,
                     w_imp=w_imp,
+                    w_jepa=w_jepa,
+                    w_sadl=w_sadl,
+                    w_demand=w_demand,
                     belief_weights=b_weights,
                     optimal_action_mask=(
                         batch["optimal_action_masks"].to(dev, non_blocking=pin_mem)
@@ -330,6 +388,13 @@ def train_stage1(
 
         if verbose:
             mark = "*" if improved else " "
+            jepa_tag = (
+                f" jepa_cos={val_metrics['jepa_cos']:.3f}"
+                f"(m={val_metrics['jepa_margin']:+.3f})"
+                f" sadl={val_metrics['sadl_k']:.2f}/{val_metrics['sadl_q']:.2f}"
+                if model.cfg.use_jepa
+                else ""
+            )
             print(
                 f"ep {ep:2d}/{epochs} {mark} | tr_loss={ep_rec['train_loss']:.4f} "
                 f"| val_loss={val_metrics['total_loss']:.4f} "
@@ -339,7 +404,7 @@ def train_stage1(
                 f"(opt={100*val_metrics['play_opt_acc']:.1f}%) "
                 f"bel_acc={100*val_metrics['belief_acc']:.1f}% "
                 f"(AKQJT={100*val_metrics['honor_belief_acc']:.1f}%) "
-                f"trk_mae={val_metrics['trick_mae']:.2f} ({ep_rec['elapsed_sec']}s)",
+                f"trk_mae={val_metrics['trick_mae']:.2f}{jepa_tag} ({ep_rec['elapsed_sec']}s)",
                 flush=True,
             )
 
@@ -375,6 +440,12 @@ def main() -> int:
     ap.add_argument("--w-imp", type=float, default=0.1)
     ap.add_argument("--belief-weighting", choices=BELIEF_WEIGHTING_MODES, default="hcp",
                     help="Per-rank belief loss weighting (default: hcp)")
+    ap.add_argument("--use-jepa", action="store_true",
+                    help="Enable JEPA partial->full-deal predictor + SADL loss")
+    ap.add_argument("--jepa-dim", type=int, default=128)
+    ap.add_argument("--w-jepa", type=float, default=0.25)
+    ap.add_argument("--w-sadl", type=float, default=0.25)
+    ap.add_argument("--w-demand", type=float, default=0.1)
     args = ap.parse_args()
 
     packed = load_bridge_dataset(args.data)
@@ -398,6 +469,11 @@ def main() -> int:
         w_trick=args.w_trick,
         w_imp=args.w_imp,
         belief_weighting=args.belief_weighting,
+        use_jepa=args.use_jepa,
+        jepa_dim=args.jepa_dim,
+        w_jepa=args.w_jepa if args.use_jepa else 0.0,
+        w_sadl=args.w_sadl if args.use_jepa else 0.0,
+        w_demand=args.w_demand if args.use_jepa else 0.0,
         verbose=True,
     )
     print(f"Done on {res['device']}: best_val_loss={res['best_val_loss']:.4f}, saved={args.out}")

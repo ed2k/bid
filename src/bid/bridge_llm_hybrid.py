@@ -33,6 +33,7 @@ from bid.models import (
 )
 from bid.play_hybrid import (
     PlayContext,
+    effective_play_worlds,
     evaluate as evaluate_worlds,
     infer_shown_voids,
     sample_worlds,
@@ -261,6 +262,79 @@ def bayes_bid_reweight_worlds(
     ]
 
 
+def jepa_reweight_worlds(
+    neural: Any,
+    ctx: PlayContext,
+    weighted_worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
+    num_worlds: int,
+    jepa_pred: Optional[torch.Tensor],
+    jepa_beta: float,
+    viewer: Optional[Seat] = None,
+) -> List[Tuple[Dict[Seat, List[Card]], float]]:
+    """Reweight/filter candidate worlds via joint 4-hand JEPA deal embedding similarity.
+
+    Encodes all ``M`` candidate worlds into ``[M, 52]`` relative to ``viewer``
+    (defaulting to ``ctx.to_play``, ``0=ME, 1=LHO, 2=PART, 3=RHO``) and runs
+    ``model.encode_deal`` in a single fast MLP pass (<0.1ms), ranking worlds by
+    ``log(sym_w) + jepa_beta * z_score(cos_sim)``.
+    """
+    if (
+        jepa_beta <= 0.0
+        or jepa_pred is None
+        or not weighted_worlds
+        or num_worlds <= 0
+    ):
+        return list(weighted_worlds[:num_worlds])
+
+    model = getattr(neural, "model", None)
+    if model is None or getattr(model, "deal_encoder", None) is None:
+        return list(weighted_worlds[:num_worlds])
+
+    viewer_seat = viewer if viewer is not None else ctx.to_play
+    viewer_val = int(viewer_seat.value)
+    n_w = len(weighted_worlds)
+    bt = torch.zeros((n_w, 52), dtype=torch.long)
+    for w_i, (world_map, _) in enumerate(weighted_worlds):
+        for seat, cards in world_map.items():
+            rel = (int(seat.value) - viewer_val) % 4
+            for card in cards:
+                bt[w_i, card_to_id52(card)] = rel
+
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            z_worlds = F.normalize(model.encode_deal(bt).float().cpu(), dim=-1)
+            z_pred = F.normalize(jepa_pred.detach().float().cpu().view(1, -1), dim=-1)
+            cos_sims = (z_worlds * z_pred).sum(dim=-1).tolist()
+    finally:
+        if was_training:
+            model.train()
+
+    if len(cos_sims) >= 2:
+        mu = sum(cos_sims) / len(cos_sims)
+        var = sum((c - mu) ** 2 for c in cos_sims) / len(cos_sims)
+        sd = math.sqrt(var)
+        if sd > 1e-6:
+            z_scores = [max(-3.0, min(3.0, (c - mu) / sd)) for c in cos_sims]
+        else:
+            z_scores = [0.0 for _ in cos_sims]
+    else:
+        z_scores = [0.0 for _ in cos_sims]
+
+    scored: List[Tuple[float, Dict[Seat, List[Card]]]] = []
+    for w_i, (world_map, w_raw) in enumerate(weighted_worlds):
+        comb = math.log(max(1e-6, float(w_raw))) + float(jepa_beta) * float(z_scores[w_i])
+        scored.append((comb, world_map))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    top = scored[:num_worlds]
+    best = top[0][0]
+    return [
+        (w_map, math.exp(max(-6.0, min(0.0, comb - best))))
+        for comb, w_map in top
+    ]
+
+
 class BridgeLLMHybridAgent:
     """Method-2 hybrid agent: EV bid rollout/priors/beliefs + likelihood-weighted PIMC DDS."""
 
@@ -271,6 +345,7 @@ class BridgeLLMHybridAgent:
         belief_beta: float = 0.0,
         bayes_bid_beta: float = 0.0,
         bayes_max_ply: int = 8,
+        jepa_beta: float = 0.0,
         prior_weight: float = 0.0,
         entropy_threshold: float = 0.0,
         oversample_mult: int = 1,
@@ -282,6 +357,9 @@ class BridgeLLMHybridAgent:
         sd_evaluator: Optional[Any] = None,
         sd_blend: float = 1.0,
         sd_lead_weight: float = 0.0,
+        use_suitc: bool = True,
+        use_quirk: bool = False,
+        adaptive_worlds: bool = False,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ):
@@ -290,6 +368,7 @@ class BridgeLLMHybridAgent:
         self.belief_beta = float(belief_beta)
         self.bayes_bid_beta = float(bayes_bid_beta)
         self.bayes_max_ply = int(bayes_max_ply)
+        self.jepa_beta = float(jepa_beta)
         self.prior_weight = float(prior_weight)
         self.entropy_threshold = float(entropy_threshold)
         self.oversample_mult = max(1, int(oversample_mult))
@@ -301,6 +380,9 @@ class BridgeLLMHybridAgent:
         self.sd_evaluator = sd_evaluator
         self.sd_blend = max(0.0, min(1.0, float(sd_blend)))
         self.sd_lead_weight = float(sd_lead_weight)
+        self.use_suitc = bool(use_suitc)
+        self.use_quirk = bool(use_quirk)
+        self.adaptive_worlds = bool(adaptive_worlds)
         self.seed = int(seed)
         self.name = name
 
@@ -314,6 +396,7 @@ class BridgeLLMHybridAgent:
         belief_beta: float = 0.0,
         bayes_bid_beta: float = 0.0,
         bayes_max_ply: int = 8,
+        jepa_beta: float = 0.0,
         prior_weight: float = 0.0,
         entropy_threshold: float = 0.0,
         oversample_mult: int = 1,
@@ -326,6 +409,9 @@ class BridgeLLMHybridAgent:
         sd_ckpt: Optional[str] = None,
         sd_blend: float = 1.0,
         sd_lead_weight: float = 0.0,
+        use_suitc: bool = True,
+        use_quirk: bool = False,
+        adaptive_worlds: bool = False,
         seed: int = 2024,
         name: str = "BridgeLLMHybrid",
     ) -> "BridgeLLMHybridAgent":
@@ -343,6 +429,7 @@ class BridgeLLMHybridAgent:
             belief_beta=belief_beta,
             bayes_bid_beta=bayes_bid_beta,
             bayes_max_ply=bayes_max_ply,
+            jepa_beta=jepa_beta,
             prior_weight=prior_weight,
             entropy_threshold=entropy_threshold,
             oversample_mult=oversample_mult,
@@ -354,6 +441,9 @@ class BridgeLLMHybridAgent:
             sd_evaluator=sd_evaluator,
             sd_blend=sd_blend,
             sd_lead_weight=sd_lead_weight,
+            use_suitc=use_suitc,
+            use_quirk=use_quirk,
+            adaptive_worlds=adaptive_worlds,
             seed=seed,
             name=name,
         )
@@ -419,10 +509,15 @@ class BridgeLLMHybridAgent:
             calls=hist_list,
             dealer=dealer,
         )
+        use_jepa_bid = self.jepa_beta > 0.0 and info.get("jepa_pred") is not None
         pool_n = (
-            min(24, max(self.bid_worlds, self.bid_worlds * 2))
-            if self.bayes_bid_beta > 0.0 and hist_list
-            else self.bid_worlds
+            min(48, max(self.bid_worlds, self.bid_worlds * 4))
+            if use_jepa_bid
+            else (
+                min(24, max(self.bid_worlds, self.bid_worlds * 2))
+                if self.bayes_bid_beta > 0.0 and hist_list
+                else self.bid_worlds
+            )
         )
         sampled_worlds = sample_worlds(
             ctx,
@@ -432,6 +527,15 @@ class BridgeLLMHybridAgent:
             belief_probs=info.get("belief_probs"),
             belief_beta=self.belief_beta,
         )
+        if use_jepa_bid and sampled_worlds:
+            sampled_worlds = jepa_reweight_worlds(
+                self.neural,
+                ctx,
+                sampled_worlds,
+                num_worlds=self.bid_worlds if self.bayes_bid_beta <= 0.0 else min(24, max(self.bid_worlds, self.bid_worlds * 2)),
+                jepa_pred=info.get("jepa_pred"),
+                jepa_beta=self.jepa_beta,
+            )
         if self.bayes_bid_beta > 0.0 and hist_list and sampled_worlds:
             sampled_worlds = bayes_bid_reweight_worlds(
                 self.neural,
@@ -724,15 +828,28 @@ class BridgeLLMHybridAgent:
             trick=trick,
         )
         eff_oversample = max(60, self.oversample_mult * 10) if self.oversample_mult > 1 else 60
+        eff_worlds = effective_play_worlds(
+            ctx, self.num_worlds, adaptive_worlds=self.adaptive_worlds
+        )
+        is_declarer_side = to_play in (declarer, dummy_seat)
+        use_jepa_play = (
+            self.jepa_beta > 0.0
+            and is_declarer_side
+            and info.get("jepa_pred") is not None
+        )
         use_bayes_play = (
             self.bayes_bid_beta > 0.0
             and bool(ctx.calls)
             and (self.bayes_max_ply < 0 or len(played_list) <= self.bayes_max_ply)
         )
         pool_n = (
-            min(16, max(self.num_worlds, self.num_worlds * 2))
-            if use_bayes_play
-            else self.num_worlds
+            min(64, max(eff_worlds, eff_worlds * 4))
+            if use_jepa_play
+            else (
+                min(24, max(eff_worlds, eff_worlds * 2))
+                if use_bayes_play
+                else eff_worlds
+            )
         )
         weighted_worlds = sample_worlds(
             ctx,
@@ -742,16 +859,32 @@ class BridgeLLMHybridAgent:
             belief_probs=info["belief_probs"],
             belief_beta=self.belief_beta,
         )
+        if use_jepa_play and weighted_worlds:
+            weighted_worlds = jepa_reweight_worlds(
+                self.neural,
+                ctx,
+                weighted_worlds,
+                num_worlds=eff_worlds if not use_bayes_play else min(24, max(eff_worlds, eff_worlds * 2)),
+                jepa_pred=info.get("jepa_pred"),
+                jepa_beta=self.jepa_beta,
+                viewer=viewer,
+            )
         if use_bayes_play and weighted_worlds:
             weighted_worlds = bayes_bid_reweight_worlds(
                 self.neural,
                 ctx,
                 weighted_worlds,
-                num_worlds=self.num_worlds,
+                num_worlds=eff_worlds,
                 bayes_bid_beta=self.bayes_bid_beta,
             )
 
-        res = evaluate_worlds(ctx, legal, weighted_worlds)
+        res = evaluate_worlds(
+            ctx,
+            legal,
+            weighted_worlds,
+            use_suitc=self.use_suitc,
+            use_quirk=self.use_quirk,
+        )
         if res is None or not res.per_card:
             return neural_card, {**info, "source": "bridge_llm_fast"}
 

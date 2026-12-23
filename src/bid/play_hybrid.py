@@ -29,7 +29,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from bid.belief_state import AuctionBeliefState
 from bid.dds import DDSolver
-from bid.models import Call, CallType, Card, Rank, Seat, Strain, Suit
+from bid.models import Call, CallType, Card, Hand, Rank, Seat, Strain, Suit
+from bid.sampling import Deal
 from bid.scoring import Vulnerability, calculate_contract_score
 from bid.sds import PlayPosition, PlaySearcher, SearchConfig, trick_winner
 from bid.suitc import SuitCSolver
@@ -43,6 +44,7 @@ __all__ = [
     "choose_card",
     "choose_lead",
     "completed_tricks",
+    "effective_play_worlds",
     "hand_metrics",
     "infer_shown_voids",
     "play_log_likelihood",
@@ -192,6 +194,8 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
     metrics = {seat: hand_metrics(world[seat]) for seat in Seat}
     bids_by_seat: Dict[Seat, List[Call]] = {seat: [] for seat in Seat}
     partner_suit_by_side: List[Optional[int]] = [None, None]
+    side_transfer_suit: List[Optional[int]] = [None, None]
+    side_two_suiter_suits: List[Optional[Tuple[int, int]]] = [None, None]
 
     for index, call in enumerate(calls):
         seat = Seat((dealer.value + index) % 4)
@@ -301,6 +305,7 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                 )
                 if is_michaels:
                     if denom <= 1:
+                        side_two_suiter_suits[side] = (2, 3)
                         if shape[2] < 5:
                             log_l -= (5 - shape[2]) * 1.6
                         if shape[3] < 5:
@@ -308,6 +313,7 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                         if shape[denom] >= 3:
                             log_l -= (shape[denom] - 2) * 1.2
                     elif denom == 2:
+                        side_two_suiter_suits[side] = (3, -1)
                         if shape[3] < 5:
                             log_l -= (5 - shape[3]) * 1.6
                         best_minor = max(shape[0], shape[1])
@@ -316,6 +322,7 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                         if shape[2] >= 3:
                             log_l -= (shape[2] - 2) * 1.2
                     else:
+                        side_two_suiter_suits[side] = (2, -1)
                         if shape[2] < 5:
                             log_l -= (5 - shape[2]) * 1.6
                         best_minor = max(shape[0], shape[1])
@@ -330,12 +337,15 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                         u1, u2 = 0, 2
                     else:
                         u1, u2 = 1, 2
+                    side_two_suiter_suits[side] = (u1, u2)
                     if shape[u1] < 5:
                         log_l -= (5 - shape[u1]) * 1.5
                     if shape[u2] < 5:
                         log_l -= (5 - shape[u2]) * 1.5
                 elif denom == 4 and level == 1:
-                    log_l -= (hcp - 16.5) ** 2 / 4.0
+                    is_balancing_1nt = passes == 2
+                    center_hcp = 12.5 if is_balancing_1nt else 16.5
+                    log_l -= (hcp - center_hcp) ** 2 / (4.5 if is_balancing_1nt else 4.0)
                     if not semi_balanced:
                         log_l -= 1.6
                     if highest is not None and highest[2] < 4:
@@ -426,9 +436,20 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                     partner_opened_nt and denom == 0
                     and level == (highest[1] + 1 if highest else 0)
                 )
+                is_texas_transfer = bool(
+                    partner_opened_nt and level == 4 and denom in (1, 2)
+                )
                 is_transfer = bool(
-                    partner_opened_nt and highest is not None
-                    and highest[1] == 1 and level == 2 and denom in (1, 2)
+                    (
+                        partner_opened_nt
+                        and highest is not None
+                        and (
+                            (highest[1] == 1 and level == 2)
+                            or (highest[1] == 2 and level == 3)
+                        )
+                        and denom in (1, 2)
+                    )
+                    or is_texas_transfer
                 )
                 is_stayman_reply = bool(
                     len(prev_bids) == 1
@@ -442,11 +463,52 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                     and level == 2
                     and 1 <= denom <= 3
                 )
+                is_texas_completion = bool(
+                    len(prev_bids) == 1
+                    and prev_bids[0].strain is not None
+                    and int(prev_bids[0].strain) == 4
+                    and int(prev_bids[0].level) in (1, 2)
+                    and side_transfer_suit[side] is not None
+                    and denom == side_transfer_suit[side]
+                    and level == 4
+                    and highest is not None
+                    and _side(highest[0]) == side
+                    and highest[1] == 4
+                    and highest[2] == denom - 1
+                )
+                is_transfer_super_accept = bool(
+                    len(prev_bids) == 1
+                    and prev_bids[0].strain is not None
+                    and int(prev_bids[0].strain) == 4
+                    and int(prev_bids[0].level) == 1
+                    and side_transfer_suit[side] is not None
+                    and denom == side_transfer_suit[side]
+                    and level == 3
+                )
+                is_transfer_completion = bool(
+                    (
+                        len(prev_bids) == 1
+                        and prev_bids[0].strain is not None
+                        and int(prev_bids[0].strain) == 4
+                        and int(prev_bids[0].level) in (1, 2)
+                        and side_transfer_suit[side] is not None
+                        and denom == side_transfer_suit[side]
+                        and level == int(prev_bids[0].level) + 1
+                    )
+                    or is_texas_completion
+                )
                 is_artificial_ask = bool(
                     (level == 4 and denom == 0 and highest is not None
                      and _side(highest[0]) == side and highest[2] == 4)
                     or (level == 4 and denom == 4 and highest is not None
                         and _side(highest[0]) == side)
+                )
+                two_suiter = side_two_suiter_suits[side]
+                is_two_suiter_advance = bool(
+                    not prev_bids
+                    and two_suiter is not None
+                    and denom < 4
+                    and (denom in two_suiter or (two_suiter[1] == -1 and denom <= 1))
                 )
                 if is_stayman:
                     need = 8 if highest is not None and highest[1] == 1 else 4
@@ -464,11 +526,51 @@ def auction_log_likelihood(world: Dict[Seat, List[Card]],
                         log_l -= 2.5
                 elif is_transfer:
                     target_suit = denom + 1
-                    if shape[target_suit] < 5:
-                        log_l -= (5 - shape[target_suit]) * 1.6
+                    min_xfer_len = 6 if is_texas_transfer else 5
+                    if shape[target_suit] < min_xfer_len:
+                        log_l -= (min_xfer_len - shape[target_suit]) * 1.6
+                    if is_texas_transfer and hcp < 7:
+                        log_l -= (7 - hcp) * 0.35
+                    side_transfer_suit[side] = target_suit
+                    if partner_suit_by_side[side] is None:
+                        partner_suit_by_side[side] = target_suit
+                elif is_transfer_super_accept:
+                    if shape[denom] < 4:
+                        log_l -= (4 - shape[denom]) * 2.2
+                    else:
+                        log_l += 0.35
+                    side_transfer_suit[side] = None
+                elif is_transfer_completion:
+                    if not is_texas_completion and shape[denom] >= 4:
+                        log_l -= 0.7
+                    side_transfer_suit[side] = None
                 elif is_artificial_ask:
                     if hcp < 14:
                         log_l -= (14 - hcp) * 0.55
+                elif is_two_suiter_advance and two_suiter is not None:
+                    s0, s1 = two_suiter
+                    min_pref_level = (
+                        highest[1]
+                        if (highest is not None and denom > highest[2])
+                        else ((highest[1] if highest is not None else 2) + 1)
+                    )
+                    if level == min_pref_level:
+                        if hcp > 10:
+                            log_l -= (hcp - 10) * 0.45
+                        if shape[denom] < 2:
+                            log_l -= (2 - shape[denom]) * 1.1
+                        if s0 >= 0 and s1 >= 0 and denom in (s0, s1):
+                            other_suit = s1 if denom == s0 else s0
+                            if shape[denom] < shape[other_suit]:
+                                log_l -= (shape[other_suit] - shape[denom]) * 1.4
+                            if denom == s1 and shape[s1] == shape[s0]:
+                                log_l -= 0.8
+                    else:
+                        if shape[denom] < 3:
+                            log_l -= (3 - shape[denom]) * 1.5
+                        min_jump_hcp = 10 if level >= 4 else 8
+                        if hcp < min_jump_hcp:
+                            log_l -= (min_jump_hcp - hcp) * 0.45
                 elif is_partner_raise:
                     min_support = 3 if not prev_bids else 2
                     if shape[denom] < min_support:
@@ -1586,11 +1688,85 @@ def _nt_opening_lead_bonus(
     return bonus
 
 
+def _apply_sd_opening_lead_bonus(
+    ctx: PlayContext,
+    evaluated: Dict[Card, Dict[str, float]],
+    worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
+    sd_evaluator: Any,
+    sd_lead_weight: float,
+) -> None:
+    """Blend BEN Single-Dummy opening-lead EV into ``composite_utility`` at ply 0."""
+    if (
+        len(ctx.played) != 0
+        or ctx.trick
+        or sd_evaluator is None
+        or sd_lead_weight <= 0.0
+        or not evaluated
+        or not worlds
+    ):
+        return
+    cand_cards = list(evaluated.keys())
+    w_deals = [
+        Deal(
+            hands={s: Hand(cards) for s, cards in world_map.items()},
+            dealer=ctx.dealer,
+            vuln=ctx.vuln,
+        )
+        for world_map, _ in worlds
+    ]
+    w_weights = [max(1e-6, float(w_raw)) for _, w_raw in worlds]
+    is_vul = Vulnerability.is_vulnerable(ctx.vuln, ctx.declarer)
+    actor_is_declarer = _same_side(ctx.to_play, ctx.declarer)
+    score_lut = [
+        calculate_contract_score(
+            level=ctx.level,
+            strain=ctx.strain,
+            doubled=ctx.doubled,
+            is_vulnerable=is_vul,
+            tricks_taken=k,
+        )
+        for k in range(14)
+    ]
+    batch_deals: List[Deal] = []
+    batch_strains: List[Strain] = []
+    batch_decls: List[Seat] = []
+    batch_leads: List[Card] = []
+    for deal in w_deals:
+        for c in cand_cards:
+            batch_deals.append(deal)
+            batch_strains.append(ctx.strain)
+            batch_decls.append(ctx.declarer)
+            batch_leads.append(c)
+    probs_batch = sd_evaluator.predict_tricks_for_leads(
+        batch_deals, batch_strains, batch_decls, batch_leads
+    ).detach().cpu().tolist()
+    n_c = len(cand_cards)
+    ev_by_card: Dict[Card, float] = {}
+    for c_i, c in enumerate(cand_cards):
+        w_sum = 0.0
+        s_sum = 0.0
+        for w_i, w_wt in enumerate(w_weights):
+            row = probs_batch[w_i * n_c + c_i]
+            decl_sc = sum(float(row[k]) * score_lut[k] for k in range(14))
+            actor_sc = decl_sc if actor_is_declarer else -decl_sc
+            w_sum += w_wt
+            s_sum += w_wt * actor_sc
+        ev_by_card[c] = s_sum / max(1e-8, w_sum)
+    best_sd = max(ev_by_card.values())
+    for c, sc in ev_by_card.items():
+        evaluated[c]["composite_utility"] += float(sd_lead_weight) * math.exp(
+            -max(0.0, best_sd - sc) / 200.0
+        )
+        evaluated[c]["sd_lead_ev"] = sc
+
+
 def evaluate(ctx: PlayContext,
              candidates: Sequence[Card],
              worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
              use_suitc: bool = False,
-             use_quirk: bool = False) -> Optional[PlaySearchResult]:
+             use_quirk: bool = False,
+             sd_evaluator: Optional[Any] = None,
+             sd_lead_weight: float = 0.0) -> Optional[PlaySearchResult]:
     """Weighted candidate evaluation using one DDS solve per world."""
     if not candidates:
         return None
@@ -1694,9 +1870,66 @@ def evaluate(ctx: PlayContext,
         for card_c, values in evaluated.items():
             values["composite_utility"] += _nt_opening_lead_bonus(ctx, card_c, leader_hand)
 
+    if sd_evaluator is not None and sd_lead_weight > 0.0:
+        _apply_sd_opening_lead_bonus(ctx, evaluated, worlds, sd_evaluator, sd_lead_weight)
+
+    played_set = {c for _, c in ctx.played}
+
+    # Section 4D-2: Mid-Game Defensive Surrounding / Interior-Honor Lead Tiebreaker
+    # When a defender leads mid-game through a weak dummy (dummy on leader's left with
+    # no remaining honor >= T in that suit) from a broken tenace (e.g. QTx, KTx, KJx, AJx),
+    # prefer the interior honor (J/T) over a low spot (<= 9) within tight DDS tolerance.
+    dummy_seat = ctx.declarer.partner
+    if (
+        not actor_is_declarer
+        and len(ctx.played) > 0
+        and not ctx.trick
+        and ((ctx.to_play.value + 1) % 4) == dummy_seat.value
+        and dummy_seat in ctx.known_hands
+        and ctx.to_play in ctx.known_hands
+        and len(evaluated) >= 2
+    ):
+        dummy_rem = [c for c in ctx.known_hands[dummy_seat] if c not in played_set]
+        leader_rem = [c for c in ctx.known_hands[ctx.to_play] if c not in played_set]
+        for s in Suit:
+            suit_items = [(c, v) for c, v in evaluated.items() if c.suit == s]
+            if len(suit_items) < 2:
+                continue
+            dummy_ranks = [int(c.rank.value) for c in dummy_rem if c.suit == s]
+            if not dummy_ranks or max(dummy_ranks) >= 10:
+                continue
+            my_ranks = {int(c.rank.value) for c in leader_rem if c.suit == s}
+            has_q = 12 in my_ranks
+            has_k = 13 in my_ranks
+            has_a = 14 in my_ranks
+            if 11 in my_ranks and (has_k or has_a) and not has_q:
+                interior_target: Optional[int] = 11
+            elif 10 in my_ranks and (has_q or has_k) and (11 not in my_ranks):
+                interior_target = 10
+            else:
+                interior_target = None
+            if interior_target is None:
+                continue
+            honor_pair = next(((c, v) for c, v in suit_items if int(c.rank.value) == interior_target), None)
+            low_pairs = [(c, v) for c, v in suit_items if int(c.rank.value) <= 9]
+            if honor_pair is None or not low_pairs:
+                continue
+            honor_card, honor_vals = honor_pair
+            _, best_low_vals = max(low_pairs, key=lambda kv: kv[1]["expected_score"])
+            score_close = (best_low_vals["expected_score"] - honor_vals["expected_score"]) <= 35.0
+            honor_def_trks = 13.0 - honor_vals["expected_declarer_tricks"]
+            low_def_trks = 13.0 - best_low_vals["expected_declarer_tricks"]
+            tricks_close = (low_def_trks - honor_def_trks) <= 0.08
+            honor_goal = 1.0 - honor_vals["make_probability"]
+            low_goal = 1.0 - best_low_vals["make_probability"]
+            goal_close = (low_goal - honor_goal) <= 0.05
+            if score_close and tricks_close and goal_close:
+                honor_vals["composite_utility"] += 0.032
+                for _, lv in low_pairs:
+                    lv["composite_utility"] -= 0.025
+
     led_suit = ctx.trick[0][1].suit if ctx.trick else None
     trump_suit = Suit(ctx.strain.value) if ctx.strain != Strain.NT else None
-    played_set = {c for _, c in ctx.played}
     is_doomed_lead = actor_is_declarer and not ctx.trick and best_goal <= 0.0
     suit_rem_counts: Dict[Suit, int] = {}
     if is_doomed_lead:
@@ -1791,16 +2024,14 @@ def evaluate(ctx: PlayContext,
     )
 
 
-def choose_card(ctx: PlayContext, num_worlds: int = 12,
-                seed: int = 2024, use_suitc: bool = False,
-                use_quirk: bool = False,
-                adaptive_worlds: bool = False) -> Optional[PlaySearchResult]:
-    """Pick the legal card with the best likelihood-weighted duplicate score."""
-    candidates = legal_cards_to_play(ctx)
-    if not candidates:
-        return None
-    eff_worlds = num_worlds
-    if num_worlds >= 4:
+def effective_play_worlds(
+    ctx: PlayContext,
+    num_worlds: int,
+    adaptive_worlds: bool = False,
+) -> int:
+    """Compute phase-aware PIMC sample count (opening lead / trick-1 / early declarer boosts)."""
+    eff_worlds = int(num_worlds)
+    if eff_worlds >= 4:
         if len(ctx.played) == 0 and not ctx.trick:
             # Opening lead has maximum hidden information (39 unseen cards);
             # boost PIMC sample count at 1 ply/board to curb Monte Carlo variance.
@@ -1813,12 +2044,12 @@ def choose_card(ctx: PlayContext, num_worlds: int = 12,
             # Trick 1 declarer/dummy hold-up vs win decision (26 unseen cards, 1 ply/board).
             eff_worlds = max(eff_worlds, 32)
         elif (
-            len(ctx.played) < 20
+            len(ctx.played) < 32
             and _same_side(ctx.to_play, ctx.declarer)
             and (ctx.level >= 4 or (ctx.level >= 3 and ctx.strain == Strain.NT) or ctx.doubled > 0)
         ):
-            # Early declarer/dummy plays (both leads & tenace/finesse follows) in game/slam/doubled
-            # contracts drive make-or-break swings.
+            # Early & mid-game declarer/dummy plays (tricks 2-8, before exact endgame
+            # enumeration kicks in at <= 512 layouts) drive make-or-break game/slam swings.
             eff_worlds = max(eff_worlds, 16)
     if (
         adaptive_worlds
@@ -1827,14 +2058,115 @@ def choose_card(ctx: PlayContext, num_worlds: int = 12,
         and (ctx.level >= 6 or (ctx.level >= 3 and ctx.strain == Strain.NT))
     ):
         eff_worlds = max(eff_worlds, 24)
-    worlds = sample_worlds(ctx, num_worlds=eff_worlds, seed=seed)
-    return evaluate(ctx, candidates, worlds, use_suitc=use_suitc, use_quirk=use_quirk)
+    return eff_worlds
+
+
+def choose_card(ctx: PlayContext, num_worlds: int = 12,
+                seed: int = 2024, use_suitc: bool = False,
+                use_quirk: bool = False,
+                adaptive_worlds: bool = False,
+                sd_evaluator: Optional[Any] = None,
+                sd_lead_weight: float = 0.0,
+                ben_split_engine: Optional[Any] = None,
+                ben_bayes_beta: float = 0.0,
+                ben_play_prior: float = 0.0,
+                ben_sd_blend: float = 0.0) -> Optional[PlaySearchResult]:
+    """Pick the legal card with the best likelihood-weighted duplicate score."""
+    candidates = legal_cards_to_play(ctx)
+    if not candidates:
+        return None
+    eff_worlds = effective_play_worlds(ctx, num_worlds, adaptive_worlds=adaptive_worlds)
+    use_ben_bayes = (
+        ben_split_engine is not None
+        and ben_bayes_beta > 0.0
+        and bool(ctx.calls)
+    )
+    pool_n = min(64, max(eff_worlds, eff_worlds * 4)) if use_ben_bayes else eff_worlds
+    worlds = sample_worlds(ctx, num_worlds=pool_n, seed=seed)
+    if use_ben_bayes and worlds:
+        worlds = ben_split_engine.score_worlds_bayes_bid(
+            ctx, worlds, num_worlds=eff_worlds, bayes_bid_beta=ben_bayes_beta
+        )
+    res = evaluate(
+        ctx,
+        candidates,
+        worlds,
+        use_suitc=use_suitc,
+        use_quirk=use_quirk,
+        sd_evaluator=sd_evaluator,
+        sd_lead_weight=sd_lead_weight,
+    )
+    if (
+        res is not None
+        and ben_split_engine is not None
+        and ben_sd_blend > 0.0
+        and len(ctx.played) < 36
+        and len(res.per_card) > 1
+    ):
+        ranked = sorted(
+            res.per_card.items(),
+            key=lambda kv: kv[1]["composite_utility"],
+            reverse=True,
+        )
+        top_cands = [c for c, _ in ranked[:5]]
+        sd_evals = ben_split_engine.evaluate_moves_sd_2ply(ctx, top_cands, worlds)
+        if sd_evals:
+            from bid.scoring import score_to_imp
+            # Blend normalized SD 2-ply expected score (in IMP-like units) with DD composite_utility
+            ref_score = sum(v["sd_expected_score"] for v in sd_evals.values()) / len(sd_evals)
+            is_decl = _same_side(ctx.to_play, ctx.declarer)
+            best_c = res.card
+            best_u = -1e9
+            for c in top_cands:
+                dd_u = float(res.per_card[c]["composite_utility"])
+                sd_v = sd_evals[c]
+                sd_imp = float(score_to_imp(int(round(sd_v["sd_expected_score"] - ref_score))))
+                mp = sd_v["sd_make_probability"] if is_decl else (1.0 - sd_v["sd_make_probability"])
+                sd_u = 0.65 * sd_imp + 0.35 * mp
+                comb_u = (1.0 - float(ben_sd_blend)) * dd_u + float(ben_sd_blend) * sd_u
+                if comb_u > best_u:
+                    best_u = comb_u
+                    best_c = c
+            if best_c != res.card:
+                st = res.per_card[best_c]
+                res = PlaySearchResult(
+                    card=best_c,
+                    expected_score=st["expected_score"],
+                    make_probability=st["make_probability"],
+                    expected_declarer_tricks=st["expected_declarer_tricks"],
+                    per_card=res.per_card,
+                    num_worlds=res.num_worlds,
+                )
+    if (
+        res is not None
+        and ben_split_engine is not None
+        and ben_play_prior > 0.0
+        and len(res.per_card) > 1
+    ):
+        probs = ben_split_engine.predict_play_probs(ctx, list(res.per_card.keys()))
+        best_c = max(
+            res.per_card.items(),
+            key=lambda kv: kv[1]["composite_utility"] + float(ben_play_prior) * float(probs.get(kv[0], 0.0)),
+        )[0]
+        if best_c != res.card:
+            st = res.per_card[best_c]
+            res = PlaySearchResult(
+                card=best_c,
+                expected_score=st["expected_score"],
+                make_probability=st["make_probability"],
+                expected_declarer_tricks=st["expected_declarer_tricks"],
+                per_card=res.per_card,
+                num_worlds=res.num_worlds,
+            )
+    return res
 
 
 def choose_lead(ctx: PlayContext, num_worlds: int = 12,
                 seed: int = 2024, use_suitc: bool = False,
                 use_quirk: bool = False,
-                adaptive_worlds: bool = False) -> Optional[PlaySearchResult]:
+                adaptive_worlds: bool = False,
+                sd_evaluator: Optional[Any] = None,
+                sd_lead_weight: float = 0.0) -> Optional[PlaySearchResult]:
     """Opening lead (``ctx.trick`` must be empty)."""
     if ctx.trick:
         raise ValueError("choose_lead requires an empty trick")
@@ -1845,4 +2177,6 @@ def choose_lead(ctx: PlayContext, num_worlds: int = 12,
         use_suitc=use_suitc,
         use_quirk=use_quirk,
         adaptive_worlds=adaptive_worlds,
+        sd_evaluator=sd_evaluator,
+        sd_lead_weight=sd_lead_weight,
     )

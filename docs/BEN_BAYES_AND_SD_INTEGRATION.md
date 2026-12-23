@@ -134,8 +134,23 @@ Setup: `belief-tdsl + fb:llm-hybrid`, `--play-agent llm-hybrid --hybrid-worlds 6
 
 | Run | Config | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` | Elapsed |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Prior (`--play-agent hybrid`)** | No SD EV / no SD lead (`bridge_llm_brill_50k_bal.pt`) | `-1.00` (`-16`) | **`+0.75`** | — | — | — |
-| **Exp 3 (Winner Config)** | `llm-hybrid`, `bid_worlds=8`, `bid_top_k=3`, `ben_sd_lead.pt`, `sd_blend=1.0`, `sd_lead_weight=0.5`, `bayes_bid_beta=0.0` (`n=77`) | **`-0.25`** (**`-4`**, `4/8/4`) | `-0.69` | `-0.22` | `-0.43` | `1591.14s` |
+| **Prior (`--play-agent hybrid`)** | Pre-sync TDSL, `HybridPlayPlayer` (`18/32/16` boosts + `SuitC`), no SD | `-1.00` (`-16`) | **`+0.75`** | — | — | — |
+| **Exp 3 (`llm-hybrid`, `bid_worlds=8`)** | Pre-sync TDSL, `llm-hybrid`, `bid_worlds=8`, `ben_sd_lead.pt`, `sd_lead_weight=0.5` (`n=77`) | **`-0.25`** (**`-4`**, `4/8/4`) | `-0.69` | **`-0.22`** | `-0.43` | `1591.14s` |
+| **Post-sync (`llm-hybrid`, `bid_worlds=0`)** | Synced TDSL (`n=68`), `llm-hybrid`, `bid_worlds=0`, `ben_sd_lead.pt`, `sd_lead_weight=0.5` | `-2.19` (`-35`, `1/11/4`) | **`+0.75`** | `-0.60` | `-0.64` | `1186.22s` |
+| **Post-sync (`hybrid+suitc+sd0.5`, `ply<20`)** | Synced TDSL (`n=68`), `HybridPlayPlayer` (`18/32/16` + `SuitC` + `sd0.5`) | `-1.25` (`-20`, `3/8/5`) | **`+0.75`** | `-1.00` | **`-0.36`** | `1010.24s` |
+| **Post-sync (`hybrid+suitc+sd0.5`, `ply<32`)** | Synced TDSL (`n=68`), `HybridPlayPlayer` (`18/32/16` through trick 8 + `SuitC` + `sd0.5`) | **`-0.06`** (**`-1`**, `4/7/5`) | **`+0.75`** | `-0.60` | **`-0.36`** | **`237.48s`** |
+
+#### `32`-Board Validation vs Live Remote Brill (`--seed 90210`)
+
+| Run | Config | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` | Elapsed |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Prior `32bd` Baseline** | `bridge_llm_brill_2500.pt`, pre-sync TDSL (`n=144`), `hybrid` (no SD) | `-2.81` (`-90`, `5/22/5`) | `-0.78` (`-25`) | **`-0.43`** | `-0.44` | `2277.52s` |
+| **New `32bd` Production** | `bridge_llm_brill_50k_bal.pt`, synced TDSL (`n=141`), `hybrid+suitc+sd0.5` (`ply<32`) | **`-1.03`** (**`-33`**, **`8/16/8`**) | **`+0.09`** (**`+3`**) | `-0.46` | **`-0.37`** | **`1380.63s`** |
+
+**Key diagnostic from the post-sync Remote Brill runs:**
+- **Bidding turned positive over 32 boards**: `dd_bid_imp` improved **`+0.87` IMP/bd (`-25 -> +3`, `+28` Bid IMPs)** over the prior `32bd` baseline; total match IMPs improved **`+1.78` IMP/bd (`-90 -> -33`, `+57` IMPs)** while running **1.65× faster** (`2277.52s -> 1380.63s`).
+- **Quarter-by-quarter breakdown (`32bd`)**: `bd 1–8`: **`+21`**, `bd 9–16`: `-22`, `bd 17–24`: `-23` (up `+23` IMPs from Loop 3's `-46`!), `bd 25–32`: `-9`.
+- **Top 4 remaining double-digit swings (`-44` IMPs total)**: `bd 21` (`-12` play, `3NT` `8/9`), `bd 11` (`-11`, East 16 HCP passed `3H` over `2S`), `bd 28` (`-11`, West passed `1NT` instead of jumping to `4S`), and `bd 17` (`-10`, South passed reopening `X` in `1HX` with 4 spades instead of bidding `1S`).
 
 ### 6.3 Selected Best Approach & Takeaways
 

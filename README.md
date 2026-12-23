@@ -1,6 +1,12 @@
 # Bid: Autonomous Self-Improving Contract Bridge Bidding Engine
 
-**Bid** is a contract bridge AI and research platform designed to **continuously discover, refine, and invent bidding conventions**. 
+**Bid** is a contract bridge AI and research platform combining explainable **Tree-DSL (`.tdsl`) bidding systems**, a **`14.4M`-parameter `BridgeLLM` Transformer** (bidding + card play + `AKQJT` honor belief), **auction/play-conditioned PIMC + DDS + SuitC**, and **BEN's learned Single-Dummy opening-lead/contract evaluator** (`data/ben_sd_lead.pt`).
+
+> **Current Stack & Verified Benchmarks (Dec 2026)**
+> - **Bidding Trees**: `system/brill_jps_diff.tdsl` (`3,604` nodes / `7,561` rules), `system/blue_club.tdsl`, and `system/precision.tdsl` with cross-system `IMPORT` / `GOTO` support and Brill-compatible disclosures (`src/bid/bid_result.py`).
+> - **Neural Backbone (`BridgeLLM`)**: Trained on `50k` boards (`2.43M` examples) with HCP-graduated `AKQJT` belief weighting, soft multi-optimal DD targets, auto-alerts, and Brill Stage-3 distillation — published publicly on Kaggle ([Model v2](https://www.kaggle.com/models/ed2ked2k/bridge-llm/PyTorch/default/2), [Datasets v2](https://www.kaggle.com/datasets/ed2ked2k/bridge-llm-datasets)). See [docs/BRIDGE_LLM_TRAINING_AND_FINETUNING.md](docs/BRIDGE_LLM_TRAINING_AND_FINETUNING.md).
+> - **Single-Dummy Evaluator**: `SingleDummyContractEvaluator` (`src/bid/single_dummy_nn.py`, `data/ben_sd_lead.pt`) achieves **`+6.12` IMP/bd (`+196`, `30/0/2`)** on 32 unseen duplicate boards (`--seed 12345`) vs `TreeDSL+heuristic` with default `--sd-lead-weight 0.5`. See [docs/BEN_BAYES_AND_SD_INTEGRATION.md](docs/BEN_BAYES_AND_SD_INTEGRATION.md).
+> - **License**: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
 
 Rather than relying on static, brittle rule tables or black-box policies, `bid` implements a closed-loop **continuous improvement pipeline**: it starts from baseline bidding rules, actively hunts for ambiguous or unhandled states, uses high-budget model-conditioned Monte Carlo search (RBMBMC + PIDM) as a teacher, distills those insights into localized decision-net refinements (ID3), co-trains the partnership in parallel, and synthesizes new communication protocols using Value of Information (VOI) and adversarial signaling theory.
 

@@ -486,6 +486,50 @@ class TestBridgeLLMMilestone3(unittest.TestCase):
         self.assertIn("sd_lead_ev", lead_info)
         self.assertGreater(len(lead_info["sd_lead_ev"]), 0)
 
+    def test_jepa_reweight_worlds_prefers_matching_deal_embedding(self):
+        from bid.bridge_llm_hybrid import jepa_reweight_worlds
+        from bid.bridge_tokenizer import card_to_id52
+
+        cfg = BridgeLLMConfig.from_preset("tiny", max_seq_len=128, use_jepa=True, jepa_dim=64)
+        model = BridgeLLM(cfg).to("cpu")
+        neural = BridgeLLMAgent(model, device="cpu", temperature=0.0)
+        deal = build_deals(1, seed=212, include_stratified=False)[0]
+        w_true = {s: list(deal.hands[s].cards) for s in Seat}
+        w_swap = {
+            Seat.NORTH: list(deal.hands[Seat.NORTH].cards),
+            Seat.SOUTH: list(deal.hands[Seat.SOUTH].cards),
+            Seat.EAST: list(deal.hands[Seat.WEST].cards),
+            Seat.WEST: list(deal.hands[Seat.EAST].cards),
+        }
+        # Set jepa_pred equal to true deal's encoded embedding (viewed from SOUTH)
+        bt = torch.zeros((1, 52), dtype=torch.long)
+        for s, cards in w_true.items():
+            rel = (int(s.value) - int(Seat.SOUTH.value)) % 4
+            for c in cards:
+                bt[0, card_to_id52(c)] = rel
+        with torch.no_grad():
+            jepa_pred = model.encode_deal(bt)[0]
+
+        ctx = PlayContext(
+            known_hands={Seat.SOUTH: list(deal.hands[Seat.SOUTH].cards)},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+        )
+        out = jepa_reweight_worlds(
+            neural,
+            ctx,
+            [(w_swap, 1.0), (w_true, 1.0)],
+            num_worlds=2,
+            jepa_pred=jepa_pred,
+            jepa_beta=2.0,
+        )
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0][0][Seat.EAST], w_true[Seat.EAST])
+        self.assertAlmostEqual(out[0][1], 1.0, places=5)
+        self.assertLess(out[1][1], out[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

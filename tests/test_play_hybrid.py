@@ -844,6 +844,183 @@ class TestDdsBackedPlay(unittest.TestCase):
         m_sw.assert_called_once()
         self.assertGreaterEqual(m_sw.call_args.kwargs["num_worlds"], 24)
 
+    def test_auction_log_likelihood_texas_superaccept_balancing_and_michaels(self):
+        from bid.play_hybrid import auction_log_likelihood
+
+        # 1. Balancing 1NT (passes == 2) favors 12-HCP hand over 17-HCP hand
+        w_bal12 = {
+            Seat.NORTH: Hand.from_string("SAKQ2 H982 D943 C873").cards,
+            Seat.EAST: Hand.from_string("S987 HAK32 DKT4 C652").cards,
+            Seat.SOUTH: Hand.from_string("S654 H765 D872 C9543").cards,
+            Seat.WEST: Hand.from_string("SJT3 HQJT4 DAQJ6 CAKQ").cards,  # 17 HCP
+        }
+        w_bal_swap = {
+            **w_bal12,
+            Seat.EAST: w_bal12[Seat.WEST],  # 17 HCP in balancing seat
+            Seat.WEST: w_bal12[Seat.EAST],
+        }
+        # Auction: North 1S, East PASS, South PASS, West 1NT (balancing!)
+        bal_calls = [
+            Call(CallType.BID, 1, Strain.SPADES),
+            Call(CallType.PASS),
+            Call(CallType.PASS),
+            Call(CallType.BID, 1, Strain.NT),
+        ]
+        # Swap so West has 12 HCP vs 17 HCP
+        ll_12 = auction_log_likelihood(w_bal_swap, bal_calls, Seat.NORTH)
+        ll_17 = auction_log_likelihood(w_bal12, bal_calls, Seat.NORTH)
+        self.assertGreater(ll_12, ll_17)
+
+        # 2. Texas transfer 1NT - PASS - 4D -> 4H favors 6+ hearts in responder
+        w_tex6 = {
+            Seat.NORTH: Hand.from_string("SAKQ2 HKJ3 DJT4 CKT5").cards,
+            Seat.EAST: Hand.from_string("S987 H92 D9876 C9876").cards,
+            Seat.SOUTH: Hand.from_string("S54 HQT8765 DA53 C42").cards,  # 6H, 8 HCP
+            Seat.WEST: Hand.from_string("SJT63 HA4 DKQ2 CAQJ3").cards,
+        }
+        w_tex2 = {
+            **w_tex6,
+            Seat.SOUTH: Hand.from_string("S5432 H65 DA532 C842").cards,  # 2H
+            Seat.EAST: Hand.from_string("S987 HQT8792 D987 C96").cards,
+        }
+        tex_calls = [
+            Call(CallType.BID, 1, Strain.NT),
+            Call(CallType.PASS),
+            Call(CallType.BID, 4, Strain.DIAMONDS),
+            Call(CallType.PASS),
+            Call(CallType.BID, 4, Strain.HEARTS),
+        ]
+        self.assertGreater(
+            auction_log_likelihood(w_tex6, tex_calls, Seat.NORTH),
+            auction_log_likelihood(w_tex2, tex_calls, Seat.NORTH),
+        )
+
+        # 3. Jacoby super-accept (1NT - PASS - 2D - PASS - 3H) favors 4+ hearts in opener
+        w_sa4 = {
+            Seat.NORTH: Hand.from_string("SAKQ HAKJ3 DJT4 CT52").cards,  # 4H
+            Seat.EAST: Hand.from_string("S987 H92 D9876 C9876").cards,
+            Seat.SOUTH: Hand.from_string("S54 HQT876 DA53 C432").cards,
+            Seat.WEST: Hand.from_string("SJT632 H54 DKQ2 CAQJ").cards,
+        }
+        w_sa2 = {
+            **w_sa4,
+            Seat.NORTH: Hand.from_string("SAKQ2 HAK DJT43 CT52").cards,  # 2H
+            Seat.WEST: Hand.from_string("SJT63 HJ543 DKQ CAQJ").cards,
+        }
+        sa_calls = [
+            Call(CallType.BID, 1, Strain.NT),
+            Call(CallType.PASS),
+            Call(CallType.BID, 2, Strain.DIAMONDS),
+            Call(CallType.PASS),
+            Call(CallType.BID, 3, Strain.HEARTS),
+        ]
+        self.assertGreater(
+            auction_log_likelihood(w_sa4, sa_calls, Seat.NORTH),
+            auction_log_likelihood(w_sa2, sa_calls, Seat.NORTH),
+        )
+
+    def test_midgame_defensive_surrounding_lead_prefers_interior_honor(self):
+        # West (defender) leads mid-game through weak North (dummy on West's left)
+        # holding K J 4 in Spades vs dummy's 7 6 3; DDS ties SJ and S4.
+        w_hand = Hand.from_string("SKJ4 H852 D853 C8532").cards
+        n_hand = Hand.from_string("S763 HAK4 DAQ4 CKQ42").cards
+        e_hand = Hand.from_string("SQ92 HQT76 DJT7 CJ96").cards
+        s_hand = Hand.from_string("SAT85 HJ93 DK962 CAT").cards
+        world = {
+            Seat.WEST: list(w_hand),
+            Seat.NORTH: list(n_hand),
+            Seat.EAST: list(e_hand),
+            Seat.SOUTH: list(s_hand),
+        }
+        # Trick 1 completed (clubs), West won or leads trick 2
+        played_t1 = [
+            (Seat.WEST, card("C2")),
+            (Seat.NORTH, card("C4")),
+            (Seat.EAST, card("C6")),
+            (Seat.SOUTH, card("CT")),
+        ]
+        cands = [card("SJ"), card("S4")]
+        ctx = PlayContext(
+            known_hands={Seat.WEST: list(w_hand), Seat.NORTH: list(n_hand)},
+            to_play=Seat.WEST,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            played=played_t1,
+            trick=[],
+            past_declarer_tricks=1,
+        )
+        # Mock DDS so SJ and S4 tie exactly at 4 defender tricks (declarer 9 total)
+        mock_scores = [[(3 - int(c.suit.value), int(c.rank.value), 4) for c in cands]]
+        with mock.patch.object(DDSolver, "solve_board_cards", side_effect=mock_scores):
+            res = evaluate(ctx, cands, [(world, 1.0)])
+        self.assertIsNotNone(res)
+        self.assertEqual(res.card, card("SJ"))
+
+    def test_choose_card_supports_sd_opening_lead_bonus(self):
+        import os
+        from bid.single_dummy_nn import SingleDummyContractEvaluator
+
+        sd_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "data",
+            "ben_sd_lead.pt",
+        )
+        if not os.path.exists(sd_path):
+            self.skipTest("data/ben_sd_lead.pt not present")
+        sd_eval = SingleDummyContractEvaluator.from_checkpoint(sd_path, device="cpu")
+        ctx = PlayContext(
+            known_hands={Seat.WEST: list(self.hands[Seat.WEST])},
+            to_play=Seat.WEST,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            calls=[Call(CallType.BID, 3, Strain.NT)],
+            dealer=Seat.SOUTH,
+            played=[],
+            trick=[],
+        )
+        if DDSolver.solve_board_cards(self.hands, 4, Seat.WEST.value, []) is None:
+            self.skipTest("libdds SolveBoardPBN unavailable")
+        res = choose_card(
+            ctx,
+            num_worlds=4,
+            seed=11,
+            sd_evaluator=sd_eval,
+            sd_lead_weight=0.5,
+        )
+        self.assertIsNotNone(res)
+        self.assertIn(res.card, self.hands[Seat.WEST])
+        self.assertIn("sd_lead_ev", res.per_card[res.card])
+        self.assertEqual(res.num_worlds, 18)
+
+    def test_effective_play_worlds_boosts_midgame_declarer_through_trick_8(self):
+        from bid.play_hybrid import effective_play_worlds
+
+        # 24 played cards (start of trick 7, ply=24) in 4S game contract
+        played_24 = [(Seat(i % 4), self.hands[Seat(i % 4)][i // 4]) for i in range(24)]
+        ctx_decl = PlayContext(
+            known_hands={Seat.NORTH: list(self.hands[Seat.NORTH]), Seat.SOUTH: list(self.hands[Seat.SOUTH])},
+            to_play=Seat.NORTH,
+            level=4,
+            strain=Strain.SPADES,
+            declarer=Seat.NORTH,
+            played=played_24,
+            trick=[],
+        )
+        self.assertEqual(effective_play_worlds(ctx_decl, 6), 16)
+        # Defender at ply=24 keeps base num_worlds
+        ctx_def = PlayContext(
+            known_hands={Seat.WEST: list(self.hands[Seat.WEST]), Seat.SOUTH: list(self.hands[Seat.SOUTH])},
+            to_play=Seat.WEST,
+            level=4,
+            strain=Strain.SPADES,
+            declarer=Seat.NORTH,
+            played=played_24,
+            trick=[],
+        )
+        self.assertEqual(effective_play_worlds(ctx_def, 6), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

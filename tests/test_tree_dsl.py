@@ -98,13 +98,13 @@ class TestTreeDSLAndGPUJPS(unittest.TestCase):
         )
         self.assertEqual((str(cx3), ex3.source), ("PASS", "tree_rule"))
 
-        # 4. Contested 1NT-2D is now natively covered; deeper unmapped auction falls back cleanly to Brill flat DSL
+        # 4. Contested 1NT-2D is now natively covered; deeper unmapped auction defaults cleanly (no flat .dsl FALLBACK)
         c_2d, e_2d = self.tree.choose_call(h_resp, _calls("1NT", "2D"), Seat.SOUTH, Seat.NORTH)
         self.assertIsNotNone(c_2d)
         self.assertEqual(e_2d.source, "tree_rule")
         c_fb, e_fb = self.tree.choose_call(h_resp, _calls("1NT", "3H"), Seat.SOUTH, Seat.NORTH)
         self.assertIsNotNone(c_fb)
-        self.assertEqual(e_fb.source, "dsl_fallback")
+        self.assertEqual(e_fb.source, "tree_default_pass")
         self.assertEqual(e_fb.node_name, FALLBACK_NODE_NAME)
 
     def test_preempt_and_rkcb_use_full_suit_longest_features(self):
@@ -207,7 +207,7 @@ NODE root:
 
     def test_tree_jps_attribution_coupled_pairs_and_export(self):
         t_tree = TensorTreeDecisionNet(self.tree, device="cpu")
-        opp_net = t_tree.fallback_t_net
+        opp_net = t_tree.fallback_t_net or t_tree
         stats = tjps.analyze_tree_on_bundle(self.bundle32, t_tree, opp_net)
         self.assertEqual(int(stats["imps"].shape[0]), 32)
         self.assertGreater(len(stats["node_rows"]), 0)

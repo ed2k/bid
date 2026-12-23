@@ -25,8 +25,9 @@ NODE root:
   RULE PR_OPEN_2D_3SUIT: PRIORITY 90 IF hcp >= 11, hcp <= 15, diamond_len <= 1, spade_len >= 3, spade_len <= 4, heart_len >= 3, heart_len <= 4, club_len >= 4, club_len <= 5 -> 2D
   # 2C: 11-15 HCP, 6+ Clubs (no 5-card major)
   RULE PR_OPEN_2C: PRIORITY 88 IF hcp >= 11, hcp <= 15, club_len >= 6, spade_len <= 4, heart_len <= 4 -> 2C
-  # 1NT: 10-12 balanced (1st/2nd/3rd seat, no 11-12 5-card major)
-  RULE PR_OPEN_1NT: PRIORITY 86 IF auction_len <= 2, hcp >= 10, hcp <= 12, is_balanced == True, heart_len <= 4, spade_len <= 4 -> 1NT
+  # 1NT: 10-12 balanced NV / 11-12 balanced Vul (1st/2nd/3rd seat, no 11-12 5-card major)
+  RULE PR_OPEN_1NT_NV: PRIORITY 86 IF auction_len <= 2, is_vulnerable == False, hcp >= 10, hcp <= 12, is_balanced == True, heart_len <= 4, spade_len <= 4 -> 1NT
+  RULE PR_OPEN_1NT_VUL: PRIORITY 86 IF auction_len <= 2, is_vulnerable == True, hcp >= 11, hcp <= 12, is_balanced == True, heart_len <= 4, spade_len <= 4 -> 1NT
   # 1H/1S: 11-15 HCP, 5+ major
   RULE PR_OPEN_1S: PRIORITY 84 IF hcp >= 11, hcp <= 15, spade_len >= 5, s_is_best_major == True -> 1S
   RULE PR_OPEN_1H: PRIORITY 83 IF hcp >= 11, hcp <= 15, heart_len >= 5 -> 1H
@@ -61,12 +62,17 @@ NODE root:
   ON 2H: GOTO opp_2h
   ON 2S: GOTO opp_2s
   ON 2NT: GOTO opp_2nt
-  ON 3C: GOTO opp_preempt
-  ON 3D: GOTO opp_preempt
-  ON 3H: GOTO opp_preempt
-  ON 3S: GOTO opp_preempt
-  ON 4H: GOTO opp_preempt
-  ON 4S: GOTO opp_preempt
+  ON 3C: GOTO opp_3c
+  ON 3D: GOTO opp_3d
+  ON 3H: GOTO opp_3h
+  ON 3S: GOTO opp_3s
+  ON 3NT: GOTO opp_high_pre
+  ON 4C: GOTO opp_high_pre
+  ON 4D: GOTO opp_high_pre
+  ON 4H: GOTO opp_high_pre
+  ON 4S: GOTO opp_high_pre
+  ON 5C: GOTO opp_high_pre
+  ON 5D: GOTO opp_high_pre
 
 # =============================================================================
 # 1C STRONG CLUB SUBTREE (16+ HCP)
@@ -77,9 +83,11 @@ NODE opp_1c:
   RULE PR_DEF_1C_2C_MICH: PRIORITY 90 IF hcp >= 14, heart_len >= 5, spade_len >= 5 -> 2C
   RULE PR_DEF_1C_1NT: PRIORITY 88 IF hcp >= 16, hcp <= 18, is_balanced == True -> 1NT
   RULE PR_DEF_1C_X: PRIORITY 86 IF hcp >= 13, club_len <= 2 -> X
-  RULE PR_DEF_1C_1S: PRIORITY 82 IF hcp >= 11, hcp <= 15, spade_len >= 5, s_is_best_major == True -> 1S
-  RULE PR_DEF_1C_1H: PRIORITY 81 IF hcp >= 11, hcp <= 15, heart_len >= 5 -> 1H
-  RULE PR_DEF_1C_1D: PRIORITY 78 IF hcp >= 11, hcp <= 15, diamond_len >= 5, diamond_is_longest == True -> 1D
+  RULE PR_DEF_1C_2S_WK: PRIORITY 84 IF hcp >= 6, hcp <= 10, spade_len >= 6, spade_is_longest == True, is_balanced == False -> 2S
+  RULE PR_DEF_1C_2H_WK: PRIORITY 83 IF hcp >= 6, hcp <= 10, heart_len >= 6, heart_is_longest == True, is_balanced == False -> 2H
+  RULE PR_DEF_1C_1S: PRIORITY 82 IF hcp >= 8, hcp <= 15, spade_len >= 5, s_is_best_major == True -> 1S
+  RULE PR_DEF_1C_1H: PRIORITY 81 IF hcp >= 8, hcp <= 15, heart_len >= 5 -> 1H
+  RULE PR_DEF_1C_1D: PRIORITY 78 IF hcp >= 9, hcp <= 15, diamond_len >= 5, diamond_is_longest == True -> 1D
   RULE PR_DEF_1C_PASS: PRIORITY 1 IF TRUE -> PASS
 
   ON PASS: GOTO prec_1c_resp
@@ -88,6 +96,62 @@ NODE opp_1c:
   ON 1H: GOTO prec_1c_over_1h
   ON 1S: GOTO prec_1c_over_1s
   ON 1NT: GOTO prec_1c_over_1nt
+  ON 2C: GOTO prec_1c_over_2level
+  ON 2D: GOTO prec_1c_over_2level
+  ON 2H: GOTO prec_1c_over_2level
+  ON 2S: GOTO prec_1c_over_2level
+  ON 2NT:
+    # Competitive responses over 1C - (2NT unusual/two-suiter)
+    RULE PR_1C2NT_3S: PRIORITY 90 IF hcp >= 7, spade_len >= 5, s_is_best_major == True -> 3S
+    RULE PR_1C2NT_3H: PRIORITY 88 IF hcp >= 7, heart_len >= 5 -> 3H
+    RULE PR_1C2NT_X: PRIORITY 84 IF hcp >= 7 -> X
+    RULE PR_1C2NT_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1C2N3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1C2N3S_3NT: PRIORITY 82 IF is_balanced == True -> 3NT
+        RULE PR_1C2N3S_4S_FB: PRIORITY 78 IF TRUE -> 4S
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1C2N3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1C2N3H_3NT: PRIORITY 82 IF is_balanced == True -> 3NT
+        RULE PR_1C2N3H_4H_FB: PRIORITY 78 IF TRUE -> 4H
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1C2NX_3S: PRIORITY 88 IF spade_len >= 5, s_is_best_major == True -> 3S
+        RULE PR_1C2NX_3H: PRIORITY 87 IF heart_len >= 5 -> 3H
+        RULE PR_1C2NX_3NT: PRIORITY 84 IF is_balanced == True -> 3NT
+        RULE PR_1C2NX_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2NP_3D: PRIORITY 80 IF diamond_len >= 4, d_is_best_minor == True -> 3D
+      RULE PR_1C2NP_3H: PRIORITY 78 IF heart_len >= 4 -> 3H
+      RULE PR_1C2NP_3C: PRIORITY 76 IF club_len >= 4 -> 3C
+      RULE PR_1C2NP_3C_FB: PRIORITY 10 IF TRUE -> 3C
+      ON 3C:
+        RULE PR_1C2NP3C_4S: PRIORITY 90 IF hcp >= 18, spade_len >= 6, s_is_best_major == True -> 4S
+        RULE PR_1C2NP3C_4H: PRIORITY 89 IF hcp >= 18, heart_len >= 6 -> 4H
+        RULE PR_1C2NP3C_3S: PRIORITY 86 IF spade_len >= 5, s_is_best_major == True -> 3S
+        RULE PR_1C2NP3C_3H: PRIORITY 85 IF heart_len >= 5 -> 3H
+        RULE PR_1C2NP3C_3NT: PRIORITY 82 IF hcp >= 18, is_balanced == True -> 3NT
+        RULE PR_1C2NP3C_X: PRIORITY 80 IF hcp >= 17 -> X
+        RULE PR_1C2NP3C_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3D:
+        RULE PR_1C2NP3D_4S: PRIORITY 90 IF hcp >= 18, spade_len >= 6, s_is_best_major == True -> 4S
+        RULE PR_1C2NP3D_4H: PRIORITY 89 IF hcp >= 18, heart_len >= 6 -> 4H
+        RULE PR_1C2NP3D_3S: PRIORITY 86 IF spade_len >= 5, s_is_best_major == True -> 3S
+        RULE PR_1C2NP3D_3H: PRIORITY 85 IF heart_len >= 5 -> 3H
+        RULE PR_1C2NP3D_3NT: PRIORITY 82 IF hcp >= 18, is_balanced == True -> 3NT
+        RULE PR_1C2NP3D_X: PRIORITY 80 IF hcp >= 17 -> X
+        RULE PR_1C2NP3D_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3H:
+        RULE PR_1C2NP3H_4S: PRIORITY 90 IF hcp >= 18, spade_len >= 6 -> 4S
+        RULE PR_1C2NP3H_3S: PRIORITY 86 IF spade_len >= 5 -> 3S
+        RULE PR_1C2NP3H_3NT: PRIORITY 82 IF hcp >= 18, is_balanced == True, h_stopper >= 1 -> 3NT
+        RULE PR_1C2NP3H_X: PRIORITY 80 IF hcp >= 17 -> X
+        RULE PR_1C2NP3H_PASS: PRIORITY 20 IF TRUE -> PASS
 
 NODE prec_1c_over_x:
   # Interference over 1C - (X): Pass 0-4, 1D 5-7, XX 8+ GF
@@ -172,16 +236,16 @@ NODE prec_1c_over_1s:
     ON PASS: GOTO prec_1c_int_opener_2h
   ON 2D:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
-    ON PASS: GOTO prec_1c_int_opener_2m
+    ON PASS: GOTO prec_1c_int_opener_2d_vs_1s
   ON 2C:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
-    ON PASS: GOTO prec_1c_int_opener_2m
+    ON PASS: GOTO prec_1c_int_opener_2c_vs_1s
   ON 2NT:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
     ON PASS: GOTO prec_1c_int_opener_2nt
   ON X:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
-    ON PASS: GOTO prec_1c_int_opener_semi
+    ON PASS: GOTO prec_1c_int_opener_semi_1s
   ON PASS:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
     ON PASS: GOTO prec_1c_int_opener_neg
@@ -198,6 +262,95 @@ NODE prec_1c_over_1nt:
       RULE PR_1C1N_2D: PRIORITY 78 IF hcp >= 18, diamond_len >= 6 -> 2D
       RULE PR_1C1N_2C: PRIORITY 77 IF hcp >= 18, club_len >= 6 -> 2C
       RULE PR_1C1N_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_1c_over_2level:
+  # Competitive responses over 1C - (2C/2D/2H/2S): 2NT lets opener show 5M before 3NT
+  RULE PR_1C2L_3S: PRIORITY 90 IF hcp >= 8, spade_len >= 5, s_is_best_major == True -> 3S
+  RULE PR_1C2L_3H: PRIORITY 89 IF hcp >= 8, heart_len >= 5 -> 3H
+  RULE PR_1C2L_2NT: PRIORITY 86 IF hcp >= 10, is_balanced == True -> 2NT
+  RULE PR_1C2L_3D: PRIORITY 84 IF hcp >= 8, diamond_len >= 5, d_is_best_minor == True -> 3D
+  RULE PR_1C2L_3C: PRIORITY 83 IF hcp >= 8, club_len >= 5 -> 3C
+  RULE PR_1C2L_X: PRIORITY 80 IF hcp >= 6 -> X
+  RULE PR_1C2L_PASS: PRIORITY 10 IF TRUE -> PASS
+  ON 2NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2L2N_3S: PRIORITY 88 IF spade_len >= 5, s_is_best_major == True -> 3S
+      RULE PR_1C2L2N_3H: PRIORITY 87 IF heart_len >= 5 -> 3H
+      RULE PR_1C2L2N_3NT: PRIORITY 84 IF TRUE -> 3NT
+      ON 3S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C2L2N3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+          RULE PR_1C2L2N3S_3NT: PRIORITY 82 IF TRUE -> 3NT
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C2L2N3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+          RULE PR_1C2L2N3H_3NT: PRIORITY 82 IF TRUE -> 3NT
+  ON 3S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2L3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+      RULE PR_1C2L3S_3NT: PRIORITY 82 IF is_balanced == True -> 3NT
+      RULE PR_1C2L3S_4S_FB: PRIORITY 78 IF TRUE -> 4S
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2L3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+      RULE PR_1C2L3H_3NT: PRIORITY 82 IF is_balanced == True -> 3NT
+      RULE PR_1C2L3H_4H_FB: PRIORITY 78 IF TRUE -> 4H
+  ON 3D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2L3D_3S: PRIORITY 88 IF spade_len >= 5, s_is_best_major == True -> 3S
+      RULE PR_1C2L3D_3H: PRIORITY 87 IF heart_len >= 5 -> 3H
+      RULE PR_1C2L3D_3NT: PRIORITY 84 IF TRUE -> 3NT
+  ON 3C:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2L3C_3S: PRIORITY 88 IF spade_len >= 5, s_is_best_major == True -> 3S
+      RULE PR_1C2L3C_3H: PRIORITY 87 IF heart_len >= 5 -> 3H
+      RULE PR_1C2L3C_3NT: PRIORITY 84 IF TRUE -> 3NT
+  ON X:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2LX_3S: PRIORITY 88 IF spade_len >= 5, s_is_best_major == True -> 3S
+      RULE PR_1C2LX_3H: PRIORITY 87 IF heart_len >= 5 -> 3H
+      RULE PR_1C2LX_3NT: PRIORITY 85 IF is_balanced == True -> 3NT
+      RULE PR_1C2LX_3D: PRIORITY 82 IF diamond_len >= 5, d_is_best_minor == True -> 3D
+      RULE PR_1C2LX_3C: PRIORITY 81 IF club_len >= 5 -> 3C
+      RULE PR_1C2LX_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C2LX3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+          RULE PR_1C2LX3S_3NT: PRIORITY 82 IF hcp >= 8 -> 3NT
+          RULE PR_1C2LX3S_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C2LX3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+          RULE PR_1C2LX3H_3NT: PRIORITY 82 IF hcp >= 8 -> 3NT
+          RULE PR_1C2LX3H_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3D:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C2LX3D_3NT: PRIORITY 86 IF hcp >= 8 -> 3NT
+          RULE PR_1C2LX3D_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3C:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C2LX3C_3NT: PRIORITY 86 IF hcp >= 8 -> 3NT
+          RULE PR_1C2LX3C_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON PASS:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1C2LP_3S: PRIORITY 88 IF hcp >= 18, spade_len >= 5, s_is_best_major == True -> 3S
+      RULE PR_1C2LP_3H: PRIORITY 87 IF hcp >= 18, heart_len >= 5 -> 3H
+      RULE PR_1C2LP_3NT: PRIORITY 85 IF hcp >= 19, is_balanced == True -> 3NT
+      RULE PR_1C2LP_X: PRIORITY 82 IF hcp >= 17 -> X
+      RULE PR_1C2LP_PASS: PRIORITY 20 IF TRUE -> PASS
 
 NODE prec_1c_resp:
   # Solid running 7+ suit -> 3NT
@@ -349,17 +502,47 @@ NODE prec_1c_1d_rebid:
               RULE PR_1C1D1N2C2H_4H: PRIORITY 86 IF hcp >= 7, heart_len >= 4 -> 4H
               RULE PR_1C1D1N2C2H_3H: PRIORITY 82 IF heart_len >= 4 -> 3H
               RULE PR_1C1D1N2C2H_2NT: PRIORITY 78 IF TRUE -> 2NT
+              ON 3H:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1C1D1N2C2H3H_4H: PRIORITY 86 IF hcp >= 18 -> 4H
+                  RULE PR_1C1D1N2C2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+              ON 2NT:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1C1D1N2C2H2N_3NT: PRIORITY 86 IF hcp >= 18 -> 3NT
+                  RULE PR_1C1D1N2C2H2N_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 2S:
             RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
             ON PASS:
               RULE PR_1C1D1N2C2S_4S: PRIORITY 86 IF hcp >= 7, spade_len >= 4 -> 4S
               RULE PR_1C1D1N2C2S_3S: PRIORITY 82 IF spade_len >= 4 -> 3S
               RULE PR_1C1D1N2C2S_2NT: PRIORITY 78 IF TRUE -> 2NT
+              ON 3S:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1C1D1N2C2S3S_4S: PRIORITY 86 IF hcp >= 18 -> 4S
+                  RULE PR_1C1D1N2C2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
+              ON 2NT:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1C1D1N2C2S2N_3NT: PRIORITY 86 IF hcp >= 18 -> 3NT
+                  RULE PR_1C1D1N2C2S2N_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 2D:
             RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
             ON PASS:
               RULE PR_1C1D1N2C2D_3NT: PRIORITY 84 IF hcp >= 7 -> 3NT
               RULE PR_1C1D1N2C2D_2NT: PRIORITY 78 IF TRUE -> 2NT
+              ON 2NT:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1C1D1N2C2D2N_3NT: PRIORITY 86 IF hcp >= 18 -> 3NT
+                  RULE PR_1C1D1N2C2D2N_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2NT:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1C1D1N2N_3NT: PRIORITY 86 IF hcp >= 18 -> 3NT
+          RULE PR_1C1D1N2N_PASS: PRIORITY 20 IF TRUE -> PASS
 
   ON 2NT:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
@@ -1019,30 +1202,171 @@ NODE opp_1nt:
         RULE PR_1NTXP_2D: PRIORITY 84 IF diamond_len >= 5 -> 2D
         RULE PR_1NTXP_2C: PRIORITY 83 IF club_len >= 5 -> 2C
         RULE PR_1NTXP_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON XX:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        # Forced 2C relay in Moscow Escape (opener must never pass 1NT XX)
+        RULE PR_1NTXXX_2C: PRIORITY 95 IF TRUE -> 2C
+        ON 2C:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS:
+            RULE PR_1NTXXX2C_2S: PRIORITY 88 IF spade_len >= 5, s_is_best_major == True -> 2S
+            RULE PR_1NTXXX2C_2H: PRIORITY 87 IF heart_len >= 5 -> 2H
+            RULE PR_1NTXXX2C_2D: PRIORITY 86 IF diamond_len >= 5 -> 2D
+            RULE PR_1NTXXX2C_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 2C:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NTX2C_2D: PRIORITY 86 IF diamond_len >= 4, club_len <= 2 -> 2D
+        RULE PR_1NTX2C_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 2D:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NTX2D_2H: PRIORITY 86 IF heart_len >= 4, diamond_len <= 2 -> 2H
+        RULE PR_1NTX2D_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 2H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NTX2H_2S: PRIORITY 86 IF spade_len >= 4, heart_len <= 2 -> 2S
+        RULE PR_1NTX2H_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 2C:
+    RULE PR_1NT_O2C_3NT: PRIORITY 88 IF hcp >= 13, c_stopper >= 1 -> 3NT
+    RULE PR_1NT_O2C_3S: PRIORITY 86 IF hcp >= 13, spade_len >= 5, s_is_best_major == True -> 3S
+    RULE PR_1NT_O2C_3H: PRIORITY 85 IF hcp >= 13, heart_len >= 5 -> 3H
+    RULE PR_1NT_O2C_2S: PRIORITY 82 IF hcp >= 8, spade_len >= 5, s_is_best_major == True -> 2S
+    RULE PR_1NT_O2C_2H: PRIORITY 81 IF hcp >= 8, heart_len >= 5 -> 2H
+    RULE PR_1NT_O2C_X: PRIORITY 78 IF hcp >= 11 -> X
+    RULE PR_1NT_O2C_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2C3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1NT2C3S_3NT: PRIORITY 82 IF TRUE -> 3NT
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2C3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1NT2C3H_3NT: PRIORITY 82 IF TRUE -> 3NT
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2CX_2S: PRIORITY 86 IF spade_len >= 4, s_is_best_major == True -> 2S
+        RULE PR_1NT2CX_2H: PRIORITY 85 IF heart_len >= 4 -> 2H
+        RULE PR_1NT2CX_2D: PRIORITY 82 IF diamond_len >= 4 -> 2D
+        RULE PR_1NT2CX_PASS: PRIORITY 20 IF TRUE -> PASS
+        ON 2S:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS: GOTO prec_1nt_x_resp_2s
+        ON 2H:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS: GOTO prec_1nt_x_resp_2h
+  ON 2D:
+    RULE PR_1NT_O2D_3NT: PRIORITY 88 IF hcp >= 13, d_stopper >= 1 -> 3NT
+    RULE PR_1NT_O2D_3S: PRIORITY 86 IF hcp >= 13, spade_len >= 5, s_is_best_major == True -> 3S
+    RULE PR_1NT_O2D_3H: PRIORITY 85 IF hcp >= 13, heart_len >= 5 -> 3H
+    RULE PR_1NT_O2D_2S: PRIORITY 82 IF hcp >= 8, spade_len >= 5, s_is_best_major == True -> 2S
+    RULE PR_1NT_O2D_2H: PRIORITY 81 IF hcp >= 8, heart_len >= 5 -> 2H
+    RULE PR_1NT_O2D_X: PRIORITY 78 IF hcp >= 11 -> X
+    RULE PR_1NT_O2D_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2D3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1NT2D3S_3NT: PRIORITY 82 IF TRUE -> 3NT
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2D3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1NT2D3H_3NT: PRIORITY 82 IF TRUE -> 3NT
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2DX_2S: PRIORITY 86 IF spade_len >= 4, s_is_best_major == True -> 2S
+        RULE PR_1NT2DX_2H: PRIORITY 85 IF heart_len >= 4 -> 2H
+        RULE PR_1NT2DX_3C: PRIORITY 82 IF club_len >= 5 -> 3C
+        RULE PR_1NT2DX_PASS: PRIORITY 20 IF TRUE -> PASS
+        ON 2S:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS: GOTO prec_1nt_x_resp_2s
+        ON 2H:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS: GOTO prec_1nt_x_resp_2h
+  ON 2H:
+    RULE PR_1NT_O2H_3NT: PRIORITY 88 IF hcp >= 13, h_stopper >= 1 -> 3NT
+    RULE PR_1NT_O2H_3S: PRIORITY 86 IF hcp >= 13, spade_len >= 5 -> 3S
+    RULE PR_1NT_O2H_2S: PRIORITY 82 IF hcp >= 8, spade_len >= 5 -> 2S
+    RULE PR_1NT_O2H_X: PRIORITY 78 IF hcp >= 11 -> X
+    RULE PR_1NT_O2H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_1nt_2h
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2H3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1NT2H3S_3NT: PRIORITY 82 IF TRUE -> 3NT
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2HX_2S: PRIORITY 86 IF spade_len >= 4 -> 2S
+        RULE PR_1NT2HX_3C: PRIORITY 83 IF club_len >= 5 -> 3C
+        RULE PR_1NT2HX_3D: PRIORITY 82 IF diamond_len >= 5 -> 3D
+        RULE PR_1NT2HX_PASS: PRIORITY 20 IF TRUE -> PASS
+        ON 2S:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS: GOTO prec_1nt_x_resp_2s
+  ON 2S:
+    RULE PR_1NT_O2S_3NT: PRIORITY 88 IF hcp >= 13, s_stopper >= 1 -> 3NT
+    RULE PR_1NT_O2S_3H: PRIORITY 86 IF hcp >= 13, heart_len >= 5 -> 3H
+    RULE PR_1NT_O2S_X: PRIORITY 78 IF hcp >= 11 -> X
+    RULE PR_1NT_O2S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_1nt_2s
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2S3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1NT2S3H_3NT: PRIORITY 82 IF TRUE -> 3NT
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1NT2SX_3H: PRIORITY 86 IF heart_len >= 4 -> 3H
+        RULE PR_1NT2SX_3C: PRIORITY 83 IF club_len >= 5 -> 3C
+        RULE PR_1NT2SX_3D: PRIORITY 82 IF diamond_len >= 5 -> 3D
+        RULE PR_1NT2SX_PASS: PRIORITY 20 IF TRUE -> PASS
+        ON 3H:
+          RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+          ON PASS: GOTO prec_1nt_x_resp_3h
 
 NODE prec_1nt_resp:
-  # 4NT quant (21-22 bal), 4C Gerber (18-20 slam try), 2D Forcing Stayman (13+ w/ 4M),
-  # 3H/3S GF 5+ major (13+), 3NT signoff (12-17 bal), 2NT invite (9-11 no 4M),
-  # 2C invitational/crawling Stayman (7-12), 2H/2S weak 5+, 3C/3D weak 6+
-  RULE PR_1NT_4NT: PRIORITY 96 IF hcp >= 21, hcp <= 22, is_balanced == True -> 4NT
-  RULE PR_1NT_4C_GERB: PRIORITY 94 IF hcp >= 18, hcp <= 20, is_balanced == True -> 4C
+  # 4C Gerber (21-23 bal slam), 4NT quant (19-20 bal), 2D Forcing Stayman (14+ w/ 4M),
+  # 3H/3S GF 5+ major (13+), 3NT signoff (14-18 bal), 2NT invite (12-13 no 4M),
+  # 2H/2S weak 5+ (0-7), 2C invitational/crawling Stayman (8-13 or 6-7 4-4M), 3C/3D weak 6+
+  RULE PR_1NT_4C_GERB: PRIORITY 96 IF hcp >= 21, hcp <= 23, is_balanced == True -> 4C
+  RULE PR_1NT_4NT: PRIORITY 95 IF hcp >= 19, hcp <= 20, is_balanced == True -> 4NT
   RULE PR_1NT_3S_GF: PRIORITY 92 IF hcp >= 13, spade_len >= 5, s_is_best_major == True -> 3S
   RULE PR_1NT_3H_GF: PRIORITY 91 IF hcp >= 13, heart_len >= 5 -> 3H
-  RULE PR_1NT_2D_FSH: PRIORITY 90 IF hcp >= 13, heart_len >= 4 -> 2D
-  RULE PR_1NT_2D_FSS: PRIORITY 90 IF hcp >= 13, spade_len >= 4 -> 2D
-  RULE PR_1NT_3NT: PRIORITY 86 IF hcp >= 12, hcp <= 17, is_balanced == True -> 3NT
-  RULE PR_1NT_2C_STH: PRIORITY 84 IF hcp >= 7, hcp <= 12, heart_len >= 4 -> 2C
-  RULE PR_1NT_2C_STS: PRIORITY 84 IF hcp >= 7, hcp <= 12, spade_len >= 4 -> 2C
-  RULE PR_1NT_2NT: PRIORITY 82 IF hcp >= 9, hcp <= 11, is_balanced == True -> 2NT
-  RULE PR_1NT_2S_WK: PRIORITY 78 IF hcp <= 7, spade_len >= 5, s_is_best_major == True -> 2S
-  RULE PR_1NT_2H_WK: PRIORITY 77 IF hcp <= 7, heart_len >= 5 -> 2H
+  RULE PR_1NT_2D_FSH: PRIORITY 90 IF hcp >= 14, heart_len >= 4 -> 2D
+  RULE PR_1NT_2D_FSS: PRIORITY 90 IF hcp >= 14, spade_len >= 4 -> 2D
+  RULE PR_1NT_2S_WK: PRIORITY 89 IF hcp <= 7, spade_len >= 5, s_is_best_major == True -> 2S
+  RULE PR_1NT_2H_WK: PRIORITY 88 IF hcp <= 7, heart_len >= 5 -> 2H
+  RULE PR_1NT_2C_STH: PRIORITY 87 IF hcp >= 8, hcp <= 13, heart_len >= 4 -> 2C
+  RULE PR_1NT_2C_STS: PRIORITY 87 IF hcp >= 8, hcp <= 13, spade_len >= 4 -> 2C
+  RULE PR_1NT_2C_CRW: PRIORITY 86 IF hcp >= 6, hcp <= 7, heart_len == 4, spade_len == 4 -> 2C
+  RULE PR_1NT_3NT: PRIORITY 85 IF hcp >= 14, hcp <= 18, is_balanced == True -> 3NT
+  RULE PR_1NT_2NT: PRIORITY 82 IF hcp >= 12, hcp <= 13, is_balanced == True -> 2NT
   RULE PR_1NT_3D_WK: PRIORITY 75 IF hcp <= 9, diamond_len >= 6, diamond_is_longest == True -> 3D
   RULE PR_1NT_3C_WK: PRIORITY 74 IF hcp <= 9, club_len >= 6, club_is_longest == True -> 3C
-  RULE PR_1NT_3NT_STR: PRIORITY 72 IF hcp >= 13 -> 3NT
+  RULE PR_1NT_3NT_STR: PRIORITY 72 IF hcp >= 14 -> 3NT
   RULE PR_1NT_PASS: PRIORITY 20 IF TRUE -> PASS
 
   ON 2D:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON X:
+      # Opener escape over 1NT - P - 2D - (X): never pass 2D X with short diamonds
+      RULE PR_1NT2D_XX: PRIORITY 90 IF diamond_len >= 5 -> XX
+      RULE PR_1NT2D_X_2H: PRIORITY 88 IF heart_len >= 4 -> 2H
+      RULE PR_1NT2D_X_2S: PRIORITY 87 IF spade_len >= 4 -> 2S
+      RULE PR_1NT2D_X_2NT: PRIORITY 84 IF d_stopper >= 1 -> 2NT
+      RULE PR_1NT2D_X_3C: PRIORITY 82 IF club_len >= 4 -> 3C
+      RULE PR_1NT2D_X_2NT_FB: PRIORITY 75 IF TRUE -> 2NT
     ON PASS:
       # Opener answers to Forcing Stayman 2D
       RULE PR_1NT2D_2H: PRIORITY 88 IF heart_len >= 4 -> 2H
@@ -1065,6 +1389,12 @@ NODE prec_1nt_resp:
 
   ON 2C:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON X:
+      # Opener escape over 1NT - P - 2C - (X): never pass 2C X with short clubs
+      RULE PR_1NT2C_XX: PRIORITY 90 IF club_len >= 5 -> XX
+      RULE PR_1NT2C_X_2H: PRIORITY 88 IF heart_len >= 4 -> 2H
+      RULE PR_1NT2C_X_2S: PRIORITY 87 IF spade_len >= 4 -> 2S
+      RULE PR_1NT2C_X_2D: PRIORITY 84 IF TRUE -> 2D
     ON PASS:
       # Opener answers to Non-Forcing/Invitational Stayman 2C
       RULE PR_1NT2C_2H: PRIORITY 88 IF heart_len >= 4 -> 2H
@@ -1073,23 +1403,48 @@ NODE prec_1nt_resp:
       ON 2H:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
-          RULE PR_1NT2C2H_4H: PRIORITY 88 IF hcp >= 12, heart_len >= 4 -> 4H
-          RULE PR_1NT2C2H_3H: PRIORITY 85 IF hcp >= 10, heart_len >= 4 -> 3H
-          RULE PR_1NT2C2H_2NT: PRIORITY 80 IF hcp >= 10 -> 2NT
+          RULE PR_1NT2C2H_4H: PRIORITY 88 IF hcp >= 13, heart_len >= 4 -> 4H
+          RULE PR_1NT2C2H_3H: PRIORITY 85 IF hcp >= 11, heart_len >= 4 -> 3H
+          RULE PR_1NT2C2H_2NT: PRIORITY 80 IF hcp >= 12 -> 2NT
           RULE PR_1NT2C2H_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 3H:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1NT2C2H3H_4H: PRIORITY 88 IF hcp >= 12 -> 4H
+              RULE PR_1NT2C2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 2NT:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1NT2C2H2N_3NT: PRIORITY 88 IF hcp >= 12 -> 3NT
+              RULE PR_1NT2C2H2N_PASS: PRIORITY 20 IF TRUE -> PASS
       ON 2S:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
-          RULE PR_1NT2C2S_4S: PRIORITY 88 IF hcp >= 12, spade_len >= 4 -> 4S
-          RULE PR_1NT2C2S_3S: PRIORITY 85 IF hcp >= 10, spade_len >= 4 -> 3S
-          RULE PR_1NT2C2S_2NT: PRIORITY 80 IF hcp >= 10 -> 2NT
+          RULE PR_1NT2C2S_4S: PRIORITY 88 IF hcp >= 13, spade_len >= 4 -> 4S
+          RULE PR_1NT2C2S_3S: PRIORITY 85 IF hcp >= 11, spade_len >= 4 -> 3S
+          RULE PR_1NT2C2S_2NT: PRIORITY 80 IF hcp >= 12 -> 2NT
           RULE PR_1NT2C2S_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 3S:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1NT2C2S3S_4S: PRIORITY 88 IF hcp >= 12 -> 4S
+              RULE PR_1NT2C2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 2NT:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1NT2C2S2N_3NT: PRIORITY 88 IF hcp >= 12 -> 3NT
+              RULE PR_1NT2C2S2N_PASS: PRIORITY 20 IF TRUE -> PASS
       ON 2D:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
-          RULE PR_1NT2C2D_2NT: PRIORITY 84 IF hcp >= 10 -> 2NT
+          RULE PR_1NT2C2D_2NT: PRIORITY 84 IF hcp >= 12 -> 2NT
           RULE PR_1NT2C2D_2H_CRW: PRIORITY 80 IF hcp <= 8, heart_len >= 4, spade_len >= 4 -> 2H
           RULE PR_1NT2C2D_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 2NT:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1NT2C2D2N_3NT: PRIORITY 88 IF hcp >= 12 -> 3NT
+              RULE PR_1NT2C2D2N_PASS: PRIORITY 20 IF TRUE -> PASS
 
   ON 2NT:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
@@ -1127,11 +1482,35 @@ NODE prec_1nt_resp:
 
 NODE opp_2c:
   RULE PR_DEF_2C_X: PRIORITY 84 IF hcp >= 13, club_len <= 2 -> X
-  RULE PR_DEF_2C_2S: PRIORITY 80 IF hcp >= 11, spade_len >= 5, s_is_best_major == True -> 2S
-  RULE PR_DEF_2C_2H: PRIORITY 79 IF hcp >= 11, heart_len >= 5 -> 2H
-  RULE PR_DEF_2C_2D: PRIORITY 78 IF hcp >= 11, diamond_len >= 5 -> 2D
+  RULE PR_DEF_2C_2S: PRIORITY 80 IF hcp >= 12, spade_len >= 5, s_is_best_major == True -> 2S
+  RULE PR_DEF_2C_2S_6: PRIORITY 79 IF hcp >= 10, spade_len >= 6, s_is_best_major == True -> 2S
+  RULE PR_DEF_2C_2H: PRIORITY 78 IF hcp >= 12, heart_len >= 5 -> 2H
+  RULE PR_DEF_2C_2H_6: PRIORITY 77 IF hcp >= 10, heart_len >= 6 -> 2H
+  RULE PR_DEF_2C_2D: PRIORITY 76 IF hcp >= 12, diamond_len >= 5 -> 2D
+  RULE PR_DEF_2C_2D_6: PRIORITY 75 IF hcp >= 10, diamond_len >= 6 -> 2D
   RULE PR_DEF_2C_PASS: PRIORITY 1 IF TRUE -> PASS
   ON PASS: GOTO prec_2c_resp
+  ON X:
+    RULE PR_2CX_XX: PRIORITY 88 IF hcp >= 10 -> XX
+    RULE PR_2CX_3C: PRIORITY 82 IF hcp >= 6, club_len >= 3 -> 3C
+    RULE PR_2CX_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_tko_vs_2c
+    ON XX: GOTO prec_adv_tko_vs_2c
+  ON 2S:
+    RULE PR_2C_O2S_3C: PRIORITY 82 IF hcp >= 7, club_len >= 3 -> 3C
+    RULE PR_2C_O2S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_1nt_2s
+  ON 2H:
+    RULE PR_2C_O2H_3C: PRIORITY 82 IF hcp >= 7, club_len >= 3 -> 3C
+    RULE PR_2C_O2H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_1nt_2h
+  ON 2D:
+    RULE PR_2C_O2D_3C: PRIORITY 82 IF hcp >= 7, club_len >= 3 -> 3C
+    RULE PR_2C_O2D_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_2C2D_3NT: PRIORITY 86 IF hcp >= 13, c_stopper >= 1 -> 3NT
+      RULE PR_ADV_2C2D_3D: PRIORITY 82 IF hcp >= 8, diamond_len >= 3 -> 3D
+      RULE PR_ADV_2C2D_PASS: PRIORITY 10 IF TRUE -> PASS
 
 NODE prec_2c_resp:
   RULE PR_2C_3S_GF: PRIORITY 92 IF hcp >= 14, spade_len >= 6, spade_is_longest == True -> 3S
@@ -1268,8 +1647,18 @@ NODE prec_2c_resp:
 # =============================================================================
 
 NODE opp_2d:
+  RULE PR_DEF_2D_2S_6: PRIORITY 87 IF hcp >= 11, spade_len >= 6, heart_len <= 2 -> 2S
+  RULE PR_DEF_2D_2H_6: PRIORITY 86 IF hcp >= 11, heart_len >= 6, spade_len <= 2 -> 2H
   RULE PR_DEF_2D_X: PRIORITY 84 IF hcp >= 14 -> X
+  RULE PR_DEF_2D_2S: PRIORITY 80 IF hcp >= 11, spade_len >= 6, s_is_best_major == True -> 2S
+  RULE PR_DEF_2D_2H: PRIORITY 79 IF hcp >= 11, heart_len >= 6 -> 2H
   RULE PR_DEF_2D_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON 2S:
+    RULE PR_2D_O2S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_1nt_2s
+  ON 2H:
+    RULE PR_2D_O2H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_adv_1nt_2h
   ON PASS: GOTO prec_2d_resp
   ON X:
     RULE PR_2DX_XX: PRIORITY 88 IF hcp >= 10 -> XX
@@ -1352,9 +1741,12 @@ NODE opp_1d:
   RULE PR_DEF_1D_2D_MICH: PRIORITY 90 IF hcp >= 14, heart_len >= 5, spade_len >= 5 -> 2D
   RULE PR_DEF_1D_1NT: PRIORITY 88 IF hcp >= 16, hcp <= 18, is_balanced == True -> 1NT
   RULE PR_DEF_1D_X: PRIORITY 86 IF hcp >= 13, diamond_len <= 2 -> X
-  RULE PR_DEF_1D_1S: PRIORITY 82 IF hcp >= 11, hcp <= 15, spade_len >= 5, s_is_best_major == True -> 1S
-  RULE PR_DEF_1D_1H: PRIORITY 81 IF hcp >= 11, hcp <= 15, heart_len >= 5 -> 1H
-  RULE PR_DEF_1D_2C: PRIORITY 78 IF hcp >= 11, hcp <= 15, club_len >= 5, club_is_longest == True -> 2C
+  RULE PR_DEF_1D_2S_WK: PRIORITY 84 IF hcp >= 6, hcp <= 10, spade_len >= 6, spade_is_longest == True, is_balanced == False -> 2S
+  RULE PR_DEF_1D_2H_WK: PRIORITY 83 IF hcp >= 6, hcp <= 10, heart_len >= 6, heart_is_longest == True, is_balanced == False -> 2H
+  RULE PR_DEF_1D_1S: PRIORITY 82 IF hcp >= 8, hcp <= 15, spade_len >= 5, s_is_best_major == True -> 1S
+  RULE PR_DEF_1D_1H: PRIORITY 81 IF hcp >= 8, hcp <= 15, heart_len >= 5 -> 1H
+  RULE PR_DEF_1D_2C: PRIORITY 78 IF hcp >= 12, hcp <= 15, club_len >= 5, club_is_longest == True -> 2C
+  RULE PR_DEF_1D_2C_6: PRIORITY 77 IF hcp >= 10, hcp <= 15, club_len >= 6, club_is_longest == True -> 2C
   RULE PR_DEF_1D_PASS: PRIORITY 1 IF TRUE -> PASS
   ON PASS: GOTO prec_1d_resp
   ON 1NT: GOTO brill_minus::adv_over_1nt
@@ -1365,26 +1757,68 @@ NODE opp_1d:
     RULE PR_1DX_2D: PRIORITY 80 IF hcp >= 6, hcp <= 9, diamond_len >= 4 -> 2D
     RULE PR_1DX_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_tko_vs_1d
+    ON XX: GOTO brill_minus::adv_tko_vs_1d
+    ON 1H:
+      RULE PR_ADV_1DX1H_2S: PRIORITY 86 IF hcp >= 10, spade_len >= 5 -> 2S
+      RULE PR_ADV_1DX1H_1S: PRIORITY 84 IF hcp >= 6, spade_len >= 4 -> 1S
+      RULE PR_ADV_1DX1H_X: PRIORITY 80 IF hcp >= 8, club_len >= 4 -> X
+      RULE PR_ADV_1DX1H_2C: PRIORITY 76 IF hcp >= 7, club_len >= 5 -> 2C
+      RULE PR_ADV_1DX1H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 1S:
+      RULE PR_ADV_1DX1S_2H: PRIORITY 86 IF hcp >= 9, heart_len >= 5 -> 2H
+      RULE PR_ADV_1DX1S_X: PRIORITY 82 IF hcp >= 8, heart_len >= 4 -> X
+      RULE PR_ADV_1DX1S_2C: PRIORITY 76 IF hcp >= 8, club_len >= 5 -> 2C
+      RULE PR_ADV_1DX1S_PASS: PRIORITY 10 IF TRUE -> PASS
   ON 1S:
+    RULE PR_1D1S_3NT: PRIORITY 90 IF hcp >= 13, s_stopper >= 1, heart_len <= 3 -> 3NT
+    RULE PR_1D1S_2H: PRIORITY 88 IF hcp >= 10, heart_len >= 5 -> 2H
     RULE PR_1D1S_X: PRIORITY 86 IF hcp >= 7, heart_len >= 4 -> X
+    RULE PR_1D1S_2NT: PRIORITY 84 IF hcp >= 11, hcp <= 12, s_stopper >= 1 -> 2NT
     RULE PR_1D1S_2D: PRIORITY 80 IF hcp >= 6, hcp <= 10, diamond_len >= 4 -> 2D
     RULE PR_1D1S_1NT: PRIORITY 78 IF hcp >= 8, hcp <= 10, s_stopper >= 1 -> 1NT
     RULE PR_1D1S_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_1s_oc
+    ON 2H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D1S2H_4H: PRIORITY 88 IF hcp >= 13, heart_len >= 3 -> 4H
+        RULE PR_1D1S2H_3H: PRIORITY 84 IF heart_len >= 3 -> 3H
+        RULE PR_1D1S2H_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 2NT: GOTO prec_inv_2nt_accept
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1d1s
   ON 1H:
+    RULE PR_1D1H_3NT: PRIORITY 90 IF hcp >= 13, h_stopper >= 1, spade_len <= 3 -> 3NT
     RULE PR_1D1H_1S: PRIORITY 86 IF hcp >= 6, spade_len >= 4 -> 1S
+    RULE PR_1D1H_2NT: PRIORITY 84 IF hcp >= 11, hcp <= 12, h_stopper >= 1 -> 2NT
     RULE PR_1D1H_2D: PRIORITY 80 IF hcp >= 6, hcp <= 10, diamond_len >= 4 -> 2D
     RULE PR_1D1H_1NT: PRIORITY 78 IF hcp >= 8, hcp <= 10, h_stopper >= 1 -> 1NT
     RULE PR_1D1H_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_1h_oc
+    ON 2NT: GOTO prec_inv_2nt_accept
   ON 2C:
+    RULE PR_1D2C_3NT: PRIORITY 90 IF hcp >= 13, c_stopper >= 1, heart_len <= 3, spade_len <= 3 -> 3NT
+    RULE PR_1D2C_2S: PRIORITY 88 IF hcp >= 10, spade_len >= 5, s_is_best_major == True -> 2S
+    RULE PR_1D2C_2H: PRIORITY 87 IF hcp >= 10, heart_len >= 5 -> 2H
     RULE PR_1D2C_X: PRIORITY 86 IF hcp >= 8, heart_len >= 4, spade_len >= 4 -> X
+    RULE PR_1D2C_2NT: PRIORITY 84 IF hcp >= 11, hcp <= 12, c_stopper >= 1 -> 2NT
     RULE PR_1D2C_2D: PRIORITY 80 IF hcp >= 6, hcp <= 10, diamond_len >= 4 -> 2D
     RULE PR_1D2C_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_2c_oc
+    ON 2S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D2C2S_4S: PRIORITY 88 IF hcp >= 13, spade_len >= 3 -> 4S
+        RULE PR_1D2C2S_3S: PRIORITY 84 IF spade_len >= 3 -> 3S
+        RULE PR_1D2C2S_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 2H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D2C2H_4H: PRIORITY 88 IF hcp >= 13, heart_len >= 3 -> 4H
+        RULE PR_1D2C2H_3H: PRIORITY 84 IF heart_len >= 3 -> 3H
+        RULE PR_1D2C2H_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 2NT: GOTO prec_inv_2nt_accept
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1d2c
@@ -1393,6 +1827,66 @@ NODE opp_1d:
     RULE PR_1D_M2D_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_mich_hs_adv
     ON X: GOTO brill_minus::adv_mich_hs_adv
+  ON 2H:
+    RULE PR_1D2H_2S: PRIORITY 86 IF hcp >= 10, spade_len >= 5 -> 2S
+    RULE PR_1D2H_X: PRIORITY 84 IF hcp >= 9, spade_len >= 4 -> X
+    RULE PR_1D2H_3NT: PRIORITY 82 IF hcp >= 13, h_stopper >= 1 -> 3NT
+    RULE PR_1D2H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_1D2H_4H: PRIORITY 88 IF hcp >= 13, heart_len >= 3 -> 4H
+      RULE PR_ADV_1D2H_4H_PRE: PRIORITY 86 IF hcp >= 8, heart_len >= 4 -> 4H
+      RULE PR_ADV_1D2H_3H: PRIORITY 82 IF hcp >= 7, heart_len >= 3 -> 3H
+      RULE PR_ADV_1D2H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 2S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D2H2S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1D2H2S_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_negx_opener_1d2h
+  ON 2S:
+    RULE PR_1D2S_3H: PRIORITY 86 IF hcp >= 11, heart_len >= 5 -> 3H
+    RULE PR_1D2S_X: PRIORITY 84 IF hcp >= 9, heart_len >= 4 -> X
+    RULE PR_1D2S_3NT: PRIORITY 82 IF hcp >= 13, s_stopper >= 1 -> 3NT
+    RULE PR_1D2S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_1D2S_4S: PRIORITY 88 IF hcp >= 13, spade_len >= 3 -> 4S
+      RULE PR_ADV_1D2S_4S_PRE: PRIORITY 86 IF hcp >= 8, spade_len >= 4 -> 4S
+      RULE PR_ADV_1D2S_3S: PRIORITY 82 IF hcp >= 7, spade_len >= 3 -> 3S
+      RULE PR_ADV_1D2S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D2S3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1D2S3H_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_negx_opener_1d2s
+  ON 3C:
+    RULE PR_1D3C_3S: PRIORITY 88 IF hcp >= 11, spade_len >= 5, s_is_best_major == True -> 3S
+    RULE PR_1D3C_3H: PRIORITY 87 IF hcp >= 11, heart_len >= 5 -> 3H
+    RULE PR_1D3C_3NT: PRIORITY 85 IF hcp >= 13, c_stopper >= 1 -> 3NT
+    RULE PR_1D3C_X: PRIORITY 82 IF hcp >= 10 -> X
+    RULE PR_1D3C_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D3C3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1D3C3S_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D3C3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1D3C3H_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1D3CX_3S: PRIORITY 88 IF spade_len >= 4, s_is_best_major == True -> 3S
+        RULE PR_1D3CX_3H: PRIORITY 87 IF heart_len >= 4 -> 3H
+        RULE PR_1D3CX_3NT: PRIORITY 84 IF hcp >= 13, c_stopper >= 1 -> 3NT
+        RULE PR_1D3CX_3D: PRIORITY 80 IF diamond_len >= 5 -> 3D
+        RULE PR_1D3CX_PASS: PRIORITY 20 IF TRUE -> PASS
 
 NODE prec_1d_resp:
   RULE PR_1D_1S: PRIORITY 88 IF hcp >= 8, spade_len >= 4, s_is_best_major == True -> 1S
@@ -1415,18 +1909,36 @@ NODE prec_1d_resp:
       RULE PR_1D1H_SW1S_1NT: PRIORITY 80 IF is_balanced == True, s_stopper >= 1 -> 1NT
       RULE PR_1D1H_SW1S_2D: PRIORITY 78 IF diamond_len >= 6 -> 2D
       RULE PR_1D1H_SW1S_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_2h_resp
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_3h_resp
     ON 2C:
       RULE PR_1D1H_SW2C_3H: PRIORITY 88 IF hcp >= 14, heart_len >= 4 -> 3H
       RULE PR_1D1H_SW2C_2H: PRIORITY 86 IF heart_len >= 4 -> 2H
       RULE PR_1D1H_SW2C_X: PRIORITY 82 IF hcp >= 13, heart_len == 3 -> X
       RULE PR_1D1H_SW2C_2D: PRIORITY 78 IF diamond_len >= 5 -> 2D
       RULE PR_1D1H_SW2C_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_2h_resp
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_3h_resp
     ON X:
       RULE PR_1D1H_SWX_3H: PRIORITY 88 IF hcp >= 14, heart_len >= 4 -> 3H
       RULE PR_1D1H_SWX_2H: PRIORITY 86 IF heart_len >= 4 -> 2H
       RULE PR_1D1H_SWX_XX: PRIORITY 82 IF hcp >= 14, is_balanced == True -> XX
       RULE PR_1D1H_SWX_2D: PRIORITY 78 IF diamond_len >= 5 -> 2D
       RULE PR_1D1H_SWX_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_2h_resp
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_3h_resp
     ON PASS:
       RULE PR_1D1H_3H: PRIORITY 88 IF hcp >= 14, heart_len >= 4 -> 3H
       RULE PR_1D1H_2H: PRIORITY 85 IF heart_len >= 4 -> 2H
@@ -1437,13 +1949,19 @@ NODE prec_1d_resp:
       ON 3H:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
+          RULE PR_1D1H3H_4C: PRIORITY 92 IF hcp >= 18 -> 4C
           RULE PR_1D1H3H_4H: PRIORITY 88 IF hcp >= 10 -> 4H
           RULE PR_1D1H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 4C:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS: GOTO prec_gerber_1h
       ON 2H:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
           RULE PR_1D1H2H_4H: PRIORITY 88 IF hcp >= 13 -> 4H
+          RULE PR_1D1H2H_4H_LTC: PRIORITY 87 IF hcp >= 10, heart_len >= 5, losing_trick_count <= 6 -> 4H
           RULE PR_1D1H2H_3H: PRIORITY 84 IF hcp >= 11 -> 3H
+          RULE PR_1D1H2H_3H_LTC: PRIORITY 83 IF hcp >= 9, heart_len >= 5, losing_trick_count <= 7 -> 3H
           RULE PR_1D1H2H_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 3H: GOTO prec_inv_3h_accept
       ON 1S:
@@ -1472,13 +1990,26 @@ NODE prec_1d_resp:
       ON 2D:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
+          RULE PR_1D1H2D_4H_7: PRIORITY 89 IF hcp >= 9, heart_len >= 7 -> 4H
           RULE PR_1D1H2D_3NT: PRIORITY 88 IF hcp >= 13, c_stopper >= 1, s_stopper >= 1 -> 3NT
-          RULE PR_1D1H2D_4H: PRIORITY 86 IF hcp >= 11, heart_len >= 6 -> 4H
+          RULE PR_1D1H2D_4H: PRIORITY 87 IF hcp >= 11, heart_len >= 6 -> 4H
+          RULE PR_1D1H2D_3NT_STR: PRIORITY 85 IF hcp >= 14 -> 3NT
           RULE PR_1D1H2D_2NT: PRIORITY 82 IF hcp >= 11 -> 2NT
           RULE PR_1D1H2D_2H: PRIORITY 80 IF heart_len >= 6 -> 2H
           RULE PR_1D1H2D_3D: PRIORITY 78 IF hcp >= 10, diamond_len >= 4 -> 3D
           RULE PR_1D1H2D_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 2NT: GOTO prec_inv_2nt_accept
+          ON 2H:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1D1H2D2H_4H: PRIORITY 88 IF hcp >= 14, heart_len >= 3 -> 4H
+              RULE PR_1D1H2D2H_3H: PRIORITY 84 IF hcp >= 14, heart_len >= 2 -> 3H
+              RULE PR_1D1H2D2H_PASS: PRIORITY 20 IF TRUE -> PASS
+              ON 3H:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1D1H2D2H3H_4H: PRIORITY 88 IF hcp >= 9 -> 4H
+                  RULE PR_1D1H2D2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
 
   ON 1S:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
@@ -1487,17 +2018,35 @@ NODE prec_1d_resp:
       RULE PR_1D1S_SW2C_2S: PRIORITY 86 IF spade_len >= 4 -> 2S
       RULE PR_1D1S_SW2C_2D: PRIORITY 78 IF diamond_len >= 5 -> 2D
       RULE PR_1D1S_SW2C_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_2s_resp
+      ON 3S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_3s_resp
     ON 2H:
       RULE PR_1D1S_SW2H_3S: PRIORITY 88 IF hcp >= 14, spade_len >= 4 -> 3S
       RULE PR_1D1S_SW2H_2S: PRIORITY 86 IF spade_len >= 4 -> 2S
       RULE PR_1D1S_SW2H_X: PRIORITY 82 IF hcp >= 13, spade_len == 3 -> X
       RULE PR_1D1S_SW2H_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_2s_resp
+      ON 3S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_3s_resp
     ON X:
       RULE PR_1D1S_SWX_3S: PRIORITY 88 IF hcp >= 14, spade_len >= 4 -> 3S
       RULE PR_1D1S_SWX_2S: PRIORITY 86 IF spade_len >= 4 -> 2S
       RULE PR_1D1S_SWX_XX: PRIORITY 82 IF hcp >= 14, is_balanced == True -> XX
       RULE PR_1D1S_SWX_2D: PRIORITY 78 IF diamond_len >= 5 -> 2D
       RULE PR_1D1S_SWX_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_2s_resp
+      ON 3S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS: GOTO prec_sw_3s_resp
     ON PASS:
       RULE PR_1D1S_3S: PRIORITY 88 IF hcp >= 14, spade_len >= 4 -> 3S
       RULE PR_1D1S_2S: PRIORITY 85 IF spade_len >= 4 -> 2S
@@ -1507,13 +2056,19 @@ NODE prec_1d_resp:
       ON 3S:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
+          RULE PR_1D1S3S_4C: PRIORITY 92 IF hcp >= 18 -> 4C
           RULE PR_1D1S3S_4S: PRIORITY 88 IF hcp >= 10 -> 4S
           RULE PR_1D1S3S_PASS: PRIORITY 20 IF TRUE -> PASS
+          ON 4C:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS: GOTO prec_gerber_1s
       ON 2S:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
           RULE PR_1D1S2S_4S: PRIORITY 88 IF hcp >= 13 -> 4S
+          RULE PR_1D1S2S_4S_LTC: PRIORITY 87 IF hcp >= 10, spade_len >= 5, losing_trick_count <= 6 -> 4S
           RULE PR_1D1S2S_3S: PRIORITY 84 IF hcp >= 11 -> 3S
+          RULE PR_1D1S2S_3S_LTC: PRIORITY 83 IF hcp >= 9, spade_len >= 5, losing_trick_count <= 7 -> 3S
           RULE PR_1D1S2S_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 3S: GOTO prec_inv_3s_accept
       ON 1NT:
@@ -1529,14 +2084,27 @@ NODE prec_1d_resp:
       ON 2D:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
+          RULE PR_1D1S2D_4S_7: PRIORITY 89 IF hcp >= 9, spade_len >= 7 -> 4S
           RULE PR_1D1S2D_3NT: PRIORITY 88 IF hcp >= 13, c_stopper >= 1, h_stopper >= 1 -> 3NT
-          RULE PR_1D1S2D_4S: PRIORITY 86 IF hcp >= 11, spade_len >= 6 -> 4S
+          RULE PR_1D1S2D_4S: PRIORITY 87 IF hcp >= 11, spade_len >= 6 -> 4S
+          RULE PR_1D1S2D_3NT_STR: PRIORITY 85 IF hcp >= 14 -> 3NT
           RULE PR_1D1S2D_2NT: PRIORITY 82 IF hcp >= 11 -> 2NT
           RULE PR_1D1S2D_2S: PRIORITY 80 IF spade_len >= 6 -> 2S
           RULE PR_1D1S2D_2H: PRIORITY 78 IF heart_len >= 5 -> 2H
           RULE PR_1D1S2D_3D: PRIORITY 76 IF hcp >= 10, diamond_len >= 4 -> 3D
           RULE PR_1D1S2D_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 2NT: GOTO prec_inv_2nt_accept
+          ON 2S:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_1D1S2D2S_4S: PRIORITY 88 IF hcp >= 14, spade_len >= 3 -> 4S
+              RULE PR_1D1S2D2S_3S: PRIORITY 84 IF hcp >= 14, spade_len >= 2 -> 3S
+              RULE PR_1D1S2D2S_PASS: PRIORITY 20 IF TRUE -> PASS
+              ON 3S:
+                RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+                ON PASS:
+                  RULE PR_1D1S2D2S3S_4S: PRIORITY 88 IF hcp >= 9 -> 4S
+                  RULE PR_1D1S2D2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
 
   ON 2C:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
@@ -1605,14 +2173,38 @@ NODE opp_1h:
   RULE PR_DEF_1H_2H_MICHD: PRIORITY 90 IF hcp >= 14, spade_len >= 5, diamond_len >= 5 -> 2H
   RULE PR_DEF_1H_1NT: PRIORITY 88 IF hcp >= 16, hcp <= 18, is_balanced == True -> 1NT
   RULE PR_DEF_1H_X: PRIORITY 86 IF hcp >= 13, heart_len <= 2 -> X
-  RULE PR_DEF_1H_1S: PRIORITY 82 IF hcp >= 11, hcp <= 15, spade_len >= 5 -> 1S
-  RULE PR_DEF_1H_2D: PRIORITY 79 IF hcp >= 11, hcp <= 15, diamond_len >= 5, diamond_is_longest == True -> 2D
-  RULE PR_DEF_1H_2C: PRIORITY 78 IF hcp >= 11, hcp <= 15, club_len >= 5, club_is_longest == True -> 2C
+  RULE PR_DEF_1H_2S_WK: PRIORITY 84 IF hcp >= 6, hcp <= 10, spade_len >= 6, spade_is_longest == True, is_balanced == False -> 2S
+  RULE PR_DEF_1H_1S: PRIORITY 82 IF hcp >= 8, hcp <= 15, spade_len >= 5 -> 1S
+  RULE PR_DEF_1H_2D: PRIORITY 79 IF hcp >= 12, hcp <= 15, diamond_len >= 5, diamond_is_longest == True -> 2D
+  RULE PR_DEF_1H_2D_6: PRIORITY 78 IF hcp >= 10, hcp <= 15, diamond_len >= 6, diamond_is_longest == True -> 2D
+  RULE PR_DEF_1H_2C: PRIORITY 77 IF hcp >= 12, hcp <= 15, club_len >= 5, club_is_longest == True -> 2C
+  RULE PR_DEF_1H_2C_6: PRIORITY 76 IF hcp >= 10, hcp <= 15, club_len >= 6, club_is_longest == True -> 2C
   RULE PR_DEF_1H_PASS: PRIORITY 1 IF TRUE -> PASS
   ON PASS: GOTO prec_1h_resp
   ON 1NT: GOTO brill_minus::adv_over_1nt
   ON 2H: GOTO brill_minus::mich_vs_1h
-  ON 2NT: GOTO brill_minus::adv_u2nt_cd
+  ON 2S:
+    RULE PR_1H2S_4H: PRIORITY 88 IF hcp >= 11, heart_len >= 4 -> 4H
+    RULE PR_1H2S_3H: PRIORITY 84 IF hcp >= 7, heart_len >= 3 -> 3H
+    RULE PR_1H2S_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1H2S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_1H2S_4S: PRIORITY 88 IF hcp >= 13, spade_len >= 3 -> 4S
+      RULE PR_ADV_1H2S_4S_PRE: PRIORITY 86 IF hcp >= 8, spade_len >= 4 -> 4S
+      RULE PR_ADV_1H2S_3S: PRIORITY 82 IF hcp >= 7, spade_len >= 3 -> 3S
+      RULE PR_ADV_1H2S_PASS: PRIORITY 10 IF TRUE -> PASS
+  ON 2NT:
+    RULE PR_1H2NT_4H: PRIORITY 90 IF hcp >= 9, heart_len >= 4 -> 4H
+    RULE PR_1H2NT_4H_PRE: PRIORITY 88 IF hcp >= 6, heart_len >= 5 -> 4H
+    RULE PR_1H2NT_3H: PRIORITY 85 IF hcp >= 6, heart_len >= 3 -> 3H
+    RULE PR_1H2NT_3S: PRIORITY 83 IF hcp >= 10, spade_len >= 5 -> 3S
+    RULE PR_1H2NT_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1H2NT_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_U2H_5D: PRIORITY 85 IF diamond_len >= 4, d_is_best_minor == True, hcp >= 13 -> 5D
+      RULE PR_ADV_U2H_5C: PRIORITY 84 IF club_len >= 4, c_is_best_minor == True, hcp >= 13 -> 5C
+      RULE PR_ADV_U2H_3D: PRIORITY 78 IF d_is_best_minor == True -> 3D
+      RULE PR_ADV_U2H_3C: PRIORITY 10 IF TRUE -> 3C
   ON X:
     RULE PR_1HX_XX: PRIORITY 90 IF hcp >= 10, heart_len <= 2 -> XX
     RULE PR_1HX_4H: PRIORITY 88 IF hcp >= 6, hcp <= 10, heart_len >= 5 -> 4H
@@ -1621,6 +2213,7 @@ NODE opp_1h:
     RULE PR_1HX_1S: PRIORITY 80 IF hcp >= 6, spade_len >= 4 -> 1S
     RULE PR_1HX_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_tko_vs_1h
+    ON XX: GOTO brill_minus::adv_tko_vs_1h
   ON 1S:
     RULE PR_1H1S_4H: PRIORITY 88 IF hcp >= 12, heart_len >= 4 -> 4H
     RULE PR_1H1S_3H: PRIORITY 85 IF hcp >= 10, hcp <= 11, heart_len >= 3 -> 3H
@@ -1629,6 +2222,12 @@ NODE opp_1h:
     RULE PR_1H1S_1NT: PRIORITY 78 IF hcp >= 8, hcp <= 10, s_stopper >= 1 -> 1NT
     RULE PR_1H1S_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_1s_oc
+    ON 2H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_2h_opener
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3h_opener
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1h1s
@@ -1639,6 +2238,12 @@ NODE opp_1h:
     RULE PR_1H2D_X: PRIORITY 80 IF hcp >= 8, spade_len >= 4 -> X
     RULE PR_1H2D_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_2d_oc
+    ON 2H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_2h_opener
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3h_opener
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1h2m
@@ -1649,14 +2254,65 @@ NODE opp_1h:
     RULE PR_1H2C_X: PRIORITY 80 IF hcp >= 8, spade_len >= 4 -> X
     RULE PR_1H2C_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_2c_oc
+    ON 2H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_2h_opener
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3h_opener
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1h2m
+  ON 3C:
+    RULE PR_1H3C_4H_3: PRIORITY 88 IF hcp >= 9, heart_len >= 3 -> 4H
+    RULE PR_1H3C_4H_4: PRIORITY 87 IF hcp >= 6, heart_len >= 4 -> 4H
+    RULE PR_1H3C_3S: PRIORITY 85 IF hcp >= 11, spade_len >= 5 -> 3S
+    RULE PR_1H3C_3H: PRIORITY 83 IF hcp >= 7, heart_len >= 3 -> 3H
+    RULE PR_1H3C_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1H3C_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3h_opener
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1H3C3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1H3C3S_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1H3CX_4H: PRIORITY 88 IF heart_len >= 6 -> 4H
+        RULE PR_1H3CX_3S: PRIORITY 86 IF spade_len >= 4 -> 3S
+        RULE PR_1H3CX_3H: PRIORITY 84 IF heart_len >= 5 -> 3H
+        RULE PR_1H3CX_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3D:
+    RULE PR_1H3D_4H_3: PRIORITY 88 IF hcp >= 9, heart_len >= 3 -> 4H
+    RULE PR_1H3D_4H_4: PRIORITY 87 IF hcp >= 6, heart_len >= 4 -> 4H
+    RULE PR_1H3D_3S: PRIORITY 85 IF hcp >= 11, spade_len >= 5 -> 3S
+    RULE PR_1H3D_3H: PRIORITY 83 IF hcp >= 7, heart_len >= 3 -> 3H
+    RULE PR_1H3D_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1H3D_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3h_opener
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1H3D3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+        RULE PR_1H3D3S_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1H3DX_4H: PRIORITY 88 IF heart_len >= 6 -> 4H
+        RULE PR_1H3DX_3S: PRIORITY 86 IF spade_len >= 4 -> 3S
+        RULE PR_1H3DX_3H: PRIORITY 84 IF heart_len >= 5 -> 3H
+        RULE PR_1H3DX_PASS: PRIORITY 20 IF TRUE -> PASS
 
 NODE prec_1h_resp:
   # Precision 1H limited responses (precision.dsl + Precision.txt):
-  # 3NT 14-15 w/ 3-card fit, 4H game/preempt, 3H 11-13 3+ fit, 2H 8-10 3+ fit,
-  # 1S 6+ 4+S, 1NT 8-15 forcing one round
+  # 4C Gerber slam ask (18+ 4+ fit), 3NT 14-15 w/ 3-card fit, 4H game/preempt, 3H 11-13 3+ fit,
+  # 2H 8-10 3+ fit, 1S 6+ 4+S, 1NT 8-15 forcing one round
+  RULE PR_1H_4C_GERB: PRIORITY 94 IF hcp >= 18, heart_len >= 4 -> 4C
   RULE PR_1H_3NT_FIT: PRIORITY 90 IF hcp >= 14, hcp <= 15, heart_len == 3, is_balanced == True -> 3NT
   RULE PR_1H_4H_GAME: PRIORITY 88 IF hcp >= 13, heart_len >= 4 -> 4H
   RULE PR_1H_4H_PRE: PRIORITY 86 IF hcp >= 6, hcp <= 10, heart_len >= 5 -> 4H
@@ -1748,7 +2404,7 @@ NODE prec_1h_resp:
       ON 3H:
         RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
         ON PASS:
-          RULE PR_1H1S3H_4H: PRIORITY 88 IF hcp >= 9, heart_len >= 2 -> 4H
+          RULE PR_1H1S3H_4H: PRIORITY 88 IF hcp >= 8, heart_len >= 2 -> 4H
           RULE PR_1H1S3H_3NT: PRIORITY 82 IF hcp >= 11 -> 3NT
           RULE PR_1H1S3H_PASS: PRIORITY 20 IF TRUE -> PASS
       ON 3S:
@@ -1786,6 +2442,10 @@ NODE prec_1h_resp:
           RULE PR_1H1S1N_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 2NT: GOTO prec_inv_2nt_accept
 
+  ON 4C:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS: GOTO prec_gerber_1h
+
   ON PASS: GOTO brill_minus::bal_vs_1h
 
 NODE opp_1s:
@@ -1794,14 +2454,28 @@ NODE opp_1s:
   RULE PR_DEF_1S_2S_MICHD: PRIORITY 90 IF hcp >= 14, heart_len >= 5, diamond_len >= 5 -> 2S
   RULE PR_DEF_1S_1NT: PRIORITY 88 IF hcp >= 16, hcp <= 18, is_balanced == True -> 1NT
   RULE PR_DEF_1S_X: PRIORITY 86 IF hcp >= 13, spade_len <= 2 -> X
-  RULE PR_DEF_1S_2H: PRIORITY 80 IF hcp >= 11, hcp <= 15, heart_len >= 5 -> 2H
-  RULE PR_DEF_1S_2D: PRIORITY 79 IF hcp >= 11, hcp <= 15, diamond_len >= 5, diamond_is_longest == True -> 2D
-  RULE PR_DEF_1S_2C: PRIORITY 78 IF hcp >= 11, hcp <= 15, club_len >= 5, club_is_longest == True -> 2C
+  RULE PR_DEF_1S_2H: PRIORITY 80 IF hcp >= 12, hcp <= 15, heart_len >= 5 -> 2H
+  RULE PR_DEF_1S_2H_6: PRIORITY 79 IF hcp >= 10, hcp <= 15, heart_len >= 6 -> 2H
+  RULE PR_DEF_1S_2D: PRIORITY 78 IF hcp >= 12, hcp <= 15, diamond_len >= 5, diamond_is_longest == True -> 2D
+  RULE PR_DEF_1S_2D_6: PRIORITY 77 IF hcp >= 10, hcp <= 15, diamond_len >= 6, diamond_is_longest == True -> 2D
+  RULE PR_DEF_1S_2C: PRIORITY 76 IF hcp >= 12, hcp <= 15, club_len >= 5, club_is_longest == True -> 2C
+  RULE PR_DEF_1S_2C_6: PRIORITY 75 IF hcp >= 10, hcp <= 15, club_len >= 6, club_is_longest == True -> 2C
   RULE PR_DEF_1S_PASS: PRIORITY 1 IF TRUE -> PASS
   ON PASS: GOTO prec_1s_resp
   ON 1NT: GOTO brill_minus::adv_over_1nt
   ON 2S: GOTO brill_minus::mich_vs_1s
-  ON 2NT: GOTO brill_minus::adv_u2nt_cd
+  ON 2NT:
+    RULE PR_1S2NT_4S: PRIORITY 90 IF hcp >= 9, spade_len >= 4 -> 4S
+    RULE PR_1S2NT_4S_PRE: PRIORITY 88 IF hcp >= 6, spade_len >= 5 -> 4S
+    RULE PR_1S2NT_3S: PRIORITY 85 IF hcp >= 6, spade_len >= 3 -> 3S
+    RULE PR_1S2NT_3H: PRIORITY 83 IF hcp >= 10, heart_len >= 5 -> 3H
+    RULE PR_1S2NT_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1S2NT_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_U2S_5D: PRIORITY 85 IF diamond_len >= 4, d_is_best_minor == True, hcp >= 13 -> 5D
+      RULE PR_ADV_U2S_5C: PRIORITY 84 IF club_len >= 4, c_is_best_minor == True, hcp >= 13 -> 5C
+      RULE PR_ADV_U2S_3D: PRIORITY 78 IF d_is_best_minor == True -> 3D
+      RULE PR_ADV_U2S_3C: PRIORITY 10 IF TRUE -> 3C
   ON X:
     RULE PR_1SX_XX: PRIORITY 90 IF hcp >= 10, spade_len <= 2 -> XX
     RULE PR_1SX_4S: PRIORITY 88 IF hcp >= 6, hcp <= 10, spade_len >= 5 -> 4S
@@ -1809,6 +2483,7 @@ NODE opp_1s:
     RULE PR_1SX_2S: PRIORITY 82 IF hcp >= 6, hcp <= 10, spade_len >= 3 -> 2S
     RULE PR_1SX_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_tko_vs_1s
+    ON XX: GOTO brill_minus::adv_tko_vs_1s
   ON 2H:
     RULE PR_1S2H_4S: PRIORITY 88 IF hcp >= 12, spade_len >= 4 -> 4S
     RULE PR_1S2H_3S: PRIORITY 85 IF hcp >= 10, spade_len >= 3 -> 3S
@@ -1816,6 +2491,12 @@ NODE opp_1s:
     RULE PR_1S2H_X: PRIORITY 80 IF hcp >= 9, club_len >= 4, diamond_len >= 4 -> X
     RULE PR_1S2H_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_2h_oc
+    ON 2S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_2s_opener
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3s_opener
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1s2h
@@ -1826,6 +2507,12 @@ NODE opp_1s:
     RULE PR_1S2D_X: PRIORITY 80 IF hcp >= 8, heart_len >= 4 -> X
     RULE PR_1S2D_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_2d_oc
+    ON 2S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_2s_opener
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3s_opener
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1s2m
@@ -1836,11 +2523,62 @@ NODE opp_1s:
     RULE PR_1S2C_X: PRIORITY 80 IF hcp >= 8, heart_len >= 4 -> X
     RULE PR_1S2C_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_over_2c_oc
+    ON 2S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_2s_opener
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3s_opener
     ON X:
       RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
       ON PASS: GOTO prec_negx_opener_1s2m
+  ON 3C:
+    RULE PR_1S3C_4S_3: PRIORITY 88 IF hcp >= 9, spade_len >= 3 -> 4S
+    RULE PR_1S3C_4S_4: PRIORITY 87 IF hcp >= 6, spade_len >= 4 -> 4S
+    RULE PR_1S3C_3H: PRIORITY 85 IF hcp >= 11, heart_len >= 5 -> 3H
+    RULE PR_1S3C_3S: PRIORITY 83 IF hcp >= 7, spade_len >= 3 -> 3S
+    RULE PR_1S3C_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1S3C_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3s_opener
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1S3C3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1S3C3H_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1S3CX_4S: PRIORITY 88 IF spade_len >= 6 -> 4S
+        RULE PR_1S3CX_3H: PRIORITY 86 IF heart_len >= 4 -> 3H
+        RULE PR_1S3CX_3S: PRIORITY 84 IF spade_len >= 5 -> 3S
+        RULE PR_1S3CX_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3D:
+    RULE PR_1S3D_4S_3: PRIORITY 88 IF hcp >= 9, spade_len >= 3 -> 4S
+    RULE PR_1S3D_4S_4: PRIORITY 87 IF hcp >= 6, spade_len >= 4 -> 4S
+    RULE PR_1S3D_3H: PRIORITY 85 IF hcp >= 11, heart_len >= 5 -> 3H
+    RULE PR_1S3D_3S: PRIORITY 83 IF hcp >= 7, spade_len >= 3 -> 3S
+    RULE PR_1S3D_X: PRIORITY 80 IF hcp >= 10 -> X
+    RULE PR_1S3D_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON 3S:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS: GOTO prec_comp_3s_opener
+    ON 3H:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1S3D3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+        RULE PR_1S3D3H_PASS: PRIORITY 20 IF TRUE -> PASS
+    ON X:
+      RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+      ON PASS:
+        RULE PR_1S3DX_4S: PRIORITY 88 IF spade_len >= 6 -> 4S
+        RULE PR_1S3DX_3H: PRIORITY 86 IF heart_len >= 4 -> 3H
+        RULE PR_1S3DX_3S: PRIORITY 84 IF spade_len >= 5 -> 3S
+        RULE PR_1S3DX_PASS: PRIORITY 20 IF TRUE -> PASS
 
 NODE prec_1s_resp:
+  RULE PR_1S_4C_GERB: PRIORITY 94 IF hcp >= 18, spade_len >= 4 -> 4C
   RULE PR_1S_3NT_FIT: PRIORITY 90 IF hcp >= 14, hcp <= 15, spade_len == 3, is_balanced == True -> 3NT
   RULE PR_1S_4S_GAME: PRIORITY 88 IF hcp >= 13, spade_len >= 4 -> 4S
   RULE PR_1S_4S_PRE: PRIORITY 86 IF hcp >= 6, hcp <= 10, spade_len >= 5 -> 4S
@@ -1975,6 +2713,10 @@ NODE prec_1s_resp:
           RULE PR_1S1N2C_PASS: PRIORITY 20 IF TRUE -> PASS
           ON 2NT: GOTO prec_inv_2nt_accept
 
+  ON 4C:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS: GOTO prec_gerber_1s
+
   ON PASS: GOTO brill_minus::bal_vs_1s
 
 # =============================================================================
@@ -2038,7 +2780,7 @@ NODE prec_2nt_resp:
 
   ON 4C:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
-    ON PASS: GOTO prec_gerber_resp
+    ON PASS: GOTO prec_gerber_2nt
 
   ON 4NT:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
@@ -2047,15 +2789,100 @@ NODE prec_2nt_resp:
       RULE PR_2NT4N_PASS: PRIORITY 80 IF TRUE -> PASS
 
 NODE prec_gerber_resp:
-  # Gerber 4C Ace asking: 4D=0/4, 4H=1, 4S=2, 4NT=3
+  # Gerber 4C Ace asking over NT: 4D=0/4, 4H=1, 4S=2, 4NT=3 + slam placement
   RULE PR_GERB_4D0: PRIORITY 95 IF ace_count == 0 -> 4D
   RULE PR_GERB_4D4: PRIORITY 95 IF ace_count == 4 -> 4D
   RULE PR_GERB_4H: PRIORITY 95 IF ace_count == 1 -> 4H
   RULE PR_GERB_4S: PRIORITY 95 IF ace_count == 2 -> 4S
   RULE PR_GERB_4NT: PRIORITY 95 IF ace_count == 3 -> 4NT
+  ON 4D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GN4D_7NT: PRIORITY 92 IF ace_count == 4, hcp >= 19, controls >= 10 -> 7NT
+      RULE PR_GN4D_6NT: PRIORITY 88 IF ace_count >= 3 -> 6NT
+      RULE PR_GN4D_4NT: PRIORITY 80 IF TRUE -> 4NT
+  ON 4H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GN4H_7NT: PRIORITY 92 IF ace_count == 3, hcp >= 19, controls >= 8 -> 7NT
+      RULE PR_GN4H_6NT: PRIORITY 88 IF ace_count >= 2 -> 6NT
+      RULE PR_GN4H_4NT: PRIORITY 80 IF TRUE -> 4NT
+  ON 4S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GN4S_7NT: PRIORITY 92 IF ace_count == 2, hcp >= 19, controls >= 6 -> 7NT
+      RULE PR_GN4S_6NT: PRIORITY 88 IF ace_count >= 1 -> 6NT
+      RULE PR_GN4S_4NT: PRIORITY 80 IF TRUE -> 4NT
+  ON 4NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GN4N_7NT: PRIORITY 92 IF ace_count >= 1, hcp >= 19, controls >= 4 -> 7NT
+      RULE PR_GN4N_6NT: PRIORITY 88 IF TRUE -> 6NT
+
+NODE prec_gerber_1h:
+  # Gerber 4C Ace asking with Hearts agreed: 4D=0/4, 4H=1, 4S=2, 4NT=3 + slam placement
+  RULE PR_GERBH_4D0: PRIORITY 95 IF ace_count == 0 -> 4D
+  RULE PR_GERBH_4D4: PRIORITY 95 IF ace_count == 4 -> 4D
+  RULE PR_GERBH_4H: PRIORITY 95 IF ace_count == 1 -> 4H
+  RULE PR_GERBH_4S: PRIORITY 95 IF ace_count == 2 -> 4S
+  RULE PR_GERBH_4NT: PRIORITY 95 IF ace_count == 3 -> 4NT
+  ON 4D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GH4D_7H: PRIORITY 92 IF ace_count == 4, hcp >= 19, controls >= 10 -> 7H
+      RULE PR_GH4D_6H: PRIORITY 88 IF ace_count >= 3 -> 6H
+      RULE PR_GH4D_4H: PRIORITY 80 IF TRUE -> 4H
+  ON 4H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GH4H_7H: PRIORITY 92 IF ace_count == 3, hcp >= 19, controls >= 8 -> 7H
+      RULE PR_GH4H_6H: PRIORITY 88 IF ace_count >= 2 -> 6H
+      RULE PR_GH4H_PASS: PRIORITY 80 IF TRUE -> PASS
+  ON 4S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GH4S_7H: PRIORITY 92 IF ace_count == 2, hcp >= 19, controls >= 6 -> 7H
+      RULE PR_GH4S_6H: PRIORITY 88 IF ace_count >= 1 -> 6H
+      RULE PR_GH4S_5H: PRIORITY 80 IF TRUE -> 5H
+  ON 4NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GH4N_7H: PRIORITY 92 IF ace_count >= 1, hcp >= 19, controls >= 4 -> 7H
+      RULE PR_GH4N_6H: PRIORITY 88 IF TRUE -> 6H
+
+NODE prec_gerber_1s:
+  # Gerber 4C Ace asking with Spades agreed: 4D=0/4, 4H=1, 4S=2, 4NT=3 + slam placement
+  RULE PR_GERBS_4D0: PRIORITY 95 IF ace_count == 0 -> 4D
+  RULE PR_GERBS_4D4: PRIORITY 95 IF ace_count == 4 -> 4D
+  RULE PR_GERBS_4H: PRIORITY 95 IF ace_count == 1 -> 4H
+  RULE PR_GERBS_4S: PRIORITY 95 IF ace_count == 2 -> 4S
+  RULE PR_GERBS_4NT: PRIORITY 95 IF ace_count == 3 -> 4NT
+  ON 4D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GS4D_7S: PRIORITY 92 IF ace_count == 4, hcp >= 19, controls >= 10 -> 7S
+      RULE PR_GS4D_6S: PRIORITY 88 IF ace_count >= 3 -> 6S
+      RULE PR_GS4D_4S: PRIORITY 80 IF TRUE -> 4S
+  ON 4H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GS4H_7S: PRIORITY 92 IF ace_count == 3, hcp >= 19, controls >= 8 -> 7S
+      RULE PR_GS4H_6S: PRIORITY 88 IF ace_count >= 2 -> 6S
+      RULE PR_GS4H_4S: PRIORITY 80 IF TRUE -> 4S
+  ON 4S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GS4S_7S: PRIORITY 92 IF ace_count == 2, hcp >= 19, controls >= 6 -> 7S
+      RULE PR_GS4S_6S: PRIORITY 88 IF ace_count >= 1 -> 6S
+      RULE PR_GS4S_PASS: PRIORITY 80 IF TRUE -> PASS
+  ON 4NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_GS4N_7S: PRIORITY 92 IF ace_count >= 1, hcp >= 19, controls >= 4 -> 7S
+      RULE PR_GS4N_6S: PRIORITY 88 IF TRUE -> 6S
 
 # =============================================================================
-# WEAK OPENINGS (2H/2S/3C/3D/3H/3S/4H/4S)
+# WEAK OPENINGS (2H/2S/3C/3D/3H/3S/3NT/4x/5m)
 # =============================================================================
 
 NODE opp_2h:
@@ -2075,6 +2902,23 @@ NODE opp_2h:
     RULE PR_2HX_3H: PRIORITY 82 IF heart_len >= 3, hcp >= 6 -> 3H
     RULE PR_2HX_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_tko_vs_2h
+    ON XX: GOTO brill_minus::adv_tko_vs_2h
+  ON 2NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_2H2N_3C: PRIORITY 88 IF hcp >= 8, spade_len >= 4 -> 3C
+      RULE PR_ADV_2H2N_3NT: PRIORITY 84 IF hcp >= 8 -> 3NT
+      RULE PR_ADV_2H2N_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3C:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_ADV_2H2N3C_3S: PRIORITY 88 IF spade_len >= 4 -> 3S
+          RULE PR_ADV_2H2N3C_3NT: PRIORITY 82 IF TRUE -> 3NT
+          ON 3S:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_ADV_2H2N3C3S_4S: PRIORITY 88 IF spade_len >= 4 -> 4S
+              RULE PR_ADV_2H2N3C3S_3NT: PRIORITY 82 IF TRUE -> 3NT
 
 NODE opp_2s:
   RULE PR_DEF_2S_X: PRIORITY 84 IF hcp >= 14, spade_len <= 2 -> X
@@ -2092,11 +2936,123 @@ NODE opp_2s:
     RULE PR_2SX_3S: PRIORITY 82 IF spade_len >= 3, hcp >= 6 -> 3S
     RULE PR_2SX_PASS: PRIORITY 10 IF TRUE -> PASS
     ON PASS: GOTO brill_minus::adv_tko_vs_2s
+    ON XX: GOTO brill_minus::adv_tko_vs_2s
+  ON 2NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_2S2N_3C: PRIORITY 88 IF hcp >= 8, heart_len >= 4 -> 3C
+      RULE PR_ADV_2S2N_3NT: PRIORITY 84 IF hcp >= 8 -> 3NT
+      RULE PR_ADV_2S2N_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3C:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_ADV_2S2N3C_3H: PRIORITY 88 IF heart_len >= 4 -> 3H
+          RULE PR_ADV_2S2N3C_3NT: PRIORITY 82 IF TRUE -> 3NT
+          ON 3H:
+            RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+            ON PASS:
+              RULE PR_ADV_2S2N3C3H_4H: PRIORITY 88 IF heart_len >= 4 -> 4H
+              RULE PR_ADV_2S2N3C3H_3NT: PRIORITY 82 IF TRUE -> 3NT
 
-NODE opp_preempt:
-  RULE PR_DEF_PRE_PASS: PRIORITY 1 IF TRUE -> PASS
+NODE opp_3c:
+  RULE PR_DEF_3C_3NT: PRIORITY 88 IF hcp >= 16, c_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_DEF_3C_3NT_STR: PRIORITY 86 IF hcp >= 19, c_stopper >= 1 -> 3NT
+  RULE PR_DEF_3C_X: PRIORITY 84 IF hcp >= 14, club_len <= 2 -> X
+  RULE PR_DEF_3C_3S: PRIORITY 82 IF hcp >= 13, spade_len >= 5, s_is_best_major == True -> 3S
+  RULE PR_DEF_3C_3H: PRIORITY 81 IF hcp >= 13, heart_len >= 5 -> 3H
+  RULE PR_DEF_3C_PASS: PRIORITY 1 IF TRUE -> PASS
   ON PASS:
-    RULE PR_PRE_RESP_PASS: PRIORITY 10 IF TRUE -> PASS
+    RULE PR_3C_3NT: PRIORITY 84 IF hcp >= 16, is_balanced == True -> 3NT
+    RULE PR_3C_4C: PRIORITY 80 IF hcp >= 8, club_len >= 4 -> 4C
+    RULE PR_3C_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_bal_3c
+  ON X:
+    RULE PR_3CX_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_3CX_PEN: PRIORITY 90 IF club_len >= 4, hcp >= 9 -> PASS
+      RULE PR_ADV_3CX_4S_5: PRIORITY 86 IF spade_len >= 5, hcp >= 8 -> 4S
+      RULE PR_ADV_3CX_4S_4: PRIORITY 85 IF spade_len >= 4, hcp >= 9, s_is_best_major == True -> 4S
+      RULE PR_ADV_3CX_4H_5: PRIORITY 84 IF heart_len >= 5, hcp >= 8 -> 4H
+      RULE PR_ADV_3CX_4H_4: PRIORITY 83 IF heart_len >= 4, hcp >= 9 -> 4H
+      RULE PR_ADV_3CX_3NT: PRIORITY 82 IF c_stopper >= 1, hcp >= 11 -> 3NT
+      RULE PR_ADV_3CX_3S: PRIORITY 78 IF spade_len >= 4, s_is_best_major == True -> 3S
+      RULE PR_ADV_3CX_3H: PRIORITY 77 IF heart_len >= 4 -> 3H
+      RULE PR_ADV_3CX_3D: PRIORITY 75 IF diamond_len >= 5 -> 3D
+      RULE PR_ADV_3CX_3D_FB: PRIORITY 68 IF diamond_len >= 4 -> 3D
+      RULE PR_ADV_3CX_3S_FB: PRIORITY 64 IF spade_len >= 3 -> 3S
+      RULE PR_ADV_3CX_3H_FB: PRIORITY 63 IF heart_len >= 3 -> 3H
+      RULE PR_ADV_3CX_PASS: PRIORITY 10 IF TRUE -> PASS
+
+NODE opp_3d:
+  RULE PR_DEF_3D_3NT: PRIORITY 88 IF hcp >= 16, d_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_DEF_3D_3NT_STR: PRIORITY 86 IF hcp >= 19, d_stopper >= 1 -> 3NT
+  RULE PR_DEF_3D_X: PRIORITY 84 IF hcp >= 14, diamond_len <= 2 -> X
+  RULE PR_DEF_3D_3S: PRIORITY 82 IF hcp >= 13, spade_len >= 5, s_is_best_major == True -> 3S
+  RULE PR_DEF_3D_3H: PRIORITY 81 IF hcp >= 13, heart_len >= 5 -> 3H
+  RULE PR_DEF_3D_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON PASS:
+    RULE PR_3D_3NT: PRIORITY 84 IF hcp >= 16, is_balanced == True -> 3NT
+    RULE PR_3D_4D: PRIORITY 80 IF hcp >= 8, diamond_len >= 4 -> 4D
+    RULE PR_3D_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_bal_3d
+  ON X:
+    RULE PR_3DX_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_3DX_PEN: PRIORITY 90 IF diamond_len >= 4, hcp >= 9 -> PASS
+      RULE PR_ADV_3DX_4S_5: PRIORITY 86 IF spade_len >= 5, hcp >= 8 -> 4S
+      RULE PR_ADV_3DX_4S_4: PRIORITY 85 IF spade_len >= 4, hcp >= 9, s_is_best_major == True -> 4S
+      RULE PR_ADV_3DX_4H_5: PRIORITY 84 IF heart_len >= 5, hcp >= 8 -> 4H
+      RULE PR_ADV_3DX_4H_4: PRIORITY 83 IF heart_len >= 4, hcp >= 9 -> 4H
+      RULE PR_ADV_3DX_3NT: PRIORITY 82 IF d_stopper >= 1, hcp >= 11 -> 3NT
+      RULE PR_ADV_3DX_3S: PRIORITY 78 IF spade_len >= 4, s_is_best_major == True -> 3S
+      RULE PR_ADV_3DX_3H: PRIORITY 77 IF heart_len >= 4 -> 3H
+      RULE PR_ADV_3DX_4C: PRIORITY 74 IF club_len >= 5 -> 4C
+      RULE PR_ADV_3DX_4C_FB: PRIORITY 66 IF club_len >= 4 -> 4C
+      RULE PR_ADV_3DX_3S_FB: PRIORITY 64 IF spade_len >= 3 -> 3S
+      RULE PR_ADV_3DX_3H_FB: PRIORITY 63 IF heart_len >= 3 -> 3H
+      RULE PR_ADV_3DX_PASS: PRIORITY 10 IF TRUE -> PASS
+
+NODE opp_3h:
+  RULE PR_DEF_3H_3NT: PRIORITY 88 IF hcp >= 16, h_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_DEF_3H_3NT_STR: PRIORITY 86 IF hcp >= 19, h_stopper >= 1 -> 3NT
+  RULE PR_DEF_3H_X: PRIORITY 84 IF hcp >= 14, heart_len <= 2 -> X
+  RULE PR_DEF_3H_3S: PRIORITY 82 IF hcp >= 13, spade_len >= 5 -> 3S
+  RULE PR_DEF_3H_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON PASS:
+    RULE PR_3H_4H_FIT: PRIORITY 86 IF hcp >= 11, heart_len >= 3 -> 4H
+    RULE PR_3H_4H_PRE: PRIORITY 84 IF hcp >= 6, heart_len >= 4 -> 4H
+    RULE PR_3H_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_bal_3h
+  ON X:
+    RULE PR_3HX_4H: PRIORITY 84 IF heart_len >= 4, hcp >= 6 -> 4H
+    RULE PR_3HX_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO brill_minus::adv_tko_vs_3h
+
+NODE opp_3s:
+  RULE PR_DEF_3S_3NT: PRIORITY 88 IF hcp >= 16, s_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_DEF_3S_3NT_STR: PRIORITY 86 IF hcp >= 19, s_stopper >= 1 -> 3NT
+  RULE PR_DEF_3S_X: PRIORITY 84 IF hcp >= 14, spade_len <= 2 -> X
+  RULE PR_DEF_3S_4H: PRIORITY 82 IF hcp >= 14, heart_len >= 5 -> 4H
+  RULE PR_DEF_3S_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON PASS:
+    RULE PR_3S_4S_FIT: PRIORITY 86 IF hcp >= 11, spade_len >= 3 -> 4S
+    RULE PR_3S_4S_PRE: PRIORITY 84 IF hcp >= 6, spade_len >= 4 -> 4S
+    RULE PR_3S_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO prec_bal_3s
+  ON X:
+    RULE PR_3SX_4S: PRIORITY 84 IF spade_len >= 4, hcp >= 6 -> 4S
+    RULE PR_3SX_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS: GOTO brill_minus::adv_tko_vs_3s
+
+NODE opp_high_pre:
+  RULE PR_DEF_HPRE_X: PRIORITY 86 IF hcp >= 16 -> X
+  RULE PR_DEF_HPRE_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON PASS:
+    RULE PR_HPRE_RESP_PASS: PRIORITY 10 IF TRUE -> PASS
+  ON X:
+    RULE PR_HPREX_RESP_PASS: PRIORITY 10 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_HPREX_ADV_PASS: PRIORITY 10 IF TRUE -> PASS
 
 # =============================================================================
 # BALANCING SEAT OVER LIMITED 2C (1D/1H/1S/1NT/2H/2S delegate to brill_minus)
@@ -2200,11 +3156,23 @@ NODE prec_1c_int_opener_2m:
       RULE PR_1CI_2M3H_3NT: PRIORITY 82 IF TRUE -> 3NT
 
 NODE prec_1c_int_opener_2nt:
-  # After 1C - (1x) - 2NT (8+ bal w/ stopper)
+  # After 1C - (1x) - 2NT (8+ bal w/ stopper): check 5-card major fit before 3NT
   RULE PR_1CI_2N_4S: PRIORITY 90 IF spade_len >= 6, s_is_best_major == True -> 4S
   RULE PR_1CI_2N_4H: PRIORITY 89 IF heart_len >= 6 -> 4H
   RULE PR_1CI_2N_6NT: PRIORITY 88 IF hcp >= 24, is_balanced == True -> 6NT
+  RULE PR_1CI_2N_3S: PRIORITY 86 IF spade_len >= 5, s_is_best_major == True -> 3S
+  RULE PR_1CI_2N_3H: PRIORITY 85 IF heart_len >= 5 -> 3H
   RULE PR_1CI_2N_3NT: PRIORITY 82 IF TRUE -> 3NT
+  ON 3S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CI_2N3S_4S: PRIORITY 88 IF spade_len >= 3 -> 4S
+      RULE PR_1CI_2N3S_3NT: PRIORITY 82 IF TRUE -> 3NT
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CI_2N3H_4H: PRIORITY 88 IF heart_len >= 3 -> 4H
+      RULE PR_1CI_2N3H_3NT: PRIORITY 82 IF TRUE -> 3NT
 
 NODE prec_1c_int_opener_semi:
   # Opener after 1C - (1x) - X or 1C - (X) - 1D (5-7+ artificial): NEVER pass X!
@@ -2226,6 +3194,12 @@ NODE prec_1c_int_opener_semi:
       RULE PR_1CIS_2S_3S: PRIORITY 84 IF spade_len >= 3 -> 3S
       RULE PR_1CIS_2S_3NT: PRIORITY 82 IF hcp >= 8 -> 3NT
       RULE PR_1CIS_2S_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3S:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1CIS_2S3S_4S_17: PRIORITY 88 IF hcp >= 17 -> 4S
+          RULE PR_1CIS_2S3S_4S_6: PRIORITY 86 IF hcp >= 16, spade_len >= 6 -> 4S
+          RULE PR_1CIS_2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
   ON 2H:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
     ON PASS:
@@ -2233,6 +3207,12 @@ NODE prec_1c_int_opener_semi:
       RULE PR_1CIS_2H_3H: PRIORITY 84 IF heart_len >= 3 -> 3H
       RULE PR_1CIS_2H_3NT: PRIORITY 82 IF hcp >= 8 -> 3NT
       RULE PR_1CIS_2H_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1CIS_2H3H_4H_17: PRIORITY 88 IF hcp >= 17 -> 4H
+          RULE PR_1CIS_2H3H_4H_6: PRIORITY 86 IF hcp >= 16, heart_len >= 6 -> 4H
+          RULE PR_1CIS_2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
   ON 1NT:
     RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
     ON PASS:
@@ -2353,6 +3333,33 @@ NODE prec_negx_opener_1d1s:
   RULE PR_NX1D1S_2C: PRIORITY 82 IF club_len >= 5 -> 2C
   RULE PR_NX1D1S_1NT: PRIORITY 80 IF s_stopper >= 1 -> 1NT
   RULE PR_NX1D1S_2D_FB: PRIORITY 70 IF TRUE -> 2D
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_NX1D1S3H_4H: PRIORITY 88 IF hcp >= 10 -> 4H
+      RULE PR_NX1D1S3H_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 2H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_NX1D1S2H_4H: PRIORITY 88 IF hcp >= 13 -> 4H
+      RULE PR_NX1D1S2H_3H: PRIORITY 84 IF hcp >= 11 -> 3H
+      RULE PR_NX1D1S2H_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3H: GOTO prec_inv_3h_accept
+  ON 2D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_NX1D1S2D_3NT: PRIORITY 88 IF hcp >= 12, s_stopper >= 1 -> 3NT
+      RULE PR_NX1D1S2D_2NT: PRIORITY 84 IF hcp >= 10, s_stopper >= 1 -> 2NT
+      RULE PR_NX1D1S2D_2H: PRIORITY 82 IF hcp >= 10, heart_len >= 5 -> 2H
+      RULE PR_NX1D1S2D_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2NT: GOTO prec_inv_2nt_accept
+  ON 1NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_NX1D1S1N_3NT: PRIORITY 88 IF hcp >= 13 -> 3NT
+      RULE PR_NX1D1S1N_2NT: PRIORITY 84 IF hcp >= 11 -> 2NT
+      RULE PR_NX1D1S1N_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 2NT: GOTO prec_inv_2nt_accept
 
 NODE prec_negx_opener_1d2c:
   # Opener rebids after 1D - (2C) - X (negative double showing both majors)
@@ -2395,3 +3402,377 @@ NODE prec_negx_opener_1s2m:
   RULE PR_NX1S2M_2S: PRIORITY 84 IF spade_len >= 6 -> 2S
   RULE PR_NX1S2M_2NT: PRIORITY 80 IF is_balanced == True -> 2NT
   RULE PR_NX1S2M_2S_FB: PRIORITY 70 IF TRUE -> 2S
+
+NODE prec_1c_int_opener_semi_1s:
+  # Opener after 1C - (1S) - X (5-7+ artificial): avoid 1NT without spade stopper / with 4+H short spades
+  RULE PR_1CIS1_4H: PRIORITY 92 IF hcp >= 19, heart_len >= 6 -> 4H
+  RULE PR_1CIS1_3NT: PRIORITY 90 IF hcp >= 19, is_balanced == True, s_stopper >= 1 -> 3NT
+  RULE PR_1CIS1_2H: PRIORITY 87 IF heart_len >= 5 -> 2H
+  RULE PR_1CIS1_2H_4: PRIORITY 86 IF heart_len >= 4, spade_len <= 2 -> 2H
+  RULE PR_1CIS1_2NT: PRIORITY 84 IF hcp >= 18, is_balanced == True, s_stopper >= 1 -> 2NT
+  RULE PR_1CIS1_1NT: PRIORITY 82 IF is_balanced == True, s_stopper >= 1 -> 1NT
+  RULE PR_1CIS1_2D: PRIORITY 80 IF diamond_len >= 5, d_is_best_minor == True -> 2D
+  RULE PR_1CIS1_2C: PRIORITY 79 IF club_len >= 5 -> 2C
+  RULE PR_1CIS1_2D_4: PRIORITY 76 IF diamond_len >= 4, d_is_best_minor == True -> 2D
+  RULE PR_1CIS1_2C_4: PRIORITY 75 IF club_len >= 4 -> 2C
+  RULE PR_1CIS1_1NT_FB: PRIORITY 70 IF TRUE -> 1NT
+  ON 2H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CIS1_2H_4H_4: PRIORITY 89 IF hcp >= 6, heart_len >= 4 -> 4H
+      RULE PR_1CIS1_2H_4H_3: PRIORITY 88 IF hcp >= 8, heart_len >= 3 -> 4H
+      RULE PR_1CIS1_2H_3H: PRIORITY 84 IF heart_len >= 3 -> 3H
+      RULE PR_1CIS1_2H_3NT: PRIORITY 82 IF hcp >= 8, s_stopper >= 1 -> 3NT
+      RULE PR_1CIS1_2H_2NT: PRIORITY 80 IF hcp >= 7, s_stopper >= 1 -> 2NT
+      RULE PR_1CIS1_2H_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1CIS1_2H3H_4H: PRIORITY 88 IF hcp >= 17 -> 4H
+          RULE PR_1CIS1_2H3H_4H_5: PRIORITY 86 IF hcp >= 16, heart_len >= 5 -> 4H
+          RULE PR_1CIS1_2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 2D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CIS1_2D_2H: PRIORITY 86 IF heart_len >= 5 -> 2H
+      RULE PR_1CIS1_2D_3NT: PRIORITY 84 IF hcp >= 8, s_stopper >= 1 -> 3NT
+      RULE PR_1CIS1_2D_2NT: PRIORITY 80 IF hcp >= 7, s_stopper >= 1 -> 2NT
+      RULE PR_1CIS1_2D_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 2C:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CIS1_2C_2H: PRIORITY 86 IF heart_len >= 5 -> 2H
+      RULE PR_1CIS1_2C_3NT: PRIORITY 84 IF hcp >= 8, s_stopper >= 1 -> 3NT
+      RULE PR_1CIS1_2C_2NT: PRIORITY 80 IF hcp >= 7, s_stopper >= 1 -> 2NT
+      RULE PR_1CIS1_2C_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 1NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CIS1_1N_3NT: PRIORITY 88 IF hcp >= 8 -> 3NT
+      RULE PR_1CIS1_1N_2H: PRIORITY 84 IF heart_len >= 5 -> 2H
+      RULE PR_1CIS1_1N_2NT: PRIORITY 80 IF hcp >= 7 -> 2NT
+      RULE PR_1CIS1_1N_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 2NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CIS1_2N_3NT: PRIORITY 88 IF hcp >= 6 -> 3NT
+      RULE PR_1CIS1_2N_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_comp_2h_opener:
+  # Opener continuation after 1H - (overcall) - 2H
+  RULE PR_C2H_4H: PRIORITY 88 IF hcp >= 15 -> 4H
+  RULE PR_C2H_4H_5: PRIORITY 87 IF hcp >= 14, heart_len >= 5 -> 4H
+  RULE PR_C2H_3H: PRIORITY 84 IF hcp >= 14 -> 3H
+  RULE PR_C2H_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_C2H3H_4H: PRIORITY 88 IF hcp >= 9 -> 4H
+      RULE PR_C2H3H_4H_4: PRIORITY 87 IF hcp >= 8, heart_len >= 4 -> 4H
+      RULE PR_C2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_comp_3h_opener:
+  # Opener continuation after 1H - (overcall) - 3H
+  RULE PR_C3H_4H: PRIORITY 88 IF hcp >= 14 -> 4H
+  RULE PR_C3H_4H_5: PRIORITY 87 IF hcp >= 13, heart_len >= 5 -> 4H
+  RULE PR_C3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_comp_2s_opener:
+  # Opener continuation after 1S - (overcall) - 2S
+  RULE PR_C2S_4S: PRIORITY 88 IF hcp >= 15 -> 4S
+  RULE PR_C2S_4S_5: PRIORITY 87 IF hcp >= 14, spade_len >= 5 -> 4S
+  RULE PR_C2S_3S: PRIORITY 84 IF hcp >= 14 -> 3S
+  RULE PR_C2S_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_C2S3S_4S: PRIORITY 88 IF hcp >= 9 -> 4S
+      RULE PR_C2S3S_4S_4: PRIORITY 87 IF hcp >= 8, spade_len >= 4 -> 4S
+      RULE PR_C2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_comp_3s_opener:
+  # Opener continuation after 1S - (overcall) - 3S
+  RULE PR_C3S_4S: PRIORITY 88 IF hcp >= 14 -> 4S
+  RULE PR_C3S_4S_5: PRIORITY 87 IF hcp >= 13, spade_len >= 5 -> 4S
+  RULE PR_C3S_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_sw_2h_resp:
+  # Responder continuation after 1D - P - 1H - (overcall) - 2H
+  RULE PR_SW2H_4H: PRIORITY 88 IF hcp >= 12 -> 4H
+  RULE PR_SW2H_4H_LTC: PRIORITY 87 IF hcp >= 10, heart_len >= 5, losing_trick_count <= 6 -> 4H
+  RULE PR_SW2H_3H: PRIORITY 84 IF hcp >= 10 -> 3H
+  RULE PR_SW2H_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3H: GOTO prec_inv_3h_accept
+
+NODE prec_sw_3h_resp:
+  # Responder continuation after 1D - P - 1H - (overcall) - 3H
+  RULE PR_SW3H_4H: PRIORITY 88 IF hcp >= 9 -> 4H
+  RULE PR_SW3H_4H_5: PRIORITY 86 IF hcp >= 8, heart_len >= 5 -> 4H
+  RULE PR_SW3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_sw_2s_resp:
+  # Responder continuation after 1D - P - 1S - (overcall) - 2S
+  RULE PR_SW2S_4S: PRIORITY 88 IF hcp >= 12 -> 4S
+  RULE PR_SW2S_4S_LTC: PRIORITY 87 IF hcp >= 10, spade_len >= 5, losing_trick_count <= 6 -> 4S
+  RULE PR_SW2S_3S: PRIORITY 84 IF hcp >= 10 -> 3S
+  RULE PR_SW2S_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3S: GOTO prec_inv_3s_accept
+
+NODE prec_sw_3s_resp:
+  # Responder continuation after 1D - P - 1S - (overcall) - 3S
+  RULE PR_SW3S_4S: PRIORITY 88 IF hcp >= 9 -> 4S
+  RULE PR_SW3S_4S_5: PRIORITY 86 IF hcp >= 8, spade_len >= 5 -> 4S
+  RULE PR_SW3S_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_gerber_2nt:
+  # Gerber 4C Ace asking over 2NT (22-23): 4D=0/4, 4H=1, 4S=2, 4NT=3 + slam placement
+  RULE PR_G2N_4D0: PRIORITY 95 IF ace_count == 0 -> 4D
+  RULE PR_G2N_4D4: PRIORITY 95 IF ace_count == 4 -> 4D
+  RULE PR_G2N_4H: PRIORITY 95 IF ace_count == 1 -> 4H
+  RULE PR_G2N_4S: PRIORITY 95 IF ace_count == 2 -> 4S
+  RULE PR_G2N_4NT: PRIORITY 95 IF ace_count == 3 -> 4NT
+  ON 4D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_G2N4D_7NT: PRIORITY 92 IF ace_count == 4, hcp >= 13 -> 7NT
+      RULE PR_G2N4D_6NT: PRIORITY 88 IF ace_count >= 3 -> 6NT
+      RULE PR_G2N4D_4NT: PRIORITY 80 IF TRUE -> 4NT
+  ON 4H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_G2N4H_7NT: PRIORITY 92 IF ace_count == 3, hcp >= 13 -> 7NT
+      RULE PR_G2N4H_6NT: PRIORITY 88 IF ace_count >= 2 -> 6NT
+      RULE PR_G2N4H_4NT: PRIORITY 80 IF TRUE -> 4NT
+  ON 4S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_G2N4S_7NT: PRIORITY 92 IF ace_count == 2, hcp >= 13 -> 7NT
+      RULE PR_G2N4S_6NT: PRIORITY 88 IF ace_count >= 1 -> 6NT
+      RULE PR_G2N4S_4NT: PRIORITY 80 IF TRUE -> 4NT
+  ON 4NT:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_G2N4N_7NT: PRIORITY 92 IF ace_count >= 1, hcp >= 13 -> 7NT
+      RULE PR_G2N4N_6NT: PRIORITY 88 IF TRUE -> 6NT
+
+NODE prec_1c_int_opener_2d_vs_1s:
+  # After 1C - (1S) - 2D (8+ GF, 5+D): check spade stopper before 3NT, prefer 3H w/ 4+H & no stopper
+  RULE PR_1CI_2DS_3H5: PRIORITY 90 IF heart_len >= 5 -> 3H
+  RULE PR_1CI_2DS_3H4: PRIORITY 88 IF heart_len >= 4, s_stopper == 0 -> 3H
+  RULE PR_1CI_2DS_3NT: PRIORITY 86 IF s_stopper >= 1 -> 3NT
+  RULE PR_1CI_2DS_3D: PRIORITY 84 IF diamond_len >= 3 -> 3D
+  RULE PR_1CI_2DS_3H_FB: PRIORITY 80 IF heart_len >= 4 -> 3H
+  RULE PR_1CI_2DS_3D_FB: PRIORITY 75 IF TRUE -> 3D
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CI_2DS3H_4H: PRIORITY 88 IF heart_len >= 4 -> 4H
+      RULE PR_1CI_2DS3H_3NT: PRIORITY 86 IF s_stopper >= 1 -> 3NT
+      RULE PR_1CI_2DS3H_4H_3: PRIORITY 84 IF heart_len >= 3 -> 4H
+      RULE PR_1CI_2DS3H_5D: PRIORITY 80 IF TRUE -> 5D
+  ON 3D:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CI_2DS3D_3NT: PRIORITY 88 IF s_stopper >= 1 -> 3NT
+      RULE PR_1CI_2DS3D_3H: PRIORITY 86 IF heart_len >= 4 -> 3H
+      RULE PR_1CI_2DS3D_5D: PRIORITY 80 IF TRUE -> 5D
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1CI_2DS3D3H_4H: PRIORITY 88 IF heart_len >= 4 -> 4H
+          RULE PR_1CI_2DS3D3H_5D: PRIORITY 80 IF TRUE -> 5D
+
+NODE prec_1c_int_opener_2c_vs_1s:
+  # After 1C - (1S) - 2C (8+ GF, 5+C): check spade stopper before 3NT, prefer 3H w/ 4+H & no stopper
+  RULE PR_1CI_2CS_3H5: PRIORITY 90 IF heart_len >= 5 -> 3H
+  RULE PR_1CI_2CS_3H4: PRIORITY 88 IF heart_len >= 4, s_stopper == 0 -> 3H
+  RULE PR_1CI_2CS_3NT: PRIORITY 86 IF s_stopper >= 1 -> 3NT
+  RULE PR_1CI_2CS_3C: PRIORITY 84 IF club_len >= 3 -> 3C
+  RULE PR_1CI_2CS_3H_FB: PRIORITY 80 IF heart_len >= 4 -> 3H
+  RULE PR_1CI_2CS_3C_FB: PRIORITY 75 IF TRUE -> 3C
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CI_2CS3H_4H: PRIORITY 88 IF heart_len >= 4 -> 4H
+      RULE PR_1CI_2CS3H_3NT: PRIORITY 86 IF s_stopper >= 1 -> 3NT
+      RULE PR_1CI_2CS3H_4H_3: PRIORITY 84 IF heart_len >= 3 -> 4H
+      RULE PR_1CI_2CS3H_5C: PRIORITY 80 IF TRUE -> 5C
+  ON 3C:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1CI_2CS3C_3NT: PRIORITY 88 IF s_stopper >= 1 -> 3NT
+      RULE PR_1CI_2CS3C_3H: PRIORITY 86 IF heart_len >= 4 -> 3H
+      RULE PR_1CI_2CS3C_5C: PRIORITY 80 IF TRUE -> 5C
+      ON 3H:
+        RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+        ON PASS:
+          RULE PR_1CI_2CS3C3H_4H: PRIORITY 88 IF heart_len >= 4 -> 4H
+          RULE PR_1CI_2CS3C3H_5C: PRIORITY 80 IF TRUE -> 5C
+
+NODE prec_1nt_x_resp_2s:
+  # Responder continuation after 1NT (10-12) - (2x) - X - P - 2S
+  RULE PR_1NTXR2S_4S: PRIORITY 88 IF hcp >= 13, spade_len >= 4 -> 4S
+  RULE PR_1NTXR2S_3S: PRIORITY 84 IF hcp >= 11, spade_len >= 4 -> 3S
+  RULE PR_1NTXR2S_3NT: PRIORITY 82 IF hcp >= 14 -> 3NT
+  RULE PR_1NTXR2S_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1NTXR2S3S_4S: PRIORITY 88 IF hcp >= 12 -> 4S
+      RULE PR_1NTXR2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_1nt_x_resp_2h:
+  # Responder continuation after 1NT (10-12) - (2x) - X - P - 2H
+  RULE PR_1NTXR2H_4H: PRIORITY 88 IF hcp >= 13, heart_len >= 4 -> 4H
+  RULE PR_1NTXR2H_3H: PRIORITY 84 IF hcp >= 11, heart_len >= 4 -> 3H
+  RULE PR_1NTXR2H_3NT: PRIORITY 82 IF hcp >= 14 -> 3NT
+  RULE PR_1NTXR2H_PASS: PRIORITY 20 IF TRUE -> PASS
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_1NTXR2H3H_4H: PRIORITY 88 IF hcp >= 12 -> 4H
+      RULE PR_1NTXR2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_1nt_x_resp_3h:
+  # Responder continuation after 1NT (10-12) - (2S) - X - P - 3H
+  RULE PR_1NTXR3H_4H: PRIORITY 88 IF hcp >= 13, heart_len >= 4 -> 4H
+  RULE PR_1NTXR3H_3NT: PRIORITY 82 IF hcp >= 14, s_stopper >= 1 -> 3NT
+  RULE PR_1NTXR3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_adv_1nt_2h:
+  # Advancer raise after (1NT/2C) - 2H - P
+  RULE PR_ADV_2H_4H_3: PRIORITY 88 IF hcp >= 11, heart_len >= 3 -> 4H
+  RULE PR_ADV_2H_4H_2: PRIORITY 86 IF hcp >= 13, heart_len >= 2 -> 4H
+  RULE PR_ADV_2H_3H: PRIORITY 82 IF hcp >= 8, heart_len >= 3 -> 3H
+  RULE PR_ADV_2H_PASS: PRIORITY 10 IF TRUE -> PASS
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_2H3H_4H: PRIORITY 88 IF hcp >= 12 -> 4H
+      RULE PR_ADV_2H3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_adv_1nt_2s:
+  # Advancer raise after (1NT/2C) - 2S - P
+  RULE PR_ADV_2S_4S_3: PRIORITY 88 IF hcp >= 11, spade_len >= 3 -> 4S
+  RULE PR_ADV_2S_4S_2: PRIORITY 86 IF hcp >= 13, spade_len >= 2 -> 4S
+  RULE PR_ADV_2S_3S: PRIORITY 82 IF hcp >= 8, spade_len >= 3 -> 3S
+  RULE PR_ADV_2S_PASS: PRIORITY 10 IF TRUE -> PASS
+  ON 3S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_ADV_2S3S_4S: PRIORITY 88 IF hcp >= 12 -> 4S
+      RULE PR_ADV_2S3S_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_adv_tko_vs_2c:
+  # Advancer response after (2C) - X - P/XX
+  RULE PR_A2CX_PEN: PRIORITY 90 IF club_len >= 5, hcp >= 10 -> PASS
+  RULE PR_A2CX_4S: PRIORITY 88 IF hcp >= 10, spade_len >= 5, s_is_best_major == True -> 4S
+  RULE PR_A2CX_4S_4: PRIORITY 87 IF hcp >= 12, spade_len >= 4, s_is_best_major == True -> 4S
+  RULE PR_A2CX_4H: PRIORITY 86 IF hcp >= 10, heart_len >= 5 -> 4H
+  RULE PR_A2CX_4H_4: PRIORITY 85 IF hcp >= 12, heart_len >= 4 -> 4H
+  RULE PR_A2CX_3NT: PRIORITY 84 IF hcp >= 12, c_stopper >= 1 -> 3NT
+  RULE PR_A2CX_3S: PRIORITY 82 IF hcp >= 9, hcp <= 11, spade_len >= 4, s_is_best_major == True -> 3S
+  RULE PR_A2CX_3H: PRIORITY 81 IF hcp >= 9, hcp <= 11, heart_len >= 4 -> 3H
+  RULE PR_A2CX_2NT: PRIORITY 80 IF hcp >= 9, hcp <= 11, c_stopper >= 1 -> 2NT
+  RULE PR_A2CX_2S: PRIORITY 78 IF spade_len >= 4, s_is_best_major == True -> 2S
+  RULE PR_A2CX_2H: PRIORITY 77 IF heart_len >= 4 -> 2H
+  RULE PR_A2CX_2D: PRIORITY 76 IF diamond_len >= 4 -> 2D
+  RULE PR_A2CX_2S_3: PRIORITY 72 IF spade_len >= 3, s_is_best_major == True -> 2S
+  RULE PR_A2CX_2H_3: PRIORITY 71 IF heart_len >= 3 -> 2H
+  RULE PR_A2CX_2D_FB: PRIORITY 65 IF TRUE -> 2D
+
+NODE prec_negx_opener_1d2h:
+  # Opener rebids after 1D - (2H) - X (negative double showing 4+S)
+  RULE PR_NX1D2H_4S: PRIORITY 90 IF hcp >= 14, spade_len >= 4 -> 4S
+  RULE PR_NX1D2H_2S: PRIORITY 88 IF spade_len >= 4 -> 2S
+  RULE PR_NX1D2H_2NT: PRIORITY 84 IF h_stopper >= 1 -> 2NT
+  RULE PR_NX1D2H_3D: PRIORITY 82 IF diamond_len >= 5 -> 3D
+  RULE PR_NX1D2H_3C: PRIORITY 80 IF club_len >= 5 -> 3C
+  RULE PR_NX1D2H_3D_FB: PRIORITY 70 IF TRUE -> 3D
+  ON 2S:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_NX1D2H2S_4S: PRIORITY 88 IF hcp >= 12 -> 4S
+      RULE PR_NX1D2H2S_3S: PRIORITY 84 IF hcp >= 10 -> 3S
+      RULE PR_NX1D2H2S_PASS: PRIORITY 20 IF TRUE -> PASS
+      ON 3S: GOTO prec_inv_3s_accept
+
+NODE prec_negx_opener_1d2s:
+  # Opener rebids after 1D - (2S) - X (negative double showing 4+H)
+  RULE PR_NX1D2S_4H: PRIORITY 90 IF hcp >= 14, heart_len >= 4 -> 4H
+  RULE PR_NX1D2S_3H: PRIORITY 88 IF heart_len >= 4 -> 3H
+  RULE PR_NX1D2S_2NT: PRIORITY 84 IF s_stopper >= 1 -> 2NT
+  RULE PR_NX1D2S_3D: PRIORITY 82 IF diamond_len >= 5 -> 3D
+  RULE PR_NX1D2S_3C: PRIORITY 80 IF club_len >= 5 -> 3C
+  RULE PR_NX1D2S_3D_FB: PRIORITY 70 IF TRUE -> 3D
+  ON 3H:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_NX1D2S3H_4H: PRIORITY 88 IF hcp >= 11 -> 4H
+      RULE PR_NX1D2S3H_PASS: PRIORITY 20 IF TRUE -> PASS
+
+NODE prec_bal_3c:
+  # Balancing 4th seat after 3C - P - P
+  RULE PR_BAL3C_3NT: PRIORITY 88 IF hcp >= 16, c_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_BAL3C_X: PRIORITY 84 IF hcp >= 13, club_len <= 2 -> X
+  RULE PR_BAL3C_3S: PRIORITY 82 IF hcp >= 12, spade_len >= 5, s_is_best_major == True -> 3S
+  RULE PR_BAL3C_3H: PRIORITY 81 IF hcp >= 12, heart_len >= 5 -> 3H
+  RULE PR_BAL3C_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON X:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_B3CX_PEN: PRIORITY 90 IF club_len >= 4, hcp >= 9 -> PASS
+      RULE PR_B3CX_4S_5: PRIORITY 86 IF spade_len >= 5, hcp >= 8 -> 4S
+      RULE PR_B3CX_4S_4: PRIORITY 85 IF spade_len >= 4, hcp >= 9, s_is_best_major == True -> 4S
+      RULE PR_B3CX_4H_5: PRIORITY 84 IF heart_len >= 5, hcp >= 8 -> 4H
+      RULE PR_B3CX_4H_4: PRIORITY 83 IF heart_len >= 4, hcp >= 9 -> 4H
+      RULE PR_B3CX_3NT: PRIORITY 82 IF c_stopper >= 1, hcp >= 11 -> 3NT
+      RULE PR_B3CX_3S: PRIORITY 78 IF spade_len >= 4, s_is_best_major == True -> 3S
+      RULE PR_B3CX_3H: PRIORITY 77 IF heart_len >= 4 -> 3H
+      RULE PR_B3CX_3D: PRIORITY 75 IF diamond_len >= 4 -> 3D
+      RULE PR_B3CX_3S_FB: PRIORITY 64 IF spade_len >= 3 -> 3S
+      RULE PR_B3CX_3H_FB: PRIORITY 63 IF heart_len >= 3 -> 3H
+      RULE PR_B3CX_PASS: PRIORITY 10 IF TRUE -> PASS
+
+NODE prec_bal_3d:
+  # Balancing 4th seat after 3D - P - P
+  RULE PR_BAL3D_3NT: PRIORITY 88 IF hcp >= 16, d_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_BAL3D_X: PRIORITY 84 IF hcp >= 13, diamond_len <= 2 -> X
+  RULE PR_BAL3D_3S: PRIORITY 82 IF hcp >= 12, spade_len >= 5, s_is_best_major == True -> 3S
+  RULE PR_BAL3D_3H: PRIORITY 81 IF hcp >= 12, heart_len >= 5 -> 3H
+  RULE PR_BAL3D_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON X:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS:
+      RULE PR_B3DX_PEN: PRIORITY 90 IF diamond_len >= 4, hcp >= 9 -> PASS
+      RULE PR_B3DX_4S_5: PRIORITY 86 IF spade_len >= 5, hcp >= 8 -> 4S
+      RULE PR_B3DX_4S_4: PRIORITY 85 IF spade_len >= 4, hcp >= 9, s_is_best_major == True -> 4S
+      RULE PR_B3DX_4H_5: PRIORITY 84 IF heart_len >= 5, hcp >= 8 -> 4H
+      RULE PR_B3DX_4H_4: PRIORITY 83 IF heart_len >= 4, hcp >= 9 -> 4H
+      RULE PR_B3DX_3NT: PRIORITY 82 IF d_stopper >= 1, hcp >= 11 -> 3NT
+      RULE PR_B3DX_3S: PRIORITY 78 IF spade_len >= 4, s_is_best_major == True -> 3S
+      RULE PR_B3DX_3H: PRIORITY 77 IF heart_len >= 4 -> 3H
+      RULE PR_B3DX_4C: PRIORITY 74 IF club_len >= 5 -> 4C
+      RULE PR_B3DX_3S_FB: PRIORITY 64 IF spade_len >= 3 -> 3S
+      RULE PR_B3DX_3H_FB: PRIORITY 63 IF heart_len >= 3 -> 3H
+      RULE PR_B3DX_PASS: PRIORITY 10 IF TRUE -> PASS
+
+NODE prec_bal_3h:
+  # Balancing 4th seat after 3H - P - P
+  RULE PR_BAL3H_3NT: PRIORITY 88 IF hcp >= 16, h_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_BAL3H_X: PRIORITY 84 IF hcp >= 13, heart_len <= 2 -> X
+  RULE PR_BAL3H_3S: PRIORITY 82 IF hcp >= 12, spade_len >= 5 -> 3S
+  RULE PR_BAL3H_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON X:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS: GOTO brill_minus::adv_tko_vs_3h
+
+NODE prec_bal_3s:
+  # Balancing 4th seat after 3S - P - P
+  RULE PR_BAL3S_3NT: PRIORITY 88 IF hcp >= 16, s_stopper >= 1, is_balanced == True -> 3NT
+  RULE PR_BAL3S_X: PRIORITY 84 IF hcp >= 13, spade_len <= 2 -> X
+  RULE PR_BAL3S_4H: PRIORITY 82 IF hcp >= 13, heart_len >= 5 -> 4H
+  RULE PR_BAL3S_PASS: PRIORITY 1 IF TRUE -> PASS
+  ON X:
+    RULE PR_LHO_PASS: PRIORITY 1 IF TRUE -> PASS
+    ON PASS: GOTO brill_minus::adv_tko_vs_3s

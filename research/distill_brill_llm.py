@@ -839,6 +839,12 @@ def main() -> int:
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--belief-weighting", choices=BELIEF_WEIGHTING_MODES, default="hcp")
+    ap.add_argument("--use-jepa", action="store_true",
+                    help="Enable JEPA partial->full-deal predictor + SADL loss during fine-tuning")
+    ap.add_argument("--jepa-dim", type=int, default=128)
+    ap.add_argument("--w-jepa", type=float, default=0.25)
+    ap.add_argument("--w-sadl", type=float, default=0.25)
+    ap.add_argument("--w-demand", type=float, default=0.1)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--out", default=os.path.join(REPO_ROOT, "data", "bridge_llm_brill.pt"))
     args = ap.parse_args()
@@ -935,6 +941,11 @@ def main() -> int:
         out_path=args.out,
         resume_path=args.resume,
         belief_weighting=args.belief_weighting,
+        use_jepa=args.use_jepa,
+        jepa_dim=args.jepa_dim,
+        w_jepa=args.w_jepa if args.use_jepa else 0.0,
+        w_sadl=args.w_sadl if args.use_jepa else 0.0,
+        w_demand=args.w_demand if args.use_jepa else 0.0,
         verbose=True,
     )
     print(f"Done on {res['device']}: best_val_loss={res['best_val_loss']:.4f}, saved={args.out}")

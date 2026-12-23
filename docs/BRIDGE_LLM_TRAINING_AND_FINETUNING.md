@@ -271,6 +271,10 @@ All checkpoints use the `medium` preset (`14,446,303` parameters, ~55 MB each, `
 | [bridge_llm_brill_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k.pt) | 55 MB | Stage 3 (`brill_2500` alert-mismatched + `50k` replay + `hcp`) | 6 | `val_loss=1.9803`, `pol=0.942`, `bel=0.819`, `bid_acc=82.77%`, `play_opt_acc=93.84%`, `bel_acc=44.61%`, `AKQJT=47.91%`, `trk_mae=0.89` |
 | [bridge_llm_brill_50k_alerts.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_alerts.pt) | 55 MB | Stage 3 (`brill_train_alerts` + `50k` replay + `hcp`) | 4 | `val_loss=1.9110`, `pol=0.928`, `bel=0.806`, `bid_acc=84.69%`, `play_opt_acc=93.74%`, `bel_acc=45.50%`, `AKQJT=48.90%`, `trk_mae=0.82` |
 | [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) | 55 MB | Stage 3 (`brill_train_alerts` + `16k` replay (`62.5%/37.5%`) + `hcp`) | 6 | `val_loss=1.9859`, `pol=0.790`, `bel=0.914`, `bid_acc=83.41%`, `play_opt_acc=94.54%`, `bel_acc=42.02%`, `AKQJT=44.91%`, `trk_mae=1.02` **(recommended for Remote Brill fallback)** |
+| [bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt) | 56 MB | Stage 1 SFT (`50k` + `hcp` + JEPA + SADL, `w_demand=1.0`, `lr=5e-4`) | 3 | `val_loss=1.8918`, `pol=1.078`, `bel=0.673`, `bid_acc=96.80%`, `play_opt_acc=93.48%`, `bel_acc=52.79%`, `AKQJT=56.03%`, `trk_mae=0.72`, `jepa_cos=0.861 (m=+0.860)`, `sadl=0.53/0.62` **(strongest Stage-1 backbone)** |
+| [bridge_llm_brill_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_sadl.pt) | 56 MB | Stage 3 cold-start JEPA + SADL (`w_demand=0.1`, `lr=3e-5`) | 4 | `val_loss=1.9670`, `pol=0.801`, `bel=0.928`, `bid_acc=82.37%`, `play_opt_acc=92.65%`, `AKQJT=44.45%`, `trk_mae=0.99`, `jepa_cos=0.987`, `sadl=0.20/0.01` |
+| [bridge_llm_brill_50k_jepa_sadl_v2.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_sadl_v2.pt) | 56 MB | Stage 3 from Stage-1 JEPA+SADL (`w_demand=1.0`, `lr=3e-5`) | 6 | `val_loss=1.9726`, `pol=0.800`, `bel=0.931`, `bid_acc=82.92%`, `play_opt_acc=92.39%`, `AKQJT=43.84%`, `trk_mae=0.99`, `jepa_cos=0.832 (m=+0.830)`, `sadl=0.57/0.50` |
+| [bridge_llm_brill_50k_jepa_frozen.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_frozen.pt) | 56 MB | Stage 3 from Stage-1 JEPA+SADL (frozen JEPA, `w=0`, `lr=3e-5`) | 6 | `val_loss=1.9728`, `pol=0.799`, `bel=0.931`, `bid_acc=82.7%`, `play_opt_acc=92.6%`, `AKQJT=43.7%`, `trk_mae=0.99`, `jepa_cos=0.797 (m=+0.796)`, `sadl=0.57/0.48` |
 
 ---
 
@@ -316,6 +320,7 @@ Verified match results:
   - Guarded `TDSL -> [HYB]` + PIMC play (`n=38` fallbacks): **`+3` IMPs** (`+0.38`/bd, `dd_bid_imp=+2.25`, `W/L/T=3/2/3`, `154.22s`) vs `+4` IMPs (`657.55s`) for standalone `.tdsl` + PIMC play.
 - **32-board `--seed 90210` vs Live Remote Brill (`bridge_llm_brill_2500.pt`, `--play-agent hybrid --hybrid-worlds 6`)**:
   - Guarded `TDSL -> [HYB]` + PIMC play (`n=144` fallbacks): **`-2.81` IMPs/bd** (`tot=-90`, `W/L/T=5/22/5`, `dd_bid_imp=-0.78`, `decl_trk_diff=-0.43`, `def_trk_saved=-0.44`, `2277.52s`).
+  - **Updated `32`-board milestone (`bridge_llm_brill_50k_bal.pt`, synced `3,604`-node `.tdsl`, `--play-agent hybrid --use-suitc --sd-ckpt data/ben_sd_lead.pt --sd-lead-weight 0.5`, `ply<32` boost, `n=141` fallbacks):** **`-1.03` IMPs/bd** (`tot=-33`, `W/L/T=8/16/8`, **`dd_bid_imp=+0.09`**, `decl_trk_diff=-0.46`, `def_trk_saved=-0.37`, **`1380.63s`**) — a **`+57` IMP (`+1.78` IMP/bd)** total improvement and **`+28` Bid IMP** jump into positive bidding over Live Remote Brill.
   - Primary failure modes exposed at 32-board scale: competitive/partscore/game bidding swings on unmatched sequences (`bd 17` `-13`, `bd 28` `-11`, `bd 23` `-7`, `bd 24` `-6`, `bd 31` `-6` bid IMPs) and declarer/defense play gaps against Remote Brill (`bd 8` `-14`, `bd 26` `-10`, `bd 7` `-7`, `bd 25` `-7` play IMPs), motivating `--tdsl-fallback-only` DAgger and `--hybrid-fallback` RL.
 - **24-board `--seed 12345` vs `TreeDSL+heuristic` (`bridge_llm_brill_2500.pt`)**:
   - Guarded `TDSL -> [HYB]` + PIMC play (`n=76` fallbacks): **`+4.29` IMPs/bd** (`+103` IMPs, `W/L/T=18/4/2`, `dd_bid_imp=+0.21`) vs `+3.96` IMPs/bd (`+95` IMPs, `20/2/2`) for standalone `.tdsl` + PIMC play.
@@ -382,13 +387,56 @@ Training and inference upgrades added for the `50k` generation:
    - **Standalone TDSL / card-play / `llm-hybrid` backbone:** [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) (`+5.88` IMP/bd, `29/0/3` on `32bd`).
 4. **Next-stage BEN-inspired neural upgrades:** see [BEN_BAYES_AND_SD_INTEGRATION.md](file:///Users/admin/Documents/GitHub/bid/docs/BEN_BAYES_AND_SD_INTEGRATION.md) for generative Bayes' rule hand sampling (`--bayes-bid-beta`) and Single-Dummy trick evaluation (`--sd-ckpt`, `--sd-blend`, `--sd-lead-weight`).
 
+### 7.4 JEPA + SADL Stage-1 & Stage-3 A/B Experiments
+
+Added optional `use_jepa` (`jepa_predictor` + `deal_encoder` over `208`-dim 4-hand `belief_targets`) + one-sided **SADL** (`arXiv:2611.21596`, `sadl_loss` + zero-mean `vicreg_demand_loss`) in [bridge_llm.py](file:///Users/admin/Documents/GitHub/bid/src/bid/bridge_llm.py), wired into [train_bridge_llm.py](file:///Users/admin/Documents/GitHub/bid/research/train_bridge_llm.py), [distill_brill_llm.py](file:///Users/admin/Documents/GitHub/bid/research/distill_brill_llm.py), and fast z-scored declarer-only joint-deal PIMC world scoring (`jepa_reweight_worlds`, `--jepa-beta`) in [bridge_llm_hybrid.py](file:///Users/admin/Documents/GitHub/bid/src/bid/bridge_llm_hybrid.py).
+
+#### 1. Stage-1 `50k` Pretraining A/B (`bs=256`, `lr=5e-4`, Colab Tesla T4)
+
+| Checkpoint | Ep | `val_loss` (`pol` / `bel`) | `bid_acc` | `play_opt_acc` | `bel_acc` | `AKQJT` | `trk_mae` | `jepa_cos (margin)` | `sadl (k / q)` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | 4 | `1.8985` (`1.085` / `0.680`) | `95.60%` | `93.18%` | `52.23%` | `55.15%` | `0.728` | — | — |
+| **[bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt)** | **3** | **`1.8918`** (**`1.078`** / **`0.673`**) | **`96.80%`** | **`93.48%`** | **`52.79%`** | **`56.03%`** | **`0.719`** | **`0.861 (+0.860)`** | **`0.53 / 0.62`** |
+
+- **Every Stage-1 validation metric improved in 3 epochs vs 4** (Epoch 4 reached `bid_acc=97.6%`, `play_opt=93.7%`, `AKQJT=56.2%`, `trk_mae=0.71`, `jepa_cos=0.867 (+0.866)`, `sadl=0.54/0.63`, while Epoch 3 had best `val_loss=1.8918`).
+- **True-deal discrimination diagnostic (`stage1_replay_50k.pt`, 128 play + 128 bid states vs 32 random hidden-seat permutations):**
+  - Play (2 hidden hands, LHO/RHO): `true_cos=0.9013`, `margin=+0.0603` (`std=0.0468`), **`avg_rank=4.8 / 33`** (random `17.0`).
+  - Bidding (3 hidden hands): `true_cos=0.7930`, `margin=+0.1583` (`std=0.1539`), **`avg_rank=8.8 / 33`** (random `17.0`).
+
+#### 2. Stage-3 Brill Fine-Tuning A/B (`brill_train_alerts` + `16k` replay, `lr=3e-5`, `bs=128`, `seed=42`)
+
+| Checkpoint | `val_loss` (`pol`) | `bid_acc` | `play_opt_acc` | `AKQJT` | `trk_mae` | `jepa_cos (margin)` | `sadl (k/q)` | `32bd` `eval-brill` (synced `.tdsl`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **[bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt)** | `1.9859` (**`0.790`**) | **`83.41%`** | **`94.54%`** | **`44.91%`** | `1.021` | — | — | **`+0.09`** (`+3`, `8/7/17`, **`81.6%`**) |
+| [bridge_llm_brill_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_sadl.pt) (cold-start, `w_dem=0.1`) | **`1.9670`** (`0.801`) | `82.37%` | `92.65%` | `44.45%` | `0.993` | `0.987` (collapsed) | `0.20 / 0.01` | `-0.16` (`-5`, `7/8/17`, `79.6%`) |
+| [bridge_llm_brill_50k_jepa_sadl_v2.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_sadl_v2.pt) (from Stage-1 JEPA, `w_dem=1.0`) | `1.9726` (`0.800`) | `82.92%` | `92.39%` | `43.84%` | **`0.989`** | **`0.832 (+0.830)`** | **`0.57 / 0.50`** | `-0.44` (`-14`, `3/8/21`, `79.5%`) |
+| [bridge_llm_brill_50k_jepa_frozen.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_frozen.pt) (from Stage-1 JEPA, frozen `w=0`) | `1.9728` (`0.799`) | `82.7%` | `92.6%` | `43.7%` | `0.99` | `0.797 (+0.796)` | `0.57 / 0.48` | `-0.44` (`-14`, `3/8/21`, `79.5%`) |
+
+#### 3. Joint Latent PIMC World-Reweighting Sweep (`16` boards `--seed 12345`, `llm-hybrid`, `sd_lead_weight=0.0`)
+
+| Checkpoint | `jepa_beta` / Mode | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` | Time |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) | `0.0` (baseline) | **`+6.19`** (`+99`, `15/0/1`) | **`+0.19`** | `+0.75` | **`+2.12`** | `265.1s` |
+| [bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt) | `0.0` (`pool_n=eff_worlds`) | `+5.62` (`+90`, `14/1/1`) | `-0.19` | `+0.75` | **`+2.12`** | `266.0s` |
+| [bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt) | `1e-9` (decl `pool_n=64` control) | `+5.75` (`+92`, `15/1/0`) | `-0.19` | `+1.25` | **`+2.12`** | `276.3s` |
+| [bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt) | `0.25` (z-scored, all seats) | `+5.25` (`+84`, `14/0/2`) | `-0.19` | `+1.12` | `+1.75` | `290.5s` |
+| [bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt) | `0.50` (z-scored, all seats) | `+5.56` (`+89`, `14/0/2`) | `-0.19` | **`+1.38`** | `+1.50` | `292.2s` |
+| [bridge_llm_medium_50k_jepa_sadl.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k_jepa_sadl.pt) | **`0.50` (z-scored, declarer-only)** | **`+6.00`** (`+96`, `15/1/0`) | `-0.19` | **`+1.38`** | **`+2.12`** | `276.1s` |
+| [bridge_llm_brill_50k_jepa_frozen.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_frozen.pt) | `0.0` (`pool_n=eff_worlds`) | `+5.75` (`+92`, `14/1/1`) | **`+0.19`** | `+0.75` | **`+2.12`** | `327.3s` |
+| [bridge_llm_brill_50k_jepa_frozen.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_jepa_frozen.pt) | **`0.50` (z-scored, declarer-only)** | `+5.88` (`+94`, `15/1/0`) | **`+0.19`** | `+1.25` | **`+2.12`** | `585.2s` |
+
+- **Takeaways & Production Verdict**:
+  1. **Stage-1 JEPA + SADL works as a representation learner**: zero-mean `vicreg_demand_loss` (`w_demand=1.0`) + one-sided SADL completely eliminated collapse (`jepa_margin=+0.860`, `sadl=0.53/0.62`), beat the 4-epoch baseline on every Stage-1 metric in 3 epochs (`bid_acc +1.20%`, `AKQJT +0.88%`, `play_opt +0.30%`, `trk_mae -0.009`), and ranked the true deal at `4.8 / 33` among random hidden-hand completions in play.
+  2. **Declarer-only z-scored `jepa_reweight_worlds` consistently beats `jepa_beta=0.0` on JEPA checkpoints**: gating JEPA reweighting to declarer/dummy lifted `medium_50k_jepa_sadl` by **`+0.38` IMP/bd (`+6` IMPs)** over `0.0` (`+6.00` vs `+5.62`) and **`+0.25` IMP/bd (`+4` IMPs)** over the `pool_n=64` control (`1e-9`, `+5.75`), and lifted `brill_50k_jepa_frozen` from `+5.75 -> +5.88` (`decl +0.75 -> +1.25`, `def=+2.12` preserved).
+  3. **No net end-to-end gain over the non-JEPA production stack**: freezing JEPA (`w=0`) during Stage-3 Brill fine-tuning gave the exact same `-0.44` (`79.5%`) Remote Brill result as active JEPA (`v2`), proving the Stage-1 JEPA+SADL backbone itself transfers slightly worse to low-LR Remote Brill distillation than `medium_50k` (`+0.09`, `81.6%`), and neither JEPA checkpoint beat `medium_50k` (`+6.19`) on the 16-board match. **Keep [bridge_llm_brill_50k_bal.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_brill_50k_bal.pt) (Remote Brill fallback), [bridge_llm_medium_50k.pt](file:///Users/admin/Documents/GitHub/bid/data/bridge_llm_medium_50k.pt) (standalone `llm-hybrid`), and `jepa_beta=0.0` as production defaults.**
+
 ---
 
 ## 8. Published Kaggle Artifacts & Reproduction
 
 Both checkpoints and training datasets are publicly hosted on Kaggle:
 
-- **Kaggle Model**: https://www.kaggle.com/models/ed2ked2k/bridge-llm (PyTorch `default` instance, version `2`: all 9 `bridge_llm_*.pt` checkpoints + `brill_jps_diff.tdsl` + `BRIDGE_LLM_TRAINING_AND_FINETUNING.md` + `bridge_llm_code.tar.gz`)
+- **Kaggle Model**: https://www.kaggle.com/models/ed2ked2k/bridge-llm (PyTorch `default` instance, version `3`: all 13 `bridge_llm_*.pt` checkpoints + 3 BEN split/SD checkpoints (`ben_sd_lead.pt`, `ben_split_v1.pt`, `ben_split_v2_sd.pt`) + synced `brill_jps_diff.tdsl` + docs + `bridge_llm_code.tar.gz`)
 - **Kaggle Dataset**: https://www.kaggle.com/datasets/ed2ked2k/bridge-llm-datasets (version `2`: all 12 `.pt` datasets — Stage 1 `2k`/`10k`/`50k` + `stage1_replay_50k` + Brill `500`/`2000`/`2500`/`combined`/`dagger` + alert-matched `brill_2500_alerts`/`brill_dagger_128_alerts`/`brill_train_alerts`)
 
 **Download via Kaggle CLI:**
@@ -398,5 +446,5 @@ Both checkpoints and training datasets are publicly hosted on Kaggle:
 .venv/bin/kaggle datasets download -d ed2ked2k/bridge-llm-datasets -p data --unzip
 
 # Download model checkpoints & system/brill_jps_diff.tdsl into data/
-.venv/bin/kaggle models instances versions download ed2ked2k/bridge-llm/pyTorch/default/2 -p data --untar
+.venv/bin/kaggle models instances versions download ed2ked2k/bridge-llm/pyTorch/default/3 -p data --untar
 ```

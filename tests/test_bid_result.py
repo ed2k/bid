@@ -318,6 +318,42 @@ class TestBidResultWithExplanation(unittest.TestCase):
         self.assertEqual(pre_r.means, "GAME_RAISE_4H")
         self.assertEqual(pre_r.requires, "H >= 2")
 
+    def test_requires_stopper_balish_longest_and_tdsl_disclosures(self):
+        from bid.bid_result import check_requires_against_hand
+        from bid.tree_dsl import _infer_tdsl_conventional_meta
+
+        h = Hand.from_string("SAQ32 HKT984 D82 C54")  # 10 HCP, 5H (longest), S/H stoppers, balish
+        self.assertEqual(
+            check_requires_against_hand("stopper('S') and stopper('H') and balish and heartlongest", h),
+            [],
+        )
+        unmet = check_requires_against_hand("stopper('C') and clublongest", h)
+        self.assertEqual(unmet, ["stopper('C')", "clublongest"])
+
+        # Texas Transfers, Unusual-vs-Unusual, narrowed Michaels, scoped RKCB
+        m_tex, a_tex = _infer_tdsl_conventional_meta("root_1nt", "NT1_TEX_4D", "4D")
+        self.assertTrue(a_tex)
+        self.assertIn("Texas Transfer to Hearts", m_tex)
+
+        m_uvu, a_uvu = _infer_tdsl_conventional_meta("c1_u2n", "c1_u2n_3h_s", "3H")
+        self.assertTrue(a_uvu)
+        self.assertIn("Unusual vs Unusual", m_uvu)
+
+        # Michaels cuebid itself alerts; natural follow-up inside a mich node does not
+        _, a_mich_open = _infer_tdsl_conventional_meta("root_1c", "COMP_1C_MICH", "2C")
+        self.assertTrue(a_mich_open)
+        _, a_mich_follow = _infer_tdsl_conventional_meta("adv_mich_hs_adv", "ADV_MICH_2H", "2H")
+        self.assertFalse(a_mich_follow)
+
+        # RKCB 1430 responses alert, natural slam signoff / PASS do not
+        m_5d, a_5d = _infer_tdsl_conventional_meta("rkcb_spades", "RKCB_S_5D_03", "5D")
+        self.assertTrue(a_5d)
+        self.assertIn("0 or 3 keycards", m_5d)
+        _, a_signoff = _infer_tdsl_conventional_meta("rkcb_spades", "RKCB_S_6S", "6S")
+        self.assertFalse(a_signoff)
+        _, a_pass = _infer_tdsl_conventional_meta("rkcb_spades", "RKCB_S_PASS", "PASS")
+        self.assertFalse(a_pass)
+
 
 if __name__ == "__main__":
     unittest.main()
