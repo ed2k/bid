@@ -155,4 +155,36 @@ Played out all `49,157` non-passed-out boards (`1,130,611` states) on free Kaggl
 
 **Verdict on Phase 2 (`--ben-sd-blend`):** **Do NOT enable (`keep default 0.0`).** A mid-game neural trick estimator with `0.68–0.97` trick MAE injects far more noise than the `0.1–0.5` trick tactical differences resolved cleanly by exact DDS, severely hurting play against Remote Brill (`-0.06 -> -3.56 / -5.06`) and erasing the `ben_bayes_beta=0.25` gain (`+6.56 -> +4.31`). Neural helpers win when they **improve world selection before DDS** (`BENBidderLSTM` `ben_bayes_beta=0.25` on matched systems: `+6.34` on `32bd`) or **nudge opening leads at ply 0** (`ben_sd_lead.pt` `sd_lead_weight=0.5`: `+0.24` IMP/bd), **not** when they override exact DDS mid-game tactics.
 
+---
+
+## 7. MicroBridge Ports & Verified A/B Benchmarks (Completed)
+
+Ported four theoretically sound ideas from `~/code/MicroBridge_SourceCode` (MIT License) into `src/bid/`:
+1. **Asymmetric partner-vs-opponent constraint widening (`HandCondition.txt`):** `AuctionBeliefState.to_seat_constraints(..., actor, opp_hcp_slack=2, opp_len_slack=0)` in [belief_state.py](file:///Users/admin/Documents/GitHub/bid/src/bid/belief_state.py) and `sample_worlds(..., relax_beliefs=False)` in [play_hybrid.py](file:///Users/admin/Documents/GitHub/bid/src/bid/play_hybrid.py). Respects Special Case A/B (`opp_len_slack=0` by default — never relaxing 5-card openings or limit-raise suit lengths).
+2. **Partner-only `BENBidderLSTM` Bayes reweighting (`--ben-bayes-partner-only`):** `BENSplitEngine.score_worlds_bayes_bid(..., partner_only=True)` in [ben_split_models.py](file:///Users/admin/Documents/GitHub/bid/src/bid/ben_split_models.py) scores only partner's bids (trusted `.tdsl` system) without penalizing unknown/Remote Brill opponent bids.
+3. **Two-way finesse alternating-side penalty (`SET_BOTH_FINESS_INFO.txt`) + post-search tactical guards (`asmStrat.pas`):** `_detect_both_finesse_suits()` and `evaluate(..., use_dd_trap_fix=True)` (`--no-dd-trap-fix` disables) penalize Type 1/2/3 two-way finesses when the key honor flips sides across sampled worlds; `_tiebreak_key` adds `avoid_ace_discard` and `avoid_last_trump` guards.
+4. **Two-phase adaptive PIMC pruning + `USEINFO=0` stress-test (`--two-phase-pimc`, `asmMCloopMultiThread.pas`):** Prunes dominated plays after Phase 1 and spends extra normal + relaxed-belief (`relax_beliefs=True`) worlds on the top `2–3` close contenders.
+
+Verified **75/75** unit tests (`test_play_hybrid`, `test_ben_split_models`, `test_belief_state`, `test_play_improvements`).
+
+| Match (`hybrid+suitc+sd0.5`, CPU) | Setting | `mean_imp` (`tot`, `W/L/T`) | `dd_bid_imp` | `decl_trk_diff` | `def_trk_saved` | Time |
+|---|---|---:|---:|---:|---:|---:|
+| `16bd --seed 12345` vs `TreeDSL+heur` | Prior baseline | **`+5.44`** (`+87`, `14/1/1`) | `-0.06` | `+0.62` | `+2.00` | `107.0s` |
+| `16bd --seed 12345` vs `TreeDSL+heur` | New default (`trap_fix + opp_hcp2 + guards`) | `+5.38` (`+86`, `13/1/2`) | `-0.06` | `+0.50` | `+2.00` | `145.5s` |
+| `16bd --seed 12345` vs `TreeDSL+heur` | `+ --two-phase-pimc` | `+5.12` (`+82`, `13/1/2`) | `-0.06` | **`+0.75`** | `+1.62` | `363.1s` |
+| `16bd --seed 12345` vs `TreeDSL+heur` | `+ --ben-bayes-beta 0.25 --ben-bayes-partner-only` | `+5.06` (`+81`, `13/1/2`) | `-0.06` | **`+0.75`** | `+1.50` | `179.1s` |
+| `16bd --seed 90210` vs **Live Remote Brill** | Prior baseline (`ben_bayes=0.0`) | `-0.06` (`-1`, `4/7/5`) | `+0.75` | — | — | `237.5s` |
+| `16bd --seed 90210` vs **Live Remote Brill** | Prior `ben_bayes_beta=0.25` (all seats) | `-0.94` (`-15`, `3/7/6`) | `+0.75` | `-1.20` | `-0.45` | `648.7s` |
+| `16bd --seed 90210` vs **Live Remote Brill** | **New default (`trap_fix + opp_hcp2 + guards`)** | **`+0.69`** (`+11`, `5/6/5`) | `+0.75` | `-0.60` | **`-0.27`** | `404.0s` |
+| `16bd --seed 90210` vs **Live Remote Brill** | **`+ --two-phase-pimc`** *(1 RemoteBrill timeout fallback)* | **`+1.12`** (`+18`, `5/7/4`) | `+0.75` | **`-0.20`** | **`-0.27`** | `1451.1s` |
+| `16bd --seed 90210` vs **Live Remote Brill** | **`+ --ben-bayes-beta 0.25 --ben-bayes-partner-only`** | **`+0.69`** (`+11`, `6/7/3`) | `+0.75` | `-0.60` | **`-0.27`** | `417.1s` |
+| `32bd --seed 90210` vs **Live Remote Brill** | Prior baseline (pre-MicroBridge defaults) | `-1.03` (`-33`, `8/16/8`) | `+0.09` | `-0.46` | `-0.37` | `1380.6s` |
+| `32bd --seed 90210` vs **Live Remote Brill** | **New default (`trap_fix + opp_hcp2 + guards`)** | **`-0.72`** (**`-23`**, **`9/15/8`**) | `+0.09` | `-0.46` | **`-0.32`** | **`410.8s`** |
+
+### Takeaways
+- **Confirmed on 32 boards vs. Live Remote Brill (zero timeouts):** `use_dd_trap_fix + opp_hcp_slack=2, opp_len_slack=0 + tactical guards` improved **`-1.03` (`-33`, `8/16/8`) → `-0.72` (`-23`, `9/15/8`)** (**`+10` IMPs**, `+0.31` IMP/bd, `def_trk_saved -0.37 -> -0.32`, identical `n=141` fallbacks and `dd_bid_imp=+0.09`), while staying flat on `16bd` `TreeDSL+heuristic` (`+5.38` vs `+5.44`).
+- **`--two-phase-pimc` cuts the declarer gap sharply** (`-0.60 -> -0.20` tricks/bd, **`+1.12` IMP/bd**, `+18` IMPs vs `16bd` Remote Brill; keep opt-in due to `~3.5×` play runtime and confirm on `32bd` without timeouts).
+- **`--ben-bayes-partner-only` completely fixes the Remote Brill Bayes regression** (`-0.94 -> +0.69`, **`+26` IMP swing** on `16bd`), matching the new default while safely leveraging partner's trusted bidding system.
+
+
 

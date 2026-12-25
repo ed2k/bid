@@ -593,6 +593,7 @@ class BENSplitEngine:
         num_worlds: int,
         bayes_bid_beta: float = 0.5,
         min_prob: float = 0.02,
+        partner_only: bool = False,
     ) -> List[Tuple[Dict[Seat, List[Card]], float]]:
         """Single-pass batched LSTM Bayes bid-likelihood world reweighting (<1 ms).
 
@@ -600,6 +601,10 @@ class BENSplitEngine:
         auction sequence `[L, 78]` per candidate world and evaluates
         `sum_t log P(call_t | hand_s, calls[:t])` across all worlds in one GPU/CPU
         LSTM batch.
+
+        When ``partner_only=True``, scores only ``ctx.to_play.partner`` (matching
+        MicroBridge Team Match mode where partner's bidding system is trusted
+        tightly while opponents may deviate).
         """
         if (
             self.bidder is None
@@ -611,6 +616,8 @@ class BENSplitEngine:
             return list(weighted_worlds[:num_worlds])
 
         hidden_seats = [s for s in Seat if s not in ctx.known_hands]
+        if partner_only:
+            hidden_seats = [s for s in hidden_seats if s == ctx.to_play.partner]
         if not hidden_seats:
             return list(weighted_worlds[:num_worlds])
 

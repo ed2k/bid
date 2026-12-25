@@ -95,6 +95,32 @@ class TestBENSplitModels(unittest.TestCase):
             self.assertIn("sd_expected_score", sd2[c])
             self.assertTrue(0.0 <= sd2[c]["sd_make_probability"] <= 1.0)
 
+        # Partner-only Bayes reweighting is a clean no-op when partner (dummy) is already known
+        rew_po_known = reloaded.score_worlds_bayes_bid(
+            ctx, worlds, num_worlds=4, bayes_bid_beta=0.5, partner_only=True
+        )
+        self.assertEqual(rew_po_known, worlds[:4])
+
+        # Partner-only Bayes reweighting runs when partner (East) is hidden (West defending)
+        ctx_def = PlayContext(
+            known_hands={
+                Seat.WEST: list(deal.hands[Seat.WEST].cards),
+                Seat.NORTH: list(deal.hands[Seat.NORTH].cards),
+            },
+            to_play=Seat.WEST,
+            level=2,
+            strain=Strain.HEARTS,
+            declarer=Seat.SOUTH,
+            calls=ctx.calls,
+            dealer=Seat.NORTH,
+        )
+        w_def = sample_worlds(ctx_def, num_worlds=6, seed=13)
+        rew_po_def = reloaded.score_worlds_bayes_bid(
+            ctx_def, w_def, num_worlds=4, bayes_bid_beta=0.5, partner_only=True
+        )
+        self.assertEqual(len(rew_po_def), 4)
+        self.assertAlmostEqual(rew_po_def[0][1], 1.0, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

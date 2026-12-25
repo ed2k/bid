@@ -1159,6 +1159,7 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
                   max_exact_worlds: int = 512,
                   belief_probs: Optional[Any] = None,
                   belief_beta: float = 0.0,
+                  relax_beliefs: bool = False,
                   ) -> List[Tuple[Dict[Seat, List[Card]], float]]:
     """Complete the hidden hands and weight them by auction+play likelihood.
 
@@ -1200,11 +1201,16 @@ def sample_worlds(ctx: PlayContext, num_worlds: int = 12,
     has_hidden_voids = any(bool(voids[seat]) for seat in hidden)
 
     belief_constraints: Optional[Dict[Seat, Dict[str, Any]]] = None
-    if ctx.calls:
+    if ctx.calls and not relax_beliefs:
         try:
             belief_constraints = AuctionBeliefState.from_auction(
                 list(ctx.calls), dealer=ctx.dealer, vuln=ctx.vuln
-            ).to_seat_constraints(hcp_slack=1)
+            ).to_seat_constraints(
+                hcp_slack=1,
+                actor=ctx.to_play,
+                opp_hcp_slack=2,
+                opp_len_slack=0,
+            )
         except Exception:
             belief_constraints = None
 
@@ -1760,18 +1766,89 @@ def _apply_sd_opening_lead_bonus(
         evaluated[c]["sd_lead_ev"] = sc
 
 
+_BOTH_FINESSE_SPECS: Tuple[Tuple[int, frozenset, Tuple[Tuple[frozenset, frozenset], ...]], ...] = (
+    # (key_rank, relevant_band, exact_holding_pairs)
+    # Type 1: Q missing (AJ/KT, AT/KJ, AJT/Kx, Ax/KJT)
+    (12, frozenset({14, 13, 12, 11, 10}), (
+        (frozenset({14, 11}), frozenset({13, 10})),
+        (frozenset({14, 10}), frozenset({13, 11})),
+        (frozenset({14, 11, 10}), frozenset({13})),
+        (frozenset({14}), frozenset({13, 11, 10})),
+    )),
+    # Type 2: J missing (KT/Q9, K9/QT, KT9/Qx, Kx/QT9)
+    (11, frozenset({13, 12, 11, 10, 9}), (
+        (frozenset({13, 10}), frozenset({12, 9})),
+        (frozenset({13, 9}), frozenset({12, 10})),
+        (frozenset({13, 10, 9}), frozenset({12})),
+        (frozenset({13}), frozenset({12, 10, 9})),
+    )),
+    # Type 3: T missing (Q9/J8, Q8/J9, Q98/Jx, Qx/J98)
+    (10, frozenset({12, 11, 10, 9, 8}), (
+        (frozenset({12, 9}), frozenset({11, 8})),
+        (frozenset({12, 8}), frozenset({11, 9})),
+        (frozenset({12, 9, 8}), frozenset({11})),
+        (frozenset({12}), frozenset({11, 9, 8})),
+    )),
+)
+
+
+def _detect_both_finesse_suits(
+    ctx: PlayContext, played_set: Set[Card]
+) -> Dict[Suit, int]:
+    """Detect classic two-way finesse suits (MicroBridge ``SET_BOTH_FINESS_INFO.txt``).
+
+    Returns ``{suit: key_rank_int}`` for non-trump, non-led suits held by declarer
+    and dummy with ``>= 5`` combined remaining cards (at least 1 in each hand).
+    """
+    dummy_seat = ctx.declarer.partner
+    if (
+        ctx.to_play not in (ctx.declarer, dummy_seat)
+        or len(ctx.played) >= 36
+        or ctx.declarer not in ctx.known_hands
+        or dummy_seat not in ctx.known_hands
+    ):
+        return {}
+    trump_suit = Suit(ctx.strain.value) if ctx.strain != Strain.NT else None
+    led_suit = ctx.trick[0][1].suit if ctx.trick else None
+    decl_rem = [c for c in ctx.known_hands[ctx.declarer] if c not in played_set]
+    dummy_rem = [c for c in ctx.known_hands[dummy_seat] if c not in played_set]
+
+    out: Dict[Suit, int] = {}
+    for s in Suit:
+        if s == trump_suit or (led_suit is not None and s == led_suit):
+            continue
+        dr = {int(c.rank.value) for c in decl_rem if c.suit == s}
+        dmr = {int(c.rank.value) for c in dummy_rem if c.suit == s}
+        if not dr or not dmr or (len(dr) + len(dmr)) < 5:
+            continue
+        for key_rank, band, pairs in _BOTH_FINESSE_SPECS:
+            if Card(s, Rank(key_rank)) in played_set:
+                continue
+            db = dr & band
+            dmb = dmr & band
+            for p_a, p_b in pairs:
+                if (db == p_a and dmb == p_b) or (db == p_b and dmb == p_a):
+                    out[s] = key_rank
+                    break
+            if s in out:
+                break
+    return out
+
+
 def evaluate(ctx: PlayContext,
              candidates: Sequence[Card],
              worlds: Sequence[Tuple[Dict[Seat, List[Card]], float]],
              use_suitc: bool = False,
              use_quirk: bool = False,
              sd_evaluator: Optional[Any] = None,
-             sd_lead_weight: float = 0.0) -> Optional[PlaySearchResult]:
+             sd_lead_weight: float = 0.0,
+             use_dd_trap_fix: bool = True) -> Optional[PlaySearchResult]:
     """Weighted candidate evaluation using one DDS solve per world."""
     if not candidates:
         return None
     trump = DDSolver.strain_to_dds_index(ctx.strain)
     played_by_seat = _played_by_seat(ctx.played)
+    played_set_eval = {c for _, c in ctx.played}
     declarer_won = completed_tricks(ctx.played, ctx.strain, ctx.declarer)
     past = (ctx.past_declarer_tricks
             if ctx.past_declarer_tricks is not None
@@ -1787,6 +1864,18 @@ def evaluate(ctx: PlayContext,
     is_vul = Vulnerability.is_vulnerable(ctx.vuln, ctx.declarer)
     candidate_set = set(candidates)
 
+    both_fin_suits = (
+        _detect_both_finesse_suits(ctx, played_set_eval)
+        if use_dd_trap_fix
+        else {}
+    )
+    def_seats = (
+        [s for s in Seat if s not in (ctx.declarer, ctx.declarer.partner)]
+        if both_fin_suits
+        else []
+    )
+    prev_key_side: Dict[Suit, Seat] = {}
+
     totals: Dict[Card, Dict[str, float]] = {
         card: {"weight": 0.0, "score": 0.0, "tricks": 0.0, "make": 0.0}
         for card in candidates
@@ -1799,6 +1888,25 @@ def evaluate(ctx: PlayContext,
         )
         if not scores:
             continue
+        penalty_suits: Set[Suit] = set()
+        if both_fin_suits:
+            for bf_suit, key_rank in both_fin_suits.items():
+                d0_cards = [c for c in remaining[def_seats[0]] if c.suit == bf_suit]
+                d1_cards = [c for c in remaining[def_seats[1]] if c.suit == bf_suit]
+                if not d0_cards or not d1_cards or (len(d0_cards) + len(d1_cards)) < 4:
+                    continue
+                key_card = Card(bf_suit, Rank(key_rank))
+                holder: Optional[Seat] = None
+                if key_card in d0_cards:
+                    holder = def_seats[0]
+                elif key_card in d1_cards:
+                    holder = def_seats[1]
+                if holder is not None:
+                    prev_holder = prev_key_side.get(bf_suit)
+                    if prev_holder is not None and prev_holder != holder:
+                        penalty_suits.add(bf_suit)
+                    prev_key_side[bf_suit] = holder
+
         for dds_suit, rank, actor_side_tricks in scores:
             card = Card(Suit(3 - int(dds_suit)), Rank(int(rank)))
             if card not in candidate_set:
@@ -1808,6 +1916,8 @@ def evaluate(ctx: PlayContext,
                 else total_remaining - actor_side_tricks
             )
             declarer_total = past + declarer_future
+            if card.suit in penalty_suits:
+                declarer_total = max(past, declarer_total - 1)
             contract_score = calculate_contract_score(
                 level=ctx.level, strain=ctx.strain, doubled=ctx.doubled,
                 is_vulnerable=is_vul, tricks_taken=declarer_total,
@@ -1957,15 +2067,35 @@ def evaluate(ctx: PlayContext,
                         for r in range(int(cur_win_card.rank.value) + 1, 15)
                     )
     is_def_mid_lead = (not actor_is_declarer) and (not ctx.trick) and (len(ctx.played) > 0)
+    my_trump_count = (
+        sum(
+            1
+            for c in ctx.known_hands.get(ctx.to_play, ())
+            if c not in played_set and c.suit == trump_suit
+        )
+        if trump_suit is not None
+        else 0
+    )
 
     def _tiebreak_key(
         item: Tuple[Card, Dict[str, float]]
-    ) -> Tuple[float, float, float, float, int, int, int, int, int, int]:
+    ) -> Tuple[float, float, float, float, int, int, int, int, int, int, int, int]:
         card_c, st = item
         is_off_suit = led_suit is not None and card_c.suit != led_suit
         non_trump_discard = (
             0
             if (is_off_suit and trump_suit is not None and card_c.suit == trump_suit)
+            else 1
+        )
+        avoid_ace_discard = 0 if (is_off_suit and card_c.rank == Rank.ACE) else 1
+        avoid_last_trump = (
+            0
+            if (
+                trump_suit is not None
+                and card_c.suit == trump_suit
+                and my_trump_count == 1
+                and len(ctx.played) < 36
+            )
             else 1
         )
         if led_suit is not None and not is_off_suit and partner_winning:
@@ -1999,11 +2129,13 @@ def evaluate(ctx: PlayContext,
             st["expected_score"],
             tie_sign * st["make_probability"],
             tie_sign * st["expected_declarer_tricks"],
+            non_trump_discard,
+            avoid_ace_discard,
+            avoid_last_trump,
             avoid_overtake_partner,
             def_master_lead,
             pseudo_master,
             pseudo_len,
-            non_trump_discard,
             conserve_rank,
         )
 
@@ -2069,8 +2201,11 @@ def choose_card(ctx: PlayContext, num_worlds: int = 12,
                 sd_lead_weight: float = 0.0,
                 ben_split_engine: Optional[Any] = None,
                 ben_bayes_beta: float = 0.0,
+                ben_bayes_partner_only: bool = False,
                 ben_play_prior: float = 0.0,
-                ben_sd_blend: float = 0.0) -> Optional[PlaySearchResult]:
+                ben_sd_blend: float = 0.0,
+                use_dd_trap_fix: bool = True,
+                two_phase_pimc: bool = False) -> Optional[PlaySearchResult]:
     """Pick the legal card with the best likelihood-weighted duplicate score."""
     candidates = legal_cards_to_play(ctx)
     if not candidates:
@@ -2085,7 +2220,11 @@ def choose_card(ctx: PlayContext, num_worlds: int = 12,
     worlds = sample_worlds(ctx, num_worlds=pool_n, seed=seed)
     if use_ben_bayes and worlds:
         worlds = ben_split_engine.score_worlds_bayes_bid(
-            ctx, worlds, num_worlds=eff_worlds, bayes_bid_beta=ben_bayes_beta
+            ctx,
+            worlds,
+            num_worlds=eff_worlds,
+            bayes_bid_beta=ben_bayes_beta,
+            partner_only=ben_bayes_partner_only,
         )
     res = evaluate(
         ctx,
@@ -2095,7 +2234,56 @@ def choose_card(ctx: PlayContext, num_worlds: int = 12,
         use_quirk=use_quirk,
         sd_evaluator=sd_evaluator,
         sd_lead_weight=sd_lead_weight,
+        use_dd_trap_fix=use_dd_trap_fix,
     )
+    if (
+        res is not None
+        and two_phase_pimc
+        and len(candidates) >= 3
+        and len(ctx.played) < 36
+        and len(res.per_card) >= 2
+    ):
+        # MicroBridge two-phase PIMC: prune dominated plays after Phase 1, then
+        # stress-test the top 2-3 close contenders with extra normal + USEINFO=0 worlds.
+        ranked_p1 = sorted(
+            res.per_card.items(),
+            key=lambda kv: (kv[1]["composite_utility"], kv[1]["expected_score"]),
+            reverse=True,
+        )
+        lead_u = float(ranked_p1[0][1]["composite_utility"])
+        lead_t = float(ranked_p1[0][1]["expected_declarer_tricks"])
+        contenders = [
+            c
+            for c, st in ranked_p1
+            if (lead_u - float(st["composite_utility"])) <= 0.18
+            and abs(lead_t - float(st["expected_declarer_tricks"])) <= 0.45
+        ][:3]
+        if len(contenders) >= 2:
+            extra_n = max(eff_worlds, 12)
+            n_norm = extra_n // 2
+            n_relax = extra_n - n_norm
+            extra_worlds: List[Tuple[Dict[Seat, List[Card]], float]] = []
+            if n_norm > 0:
+                extra_worlds.extend(
+                    sample_worlds(ctx, num_worlds=n_norm, seed=seed + 7919, relax_beliefs=False)
+                )
+            if n_relax > 0:
+                extra_worlds.extend(
+                    sample_worlds(ctx, num_worlds=n_relax, seed=seed + 15839, relax_beliefs=True)
+                )
+            if extra_worlds:
+                res_p2 = evaluate(
+                    ctx,
+                    contenders,
+                    list(worlds) + extra_worlds,
+                    use_suitc=use_suitc,
+                    use_quirk=use_quirk,
+                    sd_evaluator=sd_evaluator,
+                    sd_lead_weight=sd_lead_weight,
+                    use_dd_trap_fix=use_dd_trap_fix,
+                )
+                if res_p2 is not None:
+                    res = res_p2
     if (
         res is not None
         and ben_split_engine is not None

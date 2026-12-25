@@ -1021,6 +1021,78 @@ class TestDdsBackedPlay(unittest.TestCase):
         )
         self.assertEqual(effective_play_worlds(ctx_def, 6), 6)
 
+    def test_detect_both_finesse_suits_types_and_exclusions(self):
+        from bid.play_hybrid import _detect_both_finesse_suits
+
+        # Type 1 in Clubs (AJ3 / KT2, key=Q=12), Type 2 in Diamonds (KT3 / Q92, key=J=11),
+        # Type 3 in Hearts (Q93 / J82, key=T=10). Spades is trump so excluded.
+        decl_h = Hand.from_string("SAK32 HQ93 DKT3 CAJ3").cards
+        dum_h = Hand.from_string("SQJ42 HJ82 DQ92 CKT2").cards
+        ctx_nt = PlayContext(
+            known_hands={Seat.SOUTH: decl_h, Seat.NORTH: dum_h},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+        )
+        found = _detect_both_finesse_suits(ctx_nt, set())
+        self.assertEqual(found.get(Suit.CLUBS), 12)
+        self.assertEqual(found.get(Suit.DIAMONDS), 11)
+        self.assertEqual(found.get(Suit.HEARTS), 10)
+        self.assertNotIn(Suit.SPADES, found)
+
+        # Trump suit excluded; already-played key honor excluded
+        ctx_spades = PlayContext(
+            known_hands={Seat.SOUTH: decl_h, Seat.NORTH: dum_h},
+            to_play=Seat.SOUTH,
+            level=4,
+            strain=Strain.HEARTS,
+            declarer=Seat.SOUTH,
+        )
+        found_h = _detect_both_finesse_suits(ctx_spades, {card("CQ")})
+        self.assertNotIn(Suit.HEARTS, found_h)
+        self.assertNotIn(Suit.CLUBS, found_h)
+        self.assertEqual(found_h.get(Suit.DIAMONDS), 11)
+
+    def test_asymmetric_to_seat_constraints_widens_only_opponents(self):
+        from bid.belief_state import AuctionBeliefState
+
+        calls = [
+            Call(CallType.BID, 1, Strain.SPADES),
+            Call(CallType.BID, 2, Strain.HEARTS),
+        ]
+        bs = AuctionBeliefState.from_auction(calls, dealer=Seat.NORTH, vuln=0)
+        c = bs.to_seat_constraints(
+            hcp_slack=1, actor=Seat.SOUTH, opp_hcp_slack=2, opp_len_slack=1
+        )
+        base = bs.to_seat_constraints(hcp_slack=1)
+        # Partner (NORTH) keeps tight hcp_slack=1 and exact min_len
+        self.assertEqual(c[Seat.NORTH]["hcp_lo"], base[Seat.NORTH]["hcp_lo"])
+        self.assertEqual(c[Seat.NORTH]["min_len"], base[Seat.NORTH]["min_len"])
+        # Opponent (EAST) gets widened hcp_slack=2 and min_len reduced by 1
+        self.assertEqual(c[Seat.EAST]["hcp_lo"], max(0, bs.seats[Seat.EAST].hcp_lo - 2))
+        if bs.seats[Seat.EAST].min_len[Suit.HEARTS.value] > 0:
+            self.assertEqual(
+                c[Seat.EAST]["min_len"][Suit.HEARTS.value],
+                max(0, bs.seats[Seat.EAST].min_len[Suit.HEARTS.value] - 1),
+            )
+
+    def test_two_phase_pimc_returns_legal_card(self):
+        ctx = PlayContext(
+            known_hands={Seat.NORTH: self.hands[Seat.NORTH], Seat.SOUTH: self.hands[Seat.SOUTH]},
+            to_play=Seat.SOUTH,
+            level=3,
+            strain=Strain.NT,
+            declarer=Seat.SOUTH,
+            calls=[Call(CallType.BID, 3, Strain.NT), Call(CallType.PASS), Call(CallType.PASS), Call(CallType.PASS)],
+            dealer=Seat.SOUTH,
+        )
+        if DDSolver.solve_board_cards(self.hands, 4, Seat.SOUTH.value, []) is None:
+            self.skipTest("libdds SolveBoardPBN unavailable")
+        res = choose_card(ctx, num_worlds=4, seed=19, two_phase_pimc=True)
+        self.assertIsNotNone(res)
+        self.assertIn(res.card, self.hands[Seat.SOUTH])
+
 
 if __name__ == "__main__":
     unittest.main()

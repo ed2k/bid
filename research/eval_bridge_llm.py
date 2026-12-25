@@ -67,8 +67,11 @@ class HybridPlayPlayer:
         sd_lead_weight: float = 0.0,
         ben_split_engine: Optional[Any] = None,
         ben_bayes_beta: float = 0.0,
+        ben_bayes_partner_only: bool = False,
         ben_play_prior: float = 0.0,
         ben_sd_blend: float = 0.0,
+        use_dd_trap_fix: bool = True,
+        two_phase_pimc: bool = False,
     ):
         self.num_worlds = int(num_worlds)
         self.seed = int(seed)
@@ -79,8 +82,11 @@ class HybridPlayPlayer:
         self.sd_lead_weight = float(sd_lead_weight)
         self.ben_split_engine = ben_split_engine
         self.ben_bayes_beta = float(ben_bayes_beta)
+        self.ben_bayes_partner_only = bool(ben_bayes_partner_only)
         self.ben_play_prior = float(ben_play_prior)
         self.ben_sd_blend = float(ben_sd_blend)
+        self.use_dd_trap_fix = bool(use_dd_trap_fix)
+        self.two_phase_pimc = bool(two_phase_pimc)
 
     def choose_card(
         self,
@@ -155,8 +161,11 @@ class HybridPlayPlayer:
                 sd_lead_weight=self.sd_lead_weight,
                 ben_split_engine=self.ben_split_engine,
                 ben_bayes_beta=self.ben_bayes_beta,
+                ben_bayes_partner_only=self.ben_bayes_partner_only,
                 ben_play_prior=self.ben_play_prior,
                 ben_sd_blend=self.ben_sd_blend,
+                use_dd_trap_fix=self.use_dd_trap_fix,
+                two_phase_pimc=self.two_phase_pimc,
             )
             if res is not None and res.card in legal:
                 return res.card, {"source": "hybrid_pimc"}
@@ -587,6 +596,12 @@ def main() -> int:
                     help="Optional path to BEN-style split models bundle (data/ben_split_v1.pt)")
     ap.add_argument("--ben-bayes-beta", type=float, default=0.0,
                     help="Fast BENBidderLSTM Bayes auction-likelihood world reweighting beta (0 disables)")
+    ap.add_argument("--ben-bayes-partner-only", action="store_true",
+                    help="Score only partner's bids in BENBidderLSTM Bayes reweighting (MicroBridge Team Match mode)")
+    ap.add_argument("--two-phase-pimc", action="store_true",
+                    help="Enable MicroBridge two-phase PIMC pruning + USEINFO=0 stress-test")
+    ap.add_argument("--no-dd-trap-fix", action="store_true",
+                    help="Disable MicroBridge two-way finesse alternating-side penalty")
     ap.add_argument("--ben-play-prior", type=float, default=0.0,
                     help="Split BENPlayMLP utility tie-break weight inside HybridPlayPlayer (0 disables)")
     ap.add_argument("--ben-sd-blend", type=float, default=0.0,
@@ -705,8 +720,11 @@ def main() -> int:
                     sd_lead_weight=args.sd_lead_weight,
                     ben_split_engine=ben_split_engine,
                     ben_bayes_beta=args.ben_bayes_beta,
+                    ben_bayes_partner_only=args.ben_bayes_partner_only,
                     ben_play_prior=args.ben_play_prior,
                     ben_sd_blend=args.ben_sd_blend,
+                    use_dd_trap_fix=not args.no_dd_trap_fix,
+                    two_phase_pimc=args.two_phase_pimc,
                 )
                 tags = ["hybrid"]
                 if args.use_quirk:
@@ -715,10 +733,16 @@ def main() -> int:
                     tags.append("adapt")
                 if args.use_suitc:
                     tags.append("suitc")
+                if args.two_phase_pimc:
+                    tags.append("2ph")
+                if args.no_dd_trap_fix:
+                    tags.append("notrap")
                 if sd_evaluator is not None and args.sd_lead_weight > 0.0:
                     tags.append(f"sd{args.sd_lead_weight:g}")
                 if ben_split_engine is not None and args.ben_bayes_beta > 0.0:
-                    tags.append(f"benb{args.ben_bayes_beta:g}")
+                    tags.append(
+                        f"benb{args.ben_bayes_beta:g}{'p' if args.ben_bayes_partner_only else ''}"
+                    )
                 if ben_split_engine is not None and args.ben_play_prior > 0.0:
                     tags.append(f"benp{args.ben_play_prior:g}")
                 if ben_split_engine is not None and args.ben_sd_blend > 0.0:

@@ -1462,17 +1462,48 @@ class AuctionBeliefState:
             ),
         }
 
-    def to_seat_constraints(self, hcp_slack: int = 0) -> Dict[Seat, Dict[str, Any]]:
-        """Export per-seat constraints compatible with `BayesianSingleDummyBidder._infer_seat_constraints`."""
+    def to_seat_constraints(
+        self,
+        hcp_slack: int = 0,
+        actor: Optional[Seat] = None,
+        opp_hcp_slack: Optional[int] = None,
+        opp_len_slack: int = 0,
+    ) -> Dict[Seat, Dict[str, Any]]:
+        """Export per-seat constraints compatible with `BayesianSingleDummyBidder._infer_seat_constraints`.
+
+        When ``actor`` is provided, opponent seats (those not in ``{actor, actor.partner}``)
+        use ``opp_hcp_slack`` (defaulting to ``hcp_slack``) and ``opp_len_slack`` to model
+        asymmetric partner-vs-opponent trust (MicroBridge ``HandCondition.txt``).
+        """
         out: Dict[Seat, Dict[str, Any]] = {}
+        partner_side = {actor, actor.partner} if actor is not None else None
         for seat, sb in self.seats.items():
-            lo = max(0, sb.hcp_lo - hcp_slack) if sb.hcp_lo > 0 else 0
-            hi = min(37, sb.hcp_hi + hcp_slack) if sb.hcp_hi < 37 else 37
+            is_opp = partner_side is not None and seat not in partner_side
+            eff_hcp = (
+                opp_hcp_slack
+                if (is_opp and opp_hcp_slack is not None)
+                else hcp_slack
+            )
+            eff_len = opp_len_slack if is_opp else 0
+            lo = max(0, sb.hcp_lo - eff_hcp) if sb.hcp_lo > 0 else 0
+            hi = min(37, sb.hcp_hi + eff_hcp) if sb.hcp_hi < 37 else 37
+            if eff_len > 0:
+                min_len = {
+                    i: (max(0, v - eff_len) if v > 0 else 0)
+                    for i, v in sb.min_len.items()
+                }
+                max_len = {
+                    i: (min(13, v + eff_len) if v < 13 else 13)
+                    for i, v in sb.max_len.items()
+                }
+            else:
+                min_len = dict(sb.min_len)
+                max_len = dict(sb.max_len)
             out[seat] = {
                 "hcp_lo": lo,
                 "hcp_hi": hi,
-                "min_len": dict(sb.min_len),
-                "max_len": dict(sb.max_len),
+                "min_len": min_len,
+                "max_len": max_len,
             }
         return out
 
